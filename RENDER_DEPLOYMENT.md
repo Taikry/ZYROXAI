@@ -23,10 +23,13 @@
 | `TELEGRAM_CHAT_ID` | Yes | Primary alerts channel ID | `-1004341134868` |
 | `TELEGRAM_SEND_LIFECYCLE_EVENTS` | Yes | Suppress TP/SL notification spam | `false` |
 | `MAX_DAILY_XAUUSD_SIGNALS` | Yes | Daily signal limit hard cap | `4` |
-| `PAYWAY_MERCHANT_ID` | Yes | ABA PayWay merchant ID | `ec479879` |
-| `PAYWAY_PUBLIC_KEY` | Yes | ABA PayWay public key | `B10B32C154CB...` |
-| `PAYWAY_API_URL` | Yes | ABA PayWay purchase endpoint | `https://checkout-sandbox.payway.com.kh/...` |
-| `PAYWAY_CHECK_TRANSACTION_URL` | Yes | ABA PayWay transaction check | `https://checkout-sandbox.payway.com.kh/...` |
+| `PAYMENT_PROVIDER` | Yes | Active payment gateway | `bakong` |
+| `BAKONG_API_URL` | Yes | NBC Bakong Open API base URL | `https://api-bakong.nbc.gov.kh` |
+| `BAKONG_API_TOKEN` | Yes | NBC Bakong Open API JWT token (set in Render Dashboard) | `<secret>` |
+| `BAKONG_ACCOUNT_ID` | Yes | Receiving Bakong Account ID | `<your_id>@bkrt` |
+| `BAKONG_MERCHANT_NAME` | Yes | Display name in KHQR payload | `ZYROX AI` |
+| `BAKONG_MERCHANT_CITY` | Yes | Merchant city in KHQR payload | `Phnom Penh` |
+| `BAKONG_CURRENCY` | Yes | Billing currency | `USD` |
 
 ---
 

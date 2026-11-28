@@ -59,12 +59,61 @@ def test_khqr_payload_generation():
 
     assert "000201" in khqr_data["khqr_string"]
     assert "010212" in khqr_data["khqr_string"]  # dynamic
-    assert "test_merchant@bakong" in khqr_data["khqr_string"]
+    assert "29240020test_merchant@bakong" in khqr_data["khqr_string"]  # Tag 29 individual Bakong ID
     assert "29.00" in khqr_data["khqr_string"]
     assert "INV-TEST-001" in khqr_data["khqr_string"]
+    assert "99340013" in khqr_data["khqr_string"]  # Tag 99 timestamp
     assert len(khqr_data["md5_hash"]) == 32
     assert khqr_data["qr_image_data"].startswith("data:image/png;base64,")
     assert khqr_data["deeplink_web"].startswith("https://bakong.nbc.gov.kh/pay?qr=")
+    assert khqr_data["khqr_string"][-4:] == calculate_crc16_ccitt(khqr_data["khqr_string"][:-4])
+
+
+def test_khqr_individual_micro_usd_and_khr_integer_format():
+    """Verify $0.01 USD individual Tag 29 payload, KHR whole-integer formatting, and placeholder safety."""
+    usd_qr = BakongService.generate_khqr_string(
+        account_id="heng_taikry@bkrt",
+        amount=0.01,
+        currency="USD",
+        bill_number="TEST-001",
+        store_label="ZYROX TEST",
+        terminal_label="CLI",
+        timestamp_ms=1795843301668,
+    )
+    assert "29200016heng_taikry@bkrt" in usd_qr
+    assert "5303840" in usd_qr
+    assert "54040.01" in usd_qr
+    assert "0310ZYROX TEST" in usd_qr
+    assert "99340013179584330166801131795929701668" in usd_qr
+    assert usd_qr[-4:] == calculate_crc16_ccitt(usd_qr[:-4])
+
+    khr_qr = BakongService.generate_khqr_string(
+        account_id="heng_taikry@bkrt",
+        amount=10000,
+        currency="KHR",
+        bill_number="TEST-KHR",
+        timestamp_ms=1795843301668,
+    )
+    assert "5303116" in khr_qr
+    assert "540510000" in khr_qr
+    assert "10000.00" not in khr_qr
+
+    merchant_qr = BakongService.generate_khqr_string(
+        account_id="merchant@aclb",
+        amount=10.00,
+        currency="USD",
+        account_type="merchant",
+        merchant_id="M12345",
+        acquiring_bank="ACLEDA Bank",
+        timestamp_ms=1795843301668,
+    )
+    assert "30" in merchant_qr and "0106M12345" in merchant_qr
+
+    with unittest.mock.patch.dict(os.environ, {
+        "BAKONG_ACCOUNT_ID": "your_bakong_id_here",
+        "BAKONG_API_TOKEN": "your_bakong_open_api_token_here",
+    }):
+        assert BakongService.is_configured() is False
 
 
 def test_billing_status_and_plans_endpoint():
@@ -172,14 +221,20 @@ def test_bakong_checkout_and_verification_lifecycle(setup_bakong_test_user):
              "BAKONG_API_TOKEN": "mock_test_token"
          }):
 
-        # 1. Initiate checkout for Pro plan ($29)
+        # 1. Initiate checkout for Pro plan ($29) — and verify repeated checkout reuses pending invoice cleanly
         res_checkout = client.post(
             "/api/v1/payments/checkout",
             json={"plan_id": "pro"},
             headers=headers
         )
         assert res_checkout.status_code == 200
-        checkout_json = res_checkout.json()
+        res_checkout_repeat = client.post(
+            "/api/v1/payments/checkout",
+            json={"plan_id": "pro"},
+            headers=headers
+        )
+        assert res_checkout_repeat.status_code == 200
+        checkout_json = res_checkout_repeat.json()
         assert checkout_json["success"] is True
         assert "invoice" in checkout_json
         assert "checkout" in checkout_json

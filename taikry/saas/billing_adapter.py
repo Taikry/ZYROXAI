@@ -24,6 +24,14 @@ def _utc_now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+def _normalize_utc(value: Optional[datetime.datetime]) -> Optional[datetime.datetime]:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.timezone.utc)
+    return value.astimezone(datetime.timezone.utc)
+
+
 class BillingAdapter:
     """Central Billing & Checkout Adapter."""
 
@@ -96,7 +104,8 @@ class BillingAdapter:
         )
 
         # If existing invoice has expired, expire it
-        if existing_invoice and existing_invoice.expires_at and existing_invoice.expires_at < now_utc:
+        existing_expires = _normalize_utc(existing_invoice.expires_at) if existing_invoice else None
+        if existing_invoice and existing_expires and existing_expires < now_utc:
             existing_invoice.status = "EXPIRED"
             db.commit()
             existing_invoice = None
@@ -109,9 +118,11 @@ class BillingAdapter:
                 currency=invoice.currency,
                 bill_number=invoice.invoice_number
             )
-            # Update checkout reference to match new MD5 if needed
-            if invoice.checkout_reference != khqr_data["md5_hash"]:
+            # Update checkout reference and provider to match Bakong MD5
+            if invoice.checkout_reference != khqr_data["md5_hash"] or invoice.provider != "bakong":
+                invoice.provider = "bakong"
                 invoice.checkout_reference = khqr_data["md5_hash"]
+                invoice.updated_at = now_utc
                 db.commit()
         else:
             # Create a new invoice

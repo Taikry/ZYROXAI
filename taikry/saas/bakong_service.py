@@ -54,6 +54,23 @@ def _utc_now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+def _normalize_utc(value: Optional[datetime.datetime]) -> Optional[datetime.datetime]:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.timezone.utc)
+    return value.astimezone(datetime.timezone.utc)
+
+
+def _clean_env_credential(name: str, default: str = "") -> str:
+    """Ignore copied .env.example placeholder strings so unconfigured vars stay disabled."""
+    value = os.getenv(name, default).strip()
+    lowered = value.lower()
+    if any(marker in lowered for marker in ("your_", "_here", "change-this", "change_this", "placeholder", "replace_me")):
+        return ""
+    return value
+
+
 def calculate_crc16_ccitt(payload: str) -> str:
     """
     Calculates EMVCo CRC16-CCITT-FALSE checksum.
@@ -83,17 +100,17 @@ class BakongService:
     @staticmethod
     def is_configured() -> bool:
         """Returns True if merchant account ID and API token are provided."""
-        account = os.getenv("BAKONG_ACCOUNT_ID", os.getenv("BAKONG_KHQR_ACCOUNT", "")).strip()
-        token = os.getenv("BAKONG_API_TOKEN", os.getenv("BAKONG_DEVELOPER_TOKEN", "")).strip()
+        account = _clean_env_credential("BAKONG_ACCOUNT_ID") or _clean_env_credential("BAKONG_KHQR_ACCOUNT")
+        token = _clean_env_credential("BAKONG_API_TOKEN") or _clean_env_credential("BAKONG_DEVELOPER_TOKEN")
         return bool(account and token)
 
     @staticmethod
     def get_status() -> Dict[str, Any]:
         """Returns live status of the Bakong Open API integration."""
-        account = os.getenv("BAKONG_ACCOUNT_ID", os.getenv("BAKONG_KHQR_ACCOUNT", "")).strip()
-        token = os.getenv("BAKONG_API_TOKEN", os.getenv("BAKONG_DEVELOPER_TOKEN", "")).strip()
+        account = _clean_env_credential("BAKONG_ACCOUNT_ID") or _clean_env_credential("BAKONG_KHQR_ACCOUNT")
+        token = _clean_env_credential("BAKONG_API_TOKEN") or _clean_env_credential("BAKONG_DEVELOPER_TOKEN")
         api_url = os.getenv("BAKONG_API_URL", "https://api-bakong.nbc.gov.kh").strip().rstrip("/")
-        env = "sandbox" if "sandbox" in api_url.lower() or "dev" in api_url.lower() else "production"
+        env = "sandbox" if "sandbox" in api_url.lower() or "sit-" in api_url.lower() or "dev" in api_url.lower() else "production"
 
         return {
             "provider": "bakong",
@@ -118,37 +135,59 @@ class BakongService:
         merchant_name: str = "ZYROX AI",
         merchant_city: str = "Phnom Penh",
         store_label: str = "ZYROX AI",
-        terminal_label: str = "Web"
+        terminal_label: str = "Web",
+        account_type: Optional[str] = None,
+        merchant_id: Optional[str] = None,
+        acquiring_bank: Optional[str] = None,
+        expiration_days: int = 1,
+        timestamp_ms: Optional[int] = None,
     ) -> str:
         """
         Generates dynamic EMVCo KHQR string according to NBC Bakong specification.
+        Uses Tag 29 for individual Bakong IDs (e.g. user@bkrt) and Tag 30 only
+        when merchant account mode is explicitly requested.
         """
-        # Tag 30: Dynamic Merchant Account Information
-        sub_00 = format_tlv("00", account_id)
-        sub_01 = format_tlv("01", account_id)
-        tag_30 = format_tlv("30", sub_00 + sub_01)
+        resolved_type = (account_type or os.getenv("BAKONG_ACCOUNT_TYPE", "individual")).strip().lower()
+        resolved_merchant_id = (merchant_id or os.getenv("BAKONG_MERCHANT_ID", "")).strip()
+        resolved_bank = (acquiring_bank or os.getenv("BAKONG_ACQUIRING_BANK", "")).strip()
+
+        if resolved_type == "merchant" or (resolved_merchant_id and resolved_bank):
+            sub_fields = format_tlv("00", account_id) + format_tlv("01", resolved_merchant_id or account_id)
+            if resolved_bank:
+                sub_fields += format_tlv("02", resolved_bank[:32])
+            account_tag = format_tlv("30", sub_fields)
+        else:
+            # Tag 29: Individual Bakong Account Information
+            account_tag = format_tlv("29", format_tlv("00", account_id))
 
         payload_indicator = format_tlv("00", "01")
         point_of_init = format_tlv("01", "12")  # 12 = Dynamic QR (with transaction amount)
         mcc = format_tlv("52", "5999")  # 5999 = Miscellaneous & Specialty Retail / Software
-        curr_code = "840" if currency.upper() == "USD" else "116"
+        curr_upper = currency.strip().upper()
+        curr_code = "840" if curr_upper == "USD" else "116"
         currency_field = format_tlv("53", curr_code)
-        amount_field = format_tlv("54", f"{amount:.2f}")
+        amount_str = str(int(round(float(amount)))) if curr_code == "116" else f"{float(amount):.2f}"
+        amount_field = format_tlv("54", amount_str)
         country = format_tlv("58", "KH")
         name = format_tlv("59", (merchant_name or "ZYROX AI")[:25])
         city = format_tlv("60", (merchant_city or "Phnom Penh")[:15])
 
-        # Tag 62: Additional Data Field Template
+        # Tag 62: Additional Data Field Template (01=bill, 03=store, 07=terminal)
         sub_bill = format_tlv("01", bill_number[:25])
-        sub_store = format_tlv("05", (store_label or "ZYROX AI")[:25])
+        sub_store = format_tlv("03", (store_label or "ZYROX AI")[:25])
         sub_term = format_tlv("07", (terminal_label or "Web")[:25])
         tag_62 = format_tlv("62", sub_bill + sub_store + sub_term)
+
+        # Tag 99: Dynamic KHQR creation and expiration timestamps in epoch milliseconds
+        now_ms = int(timestamp_ms if timestamp_ms is not None else time.time() * 1000)
+        exp_ms = now_ms + max(1, int(expiration_days)) * 86_400_000
+        tag_99 = format_tlv("99", format_tlv("00", str(now_ms)) + format_tlv("01", str(exp_ms)))
 
         # Base payload ending with Tag 63 identifier '6304'
         base_payload = (
             payload_indicator
             + point_of_init
-            + tag_30
+            + account_tag
             + mcc
             + currency_field
             + amount_field
@@ -156,6 +195,7 @@ class BakongService:
             + name
             + city
             + tag_62
+            + tag_99
             + "6304"
         )
 
@@ -195,7 +235,7 @@ class BakongService:
         """
         Creates full dynamic KHQR package including string, MD5, image Data URL, and mobile deeplinks.
         """
-        acc = (account_id or os.getenv("BAKONG_ACCOUNT_ID", os.getenv("BAKONG_KHQR_ACCOUNT", ""))).strip()
+        acc = (account_id or _clean_env_credential("BAKONG_ACCOUNT_ID") or _clean_env_credential("BAKONG_KHQR_ACCOUNT")).strip()
         m_name = os.getenv("BAKONG_MERCHANT_NAME", "ZYROX AI").strip()
         m_city = os.getenv("BAKONG_MERCHANT_CITY", "Phnom Penh").strip()
         curr = (currency or os.getenv("BAKONG_CURRENCY", "USD")).strip().upper()
@@ -234,7 +274,7 @@ class BakongService:
         Returns (is_paid, message, transaction_data).
         """
         api_url = os.getenv("BAKONG_API_URL", "https://api-bakong.nbc.gov.kh").strip().rstrip("/")
-        token = os.getenv("BAKONG_API_TOKEN", os.getenv("BAKONG_DEVELOPER_TOKEN", "")).strip()
+        token = _clean_env_credential("BAKONG_API_TOKEN") or _clean_env_credential("BAKONG_DEVELOPER_TOKEN")
 
         if not token:
             return False, "Bakong Open API token is not configured on the server.", None
@@ -254,16 +294,23 @@ class BakongService:
                 headers=headers,
                 timeout=BAKONG_TIMEOUT_SECONDS
             )
-            data = resp.json() if resp.content else {}
+            try:
+                data = resp.json() if resp.content else {}
+            except ValueError:
+                data = {}
 
             # responseCode == 0 indicates success / transaction completed on Bakong switch
             if resp.status_code == 200 and data.get("responseCode") == 0:
                 tx_data = data.get("data") or {}
                 return True, "Transaction completed successfully.", tx_data
 
+            if resp.status_code == 401:
+                return False, "Bakong Open API token is invalid or expired.", None
+            if resp.status_code == 403:
+                return False, "Bakong Open API request was blocked (HTTP 403). Check IP or token access.", None
+
             # responseCode == 1 or 404 indicates pending / transaction not found yet
-            error_code = data.get("errorCode")
-            msg = data.get("responseMessage", "Transaction is pending or not yet scanned.")
+            msg = data.get("responseMessage") or f"Transaction is pending or not yet scanned (HTTP {resp.status_code})."
             return False, msg, None
 
         except requests.exceptions.Timeout:
@@ -333,12 +380,12 @@ class BakongService:
 
         # 1. Update PaymentInvoice
         now_utc = _utc_now()
+        tx_hash = str(tx_data.get("hash") or f"BAKONG-{int(time.time())}")[:64]
         invoice.status = "PAID"
         invoice.paid_at = now_utc
-        invoice.provider_transaction_id = str(tx_data.get("hash") or "")
+        invoice.provider_transaction_id = tx_hash
 
         # 2. Record PaymentTransaction audit ledger
-        tx_hash = str(tx_data.get("hash") or f"BAKONG-{int(time.time())}")
         existing_tx = db.query(PaymentTransaction).filter_by(
             provider="bakong",
             provider_transaction_id=tx_hash
@@ -386,8 +433,9 @@ class BakongService:
             sub.plan_id = invoice.plan_id
             sub.status = "active_paid"
             # If still active, extend period; otherwise start fresh
-            if sub.current_period_expires_at and sub.current_period_expires_at > now_utc:
-                sub.current_period_expires_at = sub.current_period_expires_at + datetime.timedelta(days=duration_days)
+            current_exp = _normalize_utc(sub.current_period_expires_at)
+            if current_exp and current_exp > now_utc:
+                sub.current_period_expires_at = current_exp + datetime.timedelta(days=duration_days)
             else:
                 sub.current_period_starts_at = now_utc
                 sub.current_period_expires_at = expires_utc
