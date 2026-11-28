@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Operations Admin Console</title>
-  <link rel="stylesheet" href="/dashboard/styles.css">
+  <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.1">
   <style>
     :root {
       --bg-dark: #070a0d;
@@ -161,7 +161,7 @@
       background: var(--panel);
       border: 1px solid var(--panel-border);
       border-radius: 12px;
-      overflow: hidden;
+      overflow-x: auto;
     }
     .table-toolbar {
       padding: 16px 20px;
@@ -247,6 +247,8 @@
     .badge-role { font-size: 10px; }
     .bias-bullish { color: var(--brand-green); }
     .bias-bearish { color: var(--danger); }
+    .payment-kpis-grid { margin-bottom: 20px; }
+    .nav-link-clean { text-decoration: none; }
   </style>
 </head>
 <body>
@@ -290,6 +292,7 @@
 
     <nav class="admin-tabs">
       <button class="admin-tab active" onclick="switchTab('tab-users')">Traders & Accounts</button>
+      <button class="admin-tab" onclick="switchTab('tab-payments')">Bakong Payments</button>
       <button class="admin-tab" onclick="switchTab('tab-signals')">Signals & Consensus</button>
       <button class="admin-tab" onclick="switchTab('tab-tickets')">Support Inquiries</button>
       <button class="admin-tab" onclick="switchTab('tab-audit')">Security Audit Log</button>
@@ -316,6 +319,54 @@
           </thead>
           <tbody id="users-table-body">
             <tr><td colspan="7" class="table-empty-row">Loading user directory...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 1b: BAKONG PAYMENTS -->
+    <section id="tab-payments" class="tab-content">
+      <div class="metric-grid payment-kpis-grid" id="admin-payment-kpis">
+        <div class="metric-card">
+          <div class="metric-title">Verified Revenue</div>
+          <div class="metric-value metric-val-paid" id="pay-kpi-rev">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-title">Paid Invoices</div>
+          <div class="metric-value" id="pay-kpi-paid">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-title">Pending Invoices</div>
+          <div class="metric-value metric-val-warning" id="pay-kpi-pending">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-title">Expiring Within 7d</div>
+          <div class="metric-value" id="pay-kpi-expiring">—</div>
+        </div>
+      </div>
+      <div class="data-table-card">
+        <div class="table-toolbar">
+          <span class="table-toolbar-title">Recent Bakong KHQR Transactions</span>
+          <div>
+            <a href="/billing" class="btn-action nav-link-clean">Open /billing</a>
+            <button class="btn-action" onclick="loadAdminPayments()">Refresh Payments</button>
+          </div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>TX ID</th>
+              <th>Invoice ID</th>
+              <th>Provider</th>
+              <th>Reference Hash</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Verification</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody id="payments-table-body">
+            <tr><td colspan="8" class="table-empty-row">Loading Bakong transactions...</td></tr>
           </tbody>
         </table>
       </div>
@@ -406,6 +457,7 @@
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
       event.target.classList.add('active');
       document.getElementById(tabId).classList.add('active');
+      if (tabId === 'tab-payments') loadAdminPayments();
       if (tabId === 'tab-signals') loadSignals();
       if (tabId === 'tab-tickets') loadTickets();
       if (tabId === 'tab-audit') loadAuditLogs();
@@ -539,6 +591,45 @@
         loadUsers();
       } catch (err) {
         alert(err.message);
+      }
+    }
+
+    async function loadAdminPayments() {
+      try {
+        const [sumRes, txRes] = await Promise.all([
+          fetch('/api/v1/admin/payments/summary', { credentials: 'include' }),
+          fetch('/api/v1/admin/payments/transactions?limit=30', { credentials: 'include' })
+        ]);
+        if (sumRes.ok) {
+          const s = await sumRes.json();
+          document.getElementById('pay-kpi-rev').textContent = `$${s.verified_revenue || '0.00'} ${s.currency || 'USD'}`;
+          document.getElementById('pay-kpi-paid').textContent = s.successful_payments ?? '0';
+          document.getElementById('pay-kpi-pending').textContent = s.pending_invoices ?? '0';
+          document.getElementById('pay-kpi-expiring').textContent = s.expiring_within_7_days ?? '0';
+        }
+        if (txRes.ok) {
+          const data = await txRes.json();
+          const tbody = document.getElementById('payments-table-body');
+          const txs = data.transactions || [];
+          if (!txs.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="table-empty-row">No Bakong transactions recorded yet.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = txs.map(tx => `
+            <tr>
+              <td>#${tx.id}</td>
+              <td>#${tx.invoice_id}</td>
+              <td>${tx.provider || 'bakong_khqr'}</td>
+              <td><code>${tx.provider_transaction_id || '—'}</code></td>
+              <td><strong>$${Number(tx.amount || 0).toFixed(2)} ${tx.currency || 'USD'}</strong></td>
+              <td><span class="badge-status ${tx.status === 'PAID' ? 'badge-active' : 'badge-suspended'}">${tx.status}</span></td>
+              <td>${tx.verification_status || 'PENDING'}</td>
+              <td>${tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        console.error('Error loading payments', err);
       }
     }
 

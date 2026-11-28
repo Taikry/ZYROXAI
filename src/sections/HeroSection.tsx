@@ -58,7 +58,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onLaunchTerminal }) =>
               <span className="w-0.5 bg-[#00E59B] h-1.5 animate-pulse" style={{ animationDelay: '0.4s' }} />
               <span className="w-0.5 bg-[#39FFC0] h-2.5 animate-pulse" style={{ animationDelay: '0.1s' }} />
             </div>
-            <span className="text-[#87938D] hidden sm:inline">14-Agent Consensus Fleet Active</span>
+            <span className="text-[#87938D] hidden sm:inline">Multi-Agent Institutional Fleet Active</span>
           </div>
         </div>
 
@@ -99,14 +99,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onLaunchTerminal }) =>
               <ArrowRight className="w-4 h-4 text-[#87938D] group-hover:translate-x-1 group-hover:text-[#39FFC0] transition-all" />
             </a>
 
-            {/* CTA 3: 14 AI Agents Fleet */}
+            {/* CTA 3: Multi-Agent Fleet */}
             <MagneticButton
               variant="secondary"
               size="lg"
               onClick={() => scrollTo('#agents')}
             >
               <Compass className="w-4 h-4 text-[#00E59B]" />
-              <span>{isKhmer ? 'ភ្នាក់ងារ AI ទាំង ១៤' : '14 AI Agents'}</span>
+              <span>{isKhmer ? 'ភ្នាក់ងារ AI ឯកទេស' : 'AI Agents Fleet'}</span>
             </MagneticButton>
           </div>
 
@@ -175,7 +175,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onLaunchTerminal }) =>
         {/* Quick Institutional Telemetry Stats Grid */}
         <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
           {[
-            { val: '14 Neural Agents', label: isKhmer ? 'ភ្នាក់ងារ AI ឯកទេស' : '14 Specialized Agents', icon: <Bot className="w-4 h-4 text-[#00E59B]" /> },
+            { val: '13 Specialist Engines', label: isKhmer ? 'ភ្នាក់ងារ AI ឯកទេស' : t.hero.statsAgents, icon: <Bot className="w-4 h-4 text-[#00E59B]" /> },
             { val: '21+ Liquid Assets', label: t.hero.statsMarkets, icon: <Activity className="w-4 h-4 text-[#39FFC0]" /> },
             { val: '< 50ms Processing', label: t.hero.statsLatency, icon: <Zap className="w-4 h-4 text-emerald-400" /> },
             { val: '80% Gate Consensus', label: t.hero.statsConsensus, icon: <Shield className="w-4 h-4 text-teal-400" /> },

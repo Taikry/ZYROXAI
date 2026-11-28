@@ -33,6 +33,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const [tickCounter, setTickCounter] = useState<number>(0);
   const [realCandles, setRealCandles] = useState<CandleData[] | null>(null);
   const [isFetchingCandles, setIsFetchingCandles] = useState<boolean>(false);
+  const [candleStatus, setCandleStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
 
   // Fetch real candles from live backend API
   useEffect(() => {
@@ -49,25 +50,37 @@ export const TradingChart: React.FC<TradingChartProps> = ({
           '1D': 'D1',
         };
         const tf = tfMap[activeTimeframe] || 'M15';
-        const res = await fetch(`/api/v1/chart/candles?symbol=${asset.symbol}&timeframe=${tf}&limit=30`);
+        const res = await fetch(`/api/v1/chart/candles?symbol=${encodeURIComponent(asset.symbol)}&timeframe=${encodeURIComponent(tf)}&limit=30`);
         if (res.ok) {
           const data = await res.json();
           if (data.candles && Array.isArray(data.candles) && data.candles.length > 0) {
-            const mapped: CandleData[] = data.candles.map((c: any) => ({
-              time: c.timestamp_cambodia ? c.timestamp_cambodia.slice(11, 16) : String(c.time),
-              open: c.open,
-              high: c.high,
-              low: c.low,
-              close: c.close,
-              volume: c.volume || Math.floor(Math.random() * 500 + 200),
-            }));
+            const mapped: CandleData[] = data.candles
+              .filter((c: any) => Number.isFinite(Number(c.open)) && Number.isFinite(Number(c.close)))
+              .map((c: any) => ({
+                time: c.timestamp_cambodia ? String(c.timestamp_cambodia).slice(11, 16) : String(c.time ?? ''),
+                open: Number(c.open),
+                high: Number(c.high),
+                low: Number(c.low),
+                close: Number(c.close),
+                volume: typeof c.volume === 'number' && Number.isFinite(c.volume) ? c.volume : 0,
+              }));
             if (isMounted) {
               setRealCandles(mapped);
+              setCandleStatus(mapped.length > 0 ? 'live' : 'unavailable');
             }
+          } else if (isMounted) {
+            setRealCandles([]);
+            setCandleStatus('unavailable');
           }
+        } else if (isMounted) {
+          setRealCandles([]);
+          setCandleStatus('unavailable');
         }
       } catch (err) {
-        // Graceful fallback to price-anchored dynamic candles
+        if (isMounted) {
+          setRealCandles([]);
+          setCandleStatus('unavailable');
+        }
       } finally {
         if (isMounted) {
           setIsFetchingCandles(false);
@@ -83,51 +96,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     };
   }, [asset.symbol, activeTimeframe, tickCounter]);
 
-  // Fallback dynamic candlestick generation anchored to live asset.price
-  const fallbackCandles: CandleData[] = useMemo(() => {
-    const list: CandleData[] = [];
-    const count = 30;
-    const basePrice = asset.price;
-    const volatilityFactor = asset.category === 'crypto' ? 0.007 : 0.0018;
-
-    let currentPrice = basePrice * (1 - volatilityFactor * 12);
-
-    for (let i = 0; i < count; i++) {
-      const delta1 =
-        (Math.sin(i * 0.65 + tickCounter * 0.12) * 0.6 + (Math.random() - 0.44) * 0.85) *
-        basePrice *
-        volatilityFactor;
-      const open = currentPrice;
-      const close = open + delta1;
-      const high = Math.max(open, close) + Math.random() * basePrice * volatilityFactor * 0.75;
-      const low = Math.min(open, close) - Math.random() * basePrice * volatilityFactor * 0.75;
-      const volume = Math.floor(Math.random() * 850 + 180);
-
-      const hour = 9 + Math.floor(i / 4);
-      const min = (i % 4) * 15;
-      const timeStr = `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-
-      list.push({
-        time: timeStr,
-        open,
-        high,
-        low,
-        close,
-        volume,
-      });
-
-      currentPrice = close;
-    }
-
-    // Anchor last candle close to current live asset price
-    list[list.length - 1].close = asset.price;
-    list[list.length - 1].high = Math.max(list[list.length - 1].high, asset.price);
-    list[list.length - 1].low = Math.min(list[list.length - 1].low, asset.price);
-
-    return list;
-  }, [asset.symbol, asset.price, activeTimeframe, tickCounter]);
-
-  const candles = realCandles && realCandles.length > 5 ? realCandles : fallbackCandles;
+  const candles: CandleData[] = realCandles || [];
 
   // Chart dimensions & scaling
   const chartHeight = 300;
@@ -136,9 +105,18 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const paddingX = 44;
   const volumeHeight = 50;
 
-  const minPrice = useMemo(() => Math.min(...candles.map((c) => c.low)), [candles]);
-  const maxPrice = useMemo(() => Math.max(...candles.map((c) => c.high)), [candles]);
-  const maxVolume = useMemo(() => Math.max(...candles.map((c) => c.volume)), [candles]);
+  const minPrice = useMemo(
+    () => (candles.length ? Math.min(...candles.map((c) => c.low)) : asset.price),
+    [candles, asset.price]
+  );
+  const maxPrice = useMemo(
+    () => (candles.length ? Math.max(...candles.map((c) => c.high)) : asset.price),
+    [candles, asset.price]
+  );
+  const maxVolume = useMemo(
+    () => (candles.length ? Math.max(...candles.map((c) => c.volume)) : 0),
+    [candles]
+  );
   const priceRange = maxPrice - minPrice || 1;
 
   const getY = (val: number) => {
@@ -146,7 +124,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     return chartHeight - paddingY - (showVolume ? volumeHeight : 0) - ((val - minPrice) / priceRange) * usableHeight;
   };
 
-  const candleSpacing = (chartWidth - paddingX * 2) / candles.length;
+  const candleSpacing = candles.length > 0 ? (chartWidth - paddingX * 2) / candles.length : 1;
 
   // EMA calculation points
   const emaPoints = useMemo(() => {
@@ -212,9 +190,9 @@ export const TradingChart: React.FC<TradingChartProps> = ({
                 {asset.bias}
               </span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#00E59B]/15 text-[#39FFC0] border border-[#00E59B]/35 flex items-center gap-1 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00E59B] animate-ping" />
+                <span className={`w-1.5 h-1.5 rounded-full ${candleStatus === 'live' ? 'bg-[#00E59B] animate-ping' : 'bg-amber-400'}`} />
                 <Radio className="w-3 h-3 text-[#00E59B]" />
-                LIVE REAL-TIME FEED
+                {candleStatus === 'live' ? 'LIVE REAL-TIME FEED' : candleStatus === 'loading' ? 'SYNCING FEED...' : 'RECONNECTING FEED'}
               </span>
             </div>
             <div className="flex items-center gap-3 text-xs text-[#87938D] mt-0.5 font-mono">
@@ -309,6 +287,22 @@ export const TradingChart: React.FC<TradingChartProps> = ({
           setHoverCoords(null);
         }}
       >
+        {candles.length === 0 ? (
+          <div className="w-full h-full flex flex-col items-center justify-center rounded-2xl border border-[#00E59B]/15 bg-[#050807]/60 text-center px-4">
+            <Activity className={`w-6 h-6 mb-2 text-[#00E59B] ${isFetchingCandles ? 'animate-spin' : ''}`} />
+            <p className="font-mono text-xs font-semibold text-[#F5F8F6]">
+              {candleStatus === 'loading'
+                ? `Loading verified ${asset.symbol} (${activeTimeframe}) OHLCV candles...`
+                : `Live ${asset.symbol} (${activeTimeframe}) candles temporarily unavailable — zero synthetic candles rendered.`}
+            </p>
+            <button
+              onClick={handleRefreshTick}
+              className="mt-3 px-3 py-1.5 rounded-lg bg-[#00E59B]/15 border border-[#00E59B]/35 text-[#39FFC0] font-mono text-[11px] font-semibold hover:bg-[#00E59B]/25 cursor-pointer"
+            >
+              Retry Feed Sync
+            </button>
+          </div>
+        ) : (
         <svg
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           className="w-full h-full overflow-visible"
@@ -416,6 +410,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
 
           {/* Volume Histogram Bars */}
           {showVolume &&
+            maxVolume > 0 &&
             candles.map((candle, i) => {
               const x = paddingX + i * candleSpacing + candleSpacing * 0.15;
               const barWidth = candleSpacing * 0.7;
@@ -529,6 +524,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
             </text>
           </g>
         </svg>
+        )}
 
         {/* Hover Crosshair Tooltip */}
         {hoveredCandle && hoverCoords && (

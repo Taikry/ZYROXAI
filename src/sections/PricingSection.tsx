@@ -271,7 +271,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({ onSelectPlan }) 
                       <Check className="w-4 h-4 text-[#00E59B] shrink-0" />
                       <span>
                         <strong>{f.max_deep_analysis_per_day}</strong>{' '}
-                        {isKhmer ? 'វិភាគស៊ីជម្រៅ / ថ្ងៃ' : 'Deep 7-Agent Analyses / day'}
+                        {isKhmer ? 'វិភាគស៊ីជម្រៅពហុភ្នាក់ងារ / ថ្ងៃ' : 'Deep Multi-Agent Analyses / day'}
                       </span>
                     </li>
                     <li className="flex items-center gap-2.5">

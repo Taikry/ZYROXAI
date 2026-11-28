@@ -7201,8 +7201,16 @@ function showPlansModal() {
   const modal = document.getElementById("plans-spec-modal");
   if (modal) {
     modal.classList.remove("modal-hidden");
-    loadVipStats();
-    loadVipSubscribers();
+    const role = String(currentSaasUser?.role || "").toLowerCase();
+    const isAdmin = role === "admin" || role === "super_admin";
+    const tabSubs = document.getElementById("tab-vip-subscribers");
+    const contentSubs = document.getElementById("vip-tab-content-subscribers");
+    if (tabSubs) tabSubs.style.display = isAdmin ? "" : "none";
+    if (!isAdmin && contentSubs) contentSubs.style.display = "none";
+    if (isAdmin) {
+      loadVipStats();
+      loadVipSubscribers();
+    }
   }
 }
 
@@ -7814,6 +7822,23 @@ async function checkSaasSession() {
         const roleBadge = (user.role === "ADMIN" || user.role === "super_admin") ? "👑 Admin" : (user.full_name || (user.email ? user.email.split("@")[0] : "Account"));
         topLabel.textContent = roleBadge;
       }
+      const billingLabel = document.getElementById("top-billing-label");
+      if (billingLabel) {
+        try {
+          const subRes = await fetch("/api/v1/subscriptions/me", { credentials: "include" });
+          if (subRes.ok) {
+            const subPayload = await subRes.json();
+            const sub = subPayload.subscription || {};
+            const pId = String(sub.plan_id || "free_trial");
+            const isPaid = pId !== "free_trial" && String(sub.status || "").toLowerCase() === "active_paid";
+            billingLabel.textContent = isPaid
+              ? `${sub.plan_name_en || pId.toUpperCase()} ✓`
+              : "Upgrade · KHQR";
+          }
+        } catch {
+          // Keep default label on transient failure
+        }
+      }
       const fullName = user.full_name || (user.email ? user.email.split("@")[0] : "Trader");
       const initial = (fullName.trim().charAt(0) || "U").toUpperCase();
       const topAv = document.getElementById("prof-top-avatar");
@@ -7841,15 +7866,20 @@ async function checkSaasSession() {
 
 async function loadAccountProfile() {
   try {
-    // 1. Fetch current user profile & device history
-    const userRes = await fetch("/api/v1/auth/me", { credentials: "include" });
+    // 1. Fetch current user profile, device history, and server subscription entitlement
+    const [userRes, subRes] = await Promise.all([
+      fetch("/api/v1/auth/me", { credentials: "include" }),
+      fetch("/api/v1/subscriptions/me", { credentials: "include" }).catch(() => null),
+    ]);
     if (!userRes.ok) {
-      if (confirm("You are currently not signed in. Would you like to go to the Sign In / Free Trial page?")) {
-        window.location.href = "/";
+      if (confirm("You are currently not signed in. Would you like to sign in to your account?")) {
+        window.location.href = "/?auth=signin&return_to=/dashboard/";
       }
       return;
     }
     const payload = await userRes.json();
+    const subPayload = subRes && subRes.ok ? await subRes.json() : null;
+    const subRecord = subPayload?.subscription || null;
     const user = payload.user || payload;
     const plan = payload.plan || {};
     const devices = payload.devices || [];
@@ -7877,6 +7907,7 @@ async function loadAccountProfile() {
 
     const verBadge = document.getElementById("prof-verified-badge");
     if (verBadge) {
+      verBadge.classList.remove("zyrox-badge-unloaded");
       verBadge.style.display = (user.is_verified || user.email_verified) ? "inline-flex" : "none";
     }
 
@@ -7914,18 +7945,35 @@ async function loadAccountProfile() {
     const rowMember = document.getElementById("prof-row-member-since");
     if (rowMember) rowMember.textContent = user.member_since || "Recent";
 
-    // Fill Plan Card
+    // Fill Plan Card from authoritative /api/v1/subscriptions/me when available
+    const activePlanTitle = subRecord?.plan_name_en || plan.name || "Free Trial";
+    const activePlanStatus = String(subRecord?.status || plan.badge || "trialing");
+    const isPaidSub = subRecord && subRecord.plan_id && subRecord.plan_id !== "free_trial" && activePlanStatus === "active_paid";
+    const daysRem = subRecord?.days_remaining != null ? Number(subRecord.days_remaining) : null;
+
     const planTitle = document.getElementById("prof-plan-title");
-    if (planTitle) planTitle.textContent = plan.name || "Free";
+    if (planTitle) planTitle.textContent = activePlanTitle;
 
     const planSub = document.getElementById("prof-plan-sub");
-    if (planSub) planSub.textContent = plan.subtitle || "Free daily curated signal · private AI generation requires Pro";
+    if (planSub) {
+      planSub.textContent = isPaidSub
+        ? `Verified Bakong KHQR entitlement${subRecord.expires_at ? " · expires " + new Date(subRecord.expires_at).toLocaleDateString() : ""}`
+        : (plan.subtitle || "14-day trial active · upgrade with Bakong KHQR for higher daily quotas");
+    }
 
     const planBadge = document.getElementById("prof-plan-badge");
-    if (planBadge) planBadge.textContent = plan.badge || "Free plan";
+    if (planBadge) {
+      planBadge.textContent = isPaidSub
+        ? `ACTIVE${daysRem != null ? ` (${daysRem}d left)` : ""}`
+        : (plan.badge || activePlanStatus.toUpperCase());
+    }
 
     const planNotice = document.getElementById("prof-plan-notice");
-    if (planNotice) planNotice.textContent = plan.notice || "You're on the free plan — upgrade for more daily signals and full levels.";
+    if (planNotice) {
+      planNotice.textContent = isPaidSub
+        ? "One-time Bakong KHQR billing active. Zero automatic card charges."
+        : (plan.notice || "Upgrade to Starter, Pro, or Premium via Bakong KHQR on the billing page.");
+    }
 
     // Fill Device History List
     const devContainer = document.getElementById("prof-device-list");
