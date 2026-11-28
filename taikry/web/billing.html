@@ -1,123 +1,892 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Plans & Billing</title>
   <script src="/dashboard/ui-kit.js?v=2.6.0" defer></script>
   <style>
-    :root { color-scheme: dark; --bg:#070A0D; --panel:#10161B; --panel2:#151E23; --line:#26333A; --text:#F8FAFC; --muted:#94A3B8; --green:#10B981; --green2:#34D399; --red:#EF4444; --amber:#F59E0B; }
-    * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% -20%,#123426 0,transparent 54%),var(--bg); color:var(--text); font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
-    a { color:var(--green2); text-decoration:none; } a:hover { color:#fff; }
-    button { font:inherit; }
-    .shell { max-width:1180px; margin:auto; padding:24px 24px 72px; }
-    .bar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0 28px; border-bottom:1px solid var(--line); }
-    .brand { display:flex; align-items:center; gap:12px; color:var(--text); font-weight:800; letter-spacing:.04em; }
-    .brand-mark { display:grid; place-items:center; width:38px; height:38px; border:1px solid #267354; border-radius:12px; color:var(--green); background:#0b2118; box-shadow:0 0 22px #00d99a22; }
-    .brand small { display:block; color:var(--muted); font-size:10px; letter-spacing:.16em; }
-    .bar-actions { display:flex; align-items:center; gap:10px; }
-    .button { border:1px solid #315343; background:#102219; color:var(--text); padding:10px 15px; border-radius:10px; cursor:pointer; transition:.18s ease; }
-    .button:hover { border-color:var(--green); transform:translateY(-1px); }
-    .button.primary { border-color:#00b87c; color:#04120c; font-weight:800; background:linear-gradient(135deg,#2dffb5,#00c987); }
-    .button:disabled { opacity:.5; cursor:not-allowed; transform:none; }
-    .hero { padding:46px 0 28px; max-width:760px; }
-    .eyebrow { color:var(--green); text-transform:uppercase; letter-spacing:.17em; font-size:11px; font-weight:800; }
-    h1 { font-size:clamp(34px,5vw,58px); line-height:1.04; letter-spacing:-.04em; margin:12px 0 16px; }
-    h2 { margin:0 0 7px; font-size:22px; letter-spacing:-.025em; }
-    h3 { margin:0; font-size:18px; }
-    .lead { color:#a8c2b7; font-size:17px; max-width:690px; margin:0; }
-    .notice { display:flex; align-items:flex-start; gap:12px; border:1px solid #59472a; background:#241d10; color:#f7dca5; padding:14px 16px; border-radius:12px; margin:22px 0; }
-    .notice strong { display:block; color:#ffe2a7; }
-    .notice[hidden] { display:none; }
-    .section { margin-top:34px; }
-    .section-head { display:flex; justify-content:space-between; align-items:end; gap:16px; margin-bottom:16px; }
-    .section-head p { margin:0; color:var(--muted); }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:15px; }
-    .card { border:1px solid var(--line); border-radius:16px; background:linear-gradient(155deg,#101d17,#09110d); padding:22px; box-shadow:0 18px 40px #0003; }
-    .plan-card { position:relative; overflow:hidden; }
-    .plan-card.featured { border-color:#168b60; box-shadow:0 0 0 1px #00d99a24,0 20px 45px #0004; }
-    .plan-card.featured:before { content:""; position:absolute; top:-90px; right:-65px; width:190px; height:190px; background:#00d99a17; filter:blur(28px); border-radius:50%; pointer-events:none; }
-    .plan-title-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
-    .badge { border:1px solid #267354; color:var(--green2); padding:4px 8px; border-radius:999px; font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
-    .price { font-size:39px; font-weight:800; letter-spacing:-.045em; margin:18px 0 2px; }
-    .price span { color:var(--muted); font-size:14px; font-weight:500; letter-spacing:0; }
-    .plan-desc { min-height:42px; color:var(--muted); margin:4px 0 18px; }
-    .features { list-style:none; padding:0; margin:0 0 22px; display:grid; gap:9px; color:#cee2d8; }
-    .features li:before { content:"✓"; color:var(--green); font-weight:900; margin-right:9px; }
-    .plan-card .button { width:100%; }
-    .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:13px; }
-    table { border-collapse:collapse; width:100%; min-width:620px; background:#09110d; }
-    th,td { text-align:left; padding:12px 14px; border-bottom:1px solid #17271f; }
-    th { color:var(--green2); background:#0d1812; font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
-    td { color:#c8ded3; }
-    td:first-child { color:var(--muted); }
-    .account-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:15px; }
-    .kv { display:grid; grid-template-columns:1fr auto; gap:9px 14px; padding-top:16px; }
-    .kv span:nth-child(odd) { color:var(--muted); }
-    .kv span:nth-child(even) { text-align:right; font-weight:650; }
-    .empty { color:var(--muted); border:1px dashed #315343; border-radius:12px; padding:18px; text-align:center; }
-    .status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:4px 9px; font-size:11px; font-weight:800; letter-spacing:.04em; background:#14241b; color:#c5ddcf; }
-    .status.PAID { background:#0f3929; color:#8cffc9; } .status.FAILED,.status.REVIEW { background:#3a1c1e; color:#ffaaaa; } .status.PENDING { background:#392d16; color:#ffdf9b; }
-    .small { color:var(--muted); font-size:12px; }
-    .provider-status { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:999px; padding:6px 10px; white-space:nowrap; }
-    .provider-status:before { content:""; width:7px; height:7px; border-radius:50%; background:var(--amber); box-shadow:0 0 10px currentColor; }
-    .provider-status.is-configured:before { background:var(--green2); }
-    .right { text-align:right; }
-    .admin-card { border-color:#376048; }
-    .admin-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:14px; }
-    .metric { padding:13px; border:1px solid var(--line); background:#09120d; border-radius:11px; }
-    .metric span { display:block; color:var(--muted); font-size:11px; }
-    .metric strong { display:block; margin-top:4px; font-size:22px; }
-    #toast { position:fixed; right:20px; bottom:20px; max-width:min(440px,calc(100vw - 40px)); border:1px solid #315343; background:#101c15; color:var(--text); border-radius:12px; padding:13px 16px; box-shadow:0 12px 32px #0008; z-index:20; }
-    #toast[hidden] { display:none !important; }
-    #toast.error { border-color:#8a3b3b; color:#ffd0d0; }
-    footer { border-top:1px solid var(--line); margin-top:48px; padding-top:20px; color:var(--muted); font-size:12px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-    @media(max-width:760px) { .shell{padding:16px 14px 48px}.bar{align-items:flex-start}.brand small{display:none}.account-grid{grid-template-columns:1fr}.section-head{align-items:flex-start;flex-direction:column}.hero{padding-top:34px}.bar-actions .button{padding:8px 10px;font-size:12px} }
-    .zyrox-spinner{display:inline-block;width:17px;height:17px;flex:0 0 auto;border:2px solid #94a3b833;border-top-color:var(--green2);border-right-color:var(--green);border-radius:50%;animation:zyrox-spin .8s linear infinite}
-    .is-busy{display:inline-flex;align-items:center;justify-content:center;gap:9px}
-    .zyrox-card-skeleton{display:grid;gap:14px;min-height:210px;padding:22px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(155deg,var(--panel2),var(--panel))}
-    .zyrox-card-skeleton-mark,.zyrox-skeleton-line{display:block;min-height:10px;border-radius:999px;background:linear-gradient(90deg,#94a3b812,#94a3b829,#94a3b812);background-size:220% 100%;animation:zyrox-shimmer 1.7s ease-in-out infinite}
-    .zyrox-card-skeleton-mark{width:42px;height:42px;border-radius:12px}
-    .zyrox-skeleton{display:grid;gap:10px}.zyrox-skeleton-line-short{width:58%}
-    .zyrox-payment-processing{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0;padding:14px;border:1px solid #f59e0b55;border-radius:12px;background:#f59e0b12;color:var(--text)}
-    .zyrox-payment-processing p{flex-basis:100%;margin:0;color:var(--muted);font-size:12px}
-    .zyrox-error-state,.zyrox-empty-state{display:grid;justify-items:center;gap:8px;padding:22px 18px;border:1px dashed #94a3b83d;border-radius:12px;color:var(--muted);text-align:center}
-    .zyrox-error-state strong,.zyrox-empty-state strong{color:var(--text)}.zyrox-error-state p,.zyrox-empty-state p{margin:0;font-size:12px;line-height:1.6}
-    .zyrox-retry-button{min-height:40px;padding:9px 15px;border:1px solid #34d39980;border-radius:10px;background:#10b9811f;color:var(--green2);font:inherit;font-weight:700;cursor:pointer}
-    .payment-state-success{border-color:#10b98188;background:#10b98118;color:#d1fae5;animation:zyrox-success-in .28s ease-out}
-    @keyframes zyrox-spin{to{transform:rotate(360deg)}} @keyframes zyrox-shimmer{to{background-position:-220% 0}} @keyframes zyrox-success-in{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
-    @media(prefers-reduced-motion:reduce){.zyrox-spinner{animation:none}.zyrox-card-skeleton-mark,.zyrox-skeleton-line{animation:none}.payment-state-success{animation:none}}
+    :root {
+      color-scheme: dark;
+      --bg: #070A0D;
+      --panel: #10161B;
+      --panel2: #151E23;
+      --line: #26333A;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --green: #10B981;
+      --green2: #34D399;
+      --red: #EF4444;
+      --amber: #F59E0B;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% -20%, #123426 0, transparent 54%), var(--bg);
+      color: var(--text);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a {
+      color: var(--green2);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: #fff;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .shell {
+      max-width: 1180px;
+      margin: auto;
+      padding: 24px 24px 72px;
+    }
+
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0 28px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border: 1px solid #267354;
+      border-radius: 12px;
+      color: var(--green);
+      background: #0b2118;
+      box-shadow: 0 0 22px #00d99a22;
+    }
+
+    .brand small {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .16em;
+    }
+
+    .bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .button {
+      border: 1px solid #315343;
+      background: #102219;
+      color: var(--text);
+      padding: 10px 15px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: .18s ease;
+    }
+
+    .button:hover {
+      border-color: var(--green);
+      transform: translateY(-1px);
+    }
+
+    .button.primary {
+      border-color: #00b87c;
+      color: #04120c;
+      font-weight: 800;
+      background: linear-gradient(135deg, #2dffb5, #00c987);
+    }
+
+    .button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .hero {
+      padding: 46px 0 28px;
+      max-width: 760px;
+    }
+
+    .eyebrow {
+      color: var(--green);
+      text-transform: uppercase;
+      letter-spacing: .17em;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    h1 {
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1.04;
+      letter-spacing: -.04em;
+      margin: 12px 0 16px;
+    }
+
+    h2 {
+      margin: 0 0 7px;
+      font-size: 22px;
+      letter-spacing: -.025em;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .lead {
+      color: #a8c2b7;
+      font-size: 17px;
+      max-width: 690px;
+      margin: 0;
+    }
+
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      border: 1px solid #59472a;
+      background: #241d10;
+      color: #f7dca5;
+      padding: 14px 16px;
+      border-radius: 12px;
+      margin: 22px 0;
+    }
+
+    .notice strong {
+      display: block;
+      color: #ffe2a7;
+    }
+
+    .notice[hidden] {
+      display: none;
+    }
+
+    .section {
+      margin-top: 34px;
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 15px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(155deg, #101d17, #09110d);
+      padding: 22px;
+      box-shadow: 0 18px 40px #0003;
+    }
+
+    .plan-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .plan-card.featured {
+      border-color: #168b60;
+      box-shadow: 0 0 0 1px #00d99a24, 0 20px 45px #0004;
+    }
+
+    .plan-card.featured:before {
+      content: "";
+      position: absolute;
+      top: -90px;
+      right: -65px;
+      width: 190px;
+      height: 190px;
+      background: #00d99a17;
+      filter: blur(28px);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .plan-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .badge {
+      border: 1px solid #267354;
+      color: var(--green2);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .price {
+      font-size: 39px;
+      font-weight: 800;
+      letter-spacing: -.045em;
+      margin: 18px 0 2px;
+    }
+
+    .price span {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    .plan-desc {
+      min-height: 42px;
+      color: var(--muted);
+      margin: 4px 0 18px;
+    }
+
+    .features {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 22px;
+      display: grid;
+      gap: 9px;
+      color: #cee2d8;
+    }
+
+    .features li:before {
+      content: "✓";
+      color: var(--green);
+      font-weight: 900;
+      margin-right: 9px;
+    }
+
+    .plan-card .button {
+      width: 100%;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 620px;
+      background: #09110d;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid #17271f;
+    }
+
+    th {
+      color: var(--green2);
+      background: #0d1812;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    td {
+      color: #c8ded3;
+    }
+
+    td:first-child {
+      color: var(--muted);
+    }
+
+    .account-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 15px;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 9px 14px;
+      padding-top: 16px;
+    }
+
+    .kv span:nth-child(odd) {
+      color: var(--muted);
+    }
+
+    .kv span:nth-child(even) {
+      text-align: right;
+      font-weight: 650;
+    }
+
+    .empty {
+      color: var(--muted);
+      border: 1px dashed #315343;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      background: #14241b;
+      color: #c5ddcf;
+    }
+
+    .status.PAID {
+      background: #0f3929;
+      color: #8cffc9;
+    }
+
+    .status.FAILED,
+    .status.REVIEW {
+      background: #3a1c1e;
+      color: #ffaaaa;
+    }
+
+    .status.PENDING {
+      background: #392d16;
+      color: #ffdf9b;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .provider-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      white-space: nowrap;
+    }
+
+    .provider-status:before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .provider-status.is-configured:before {
+      background: var(--green2);
+    }
+
+    .right {
+      text-align: right;
+    }
+
+    .admin-card {
+      border-color: #376048;
+    }
+
+    .admin-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .metric {
+      padding: 13px;
+      border: 1px solid var(--line);
+      background: #09120d;
+      border-radius: 11px;
+    }
+
+    .metric span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .metric strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 22px;
+    }
+
+    #toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      max-width: min(440px, calc(100vw - 40px));
+      border: 1px solid #315343;
+      background: #101c15;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 13px 16px;
+      box-shadow: 0 12px 32px #0008;
+      z-index: 20;
+    }
+
+    #toast[hidden] {
+      display: none !important;
+    }
+
+    #toast.error {
+      border-color: #8a3b3b;
+      color: #ffd0d0;
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      margin-top: 48px;
+      padding-top: 20px;
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    @media(max-width:760px) {
+      .shell {
+        padding: 16px 14px 48px
+      }
+
+      .bar {
+        align-items: flex-start
+      }
+
+      .brand small {
+        display: none
+      }
+
+      .account-grid {
+        grid-template-columns: 1fr
+      }
+
+      .section-head {
+        align-items: flex-start;
+        flex-direction: column
+      }
+
+      .hero {
+        padding-top: 34px
+      }
+
+      .bar-actions .button {
+        padding: 8px 10px;
+        font-size: 12px
+      }
+    }
+
+    .zyrox-spinner {
+      display: inline-block;
+      width: 17px;
+      height: 17px;
+      flex: 0 0 auto;
+      border: 2px solid #94a3b833;
+      border-top-color: var(--green2);
+      border-right-color: var(--green);
+      border-radius: 50%;
+      animation: zyrox-spin .8s linear infinite
+    }
+
+    .is-busy {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px
+    }
+
+    .zyrox-card-skeleton {
+      display: grid;
+      gap: 14px;
+      min-height: 210px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(155deg, var(--panel2), var(--panel))
+    }
+
+    .zyrox-card-skeleton-mark,
+    .zyrox-skeleton-line {
+      display: block;
+      min-height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #94a3b812, #94a3b829, #94a3b812);
+      background-size: 220% 100%;
+      animation: zyrox-shimmer 1.7s ease-in-out infinite
+    }
+
+    .zyrox-card-skeleton-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px
+    }
+
+    .zyrox-skeleton {
+      display: grid;
+      gap: 10px
+    }
+
+    .zyrox-skeleton-line-short {
+      width: 58%
+    }
+
+    .zyrox-payment-processing {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0;
+      padding: 14px;
+      border: 1px solid #f59e0b55;
+      border-radius: 12px;
+      background: #f59e0b12;
+      color: var(--text)
+    }
+
+    .zyrox-payment-processing p {
+      flex-basis: 100%;
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px
+    }
+
+    .zyrox-error-state,
+    .zyrox-empty-state {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 22px 18px;
+      border: 1px dashed #94a3b83d;
+      border-radius: 12px;
+      color: var(--muted);
+      text-align: center
+    }
+
+    .zyrox-error-state strong,
+    .zyrox-empty-state strong {
+      color: var(--text)
+    }
+
+    .zyrox-error-state p,
+    .zyrox-empty-state p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6
+    }
+
+    .zyrox-retry-button {
+      min-height: 40px;
+      padding: 9px 15px;
+      border: 1px solid #34d39980;
+      border-radius: 10px;
+      background: #10b9811f;
+      color: var(--green2);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer
+    }
+
+    .payment-state-success {
+      border-color: #10b98188;
+      background: #10b98118;
+      color: #d1fae5;
+      animation: zyrox-success-in .28s ease-out
+    }
+
+    @keyframes zyrox-spin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+
+    @keyframes zyrox-shimmer {
+      to {
+        background-position: -220% 0
+      }
+    }
+
+    @keyframes zyrox-success-in {
+      from {
+        opacity: .55;
+        transform: translateY(3px)
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0)
+      }
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+      .zyrox-spinner {
+        animation: none
+      }
+
+      .zyrox-card-skeleton-mark,
+      .zyrox-skeleton-line {
+        animation: none
+      }
+
+      .payment-state-success {
+        animation: none
+      }
+    }
 
     /* Bakong KHQR Modal */
-    .khqr-modal-overlay{position:fixed;inset:0;background:#030706d9;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:999;padding:16px;animation:zyrox-fade .2s ease-out}
-    .khqr-modal-card{width:100%;max-width:440px;background:linear-gradient(165deg,#0c1a13,#070d0a);border:1px solid #1f4733;border-radius:24px;box-shadow:0 24px 64px #000000d0;padding:24px;position:relative;display:grid;gap:16px;text-align:center}
-    .khqr-header{display:flex;align-items:center;justify-content:space-between}
-    .khqr-brand-tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;background:#e11d481a;border:1px solid #e11d484d;border-radius:999px;color:#fb7185;font-size:12px;font-weight:700}
-    .khqr-close-btn{background:none;border:none;color:var(--muted);font-size:24px;cursor:pointer;padding:4px 8px;border-radius:8px;line-height:1}
-    .khqr-close-btn:hover{color:var(--text);background:#ffffff12}
-    .khqr-qr-wrap{background:#ffffff;padding:16px;border-radius:18px;display:inline-block;margin:0 auto;box-shadow:0 8px 24px #0000004d;max-width:240px}
-    .khqr-qr-wrap img{display:block;width:100%;height:auto;border-radius:8px}
-    .khqr-amount-box{background:#112219;border:1px solid #204934;border-radius:14px;padding:12px}
-    .khqr-amount{font-size:28px;font-weight:800;color:#10b981}
-    .khqr-plan-title{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-    .khqr-details{display:grid;gap:6px;font-size:12px;color:var(--muted);text-align:left;background:#08130e;padding:12px;border-radius:12px;border:1px solid #163324}
-    .khqr-details div{display:flex;justify-content:space-between;gap:8px}
-    .khqr-details strong{color:var(--text);font-family:monospace}
-    .khqr-status-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;background:#10b98114;border:1px solid #10b9813d;border-radius:10px;color:#86efac;font-size:12px;font-weight:600}
-    .khqr-pulse-dot{width:8px;height:8px;border-radius:50%;background:#10b981;animation:khqr-pulse 1.4s infinite}
-    @keyframes khqr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
-    @keyframes zyrox-fade{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
-    .khqr-btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .signal-flow-note{margin-top:12px}
-    #subscription-summary{margin-top:15px}
-    #subscription-controls{margin-top:14px}
-    .admin-transactions-heading{margin-top:24px}
-    #admin-transactions{margin-top:12px}
-    #khqr-modal-plan{font-size:20px;margin:0 0 4px}
-    .is-hidden{display:none !important}
+    [hidden],
+    .khqr-modal-overlay[hidden] {
+      display: none !important;
+    }
+
+    .khqr-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: #030706d9;
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+      animation: zyrox-fade .2s ease-out
+    }
+
+    .khqr-modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: linear-gradient(165deg, #0c1a13, #070d0a);
+      border: 1px solid #1f4733;
+      border-radius: 24px;
+      box-shadow: 0 24px 64px #000000d0;
+      padding: 24px;
+      position: relative;
+      display: grid;
+      gap: 16px;
+      text-align: center
+    }
+
+    .khqr-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between
+    }
+
+    .khqr-brand-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: #e11d481a;
+      border: 1px solid #e11d484d;
+      border-radius: 999px;
+      color: #fb7185;
+      font-size: 12px;
+      font-weight: 700
+    }
+
+    .khqr-close-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 8px;
+      line-height: 1
+    }
+
+    .khqr-close-btn:hover {
+      color: var(--text);
+      background: #ffffff12
+    }
+
+    .khqr-qr-wrap {
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 18px;
+      display: inline-block;
+      margin: 0 auto;
+      box-shadow: 0 8px 24px #0000004d;
+      max-width: 240px
+    }
+
+    .khqr-qr-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px
+    }
+
+    .khqr-amount-box {
+      background: #112219;
+      border: 1px solid #204934;
+      border-radius: 14px;
+      padding: 12px
+    }
+
+    .khqr-amount {
+      font-size: 28px;
+      font-weight: 800;
+      color: #10b981
+    }
+
+    .khqr-plan-title {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .05em
+    }
+
+    .khqr-details {
+      display: grid;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: left;
+      background: #08130e;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid #163324
+    }
+
+    .khqr-details div {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px
+    }
+
+    .khqr-details strong {
+      color: var(--text);
+      font-family: monospace
+    }
+
+    .khqr-status-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: #10b98114;
+      border: 1px solid #10b9813d;
+      border-radius: 10px;
+      color: #86efac;
+      font-size: 12px;
+      font-weight: 600
+    }
+
+    .khqr-pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      animation: khqr-pulse 1.4s infinite
+    }
+
+    @keyframes khqr-pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1)
+      }
+
+      50% {
+        opacity: .4;
+        transform: scale(.8)
+      }
+    }
+
+    @keyframes zyrox-fade {
+      from {
+        opacity: 0;
+        transform: scale(.97)
+      }
+
+      to {
+        opacity: 1;
+        transform: scale(1)
+      }
+    }
+
+    .khqr-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px
+    }
+
+    .signal-flow-note {
+      margin-top: 12px
+    }
+
+    #subscription-summary {
+      margin-top: 15px
+    }
+
+    #subscription-controls {
+      margin-top: 14px
+    }
+
+    .admin-transactions-heading {
+      margin-top: 24px
+    }
+
+    #admin-transactions {
+      margin-top: 12px
+    }
+
+    #khqr-modal-plan {
+      font-size: 20px;
+      margin: 0 0 4px
+    }
+
+    .is-hidden {
+      display: none !important
+    }
   </style>
 </head>
+
 <body>
   <main class="shell">
     <header class="bar">
@@ -134,43 +903,107 @@
     <section class="hero">
       <div class="eyebrow" data-i18n="eyebrow">Plans & billing</div>
       <h1 data-i18n="hero_title">Choose your trading edge.</h1>
-      <p class="lead" data-i18n="hero_lead">Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.</p>
+      <p class="lead" data-i18n="hero_lead">Compare ZYROX AI plans, review your subscription, and manage invoices in one
+        secure place.</p>
     </section>
 
     <div class="notice" id="provider-notice">
       <span>◇</span>
-      <div><strong id="provider-title" data-i18n="provider_title">ABA PayWay status</strong><span id="provider-detail" data-i18n="provider_body">Checkout is disabled until the server confirms required provider settings. No invoice or subscription is created while checkout is unavailable.</span></div>
+      <div><strong id="provider-title" data-i18n="provider_title">Bakong Open API (KHQR) status</strong><span id="provider-detail"
+          data-i18n="provider_body">Checkout will open only after provider signing and merchant settings are verified. No
+          invoice or subscription is created by this notice.</span></div>
     </div>
     <div class="notice" id="expiration-notice" hidden>
-      <span>◷</span><div><strong data-i18n="expiration_title">Your access period is ending soon</strong><span id="expiration-copy"></span></div>
+      <span>◷</span>
+      <div><strong data-i18n="expiration_title">Your access period is ending soon</strong><span
+          id="expiration-copy"></span></div>
     </div>
-    <div class="notice" id="payment-state" hidden><span>◉</span><div><strong id="payment-state-title"></strong><span id="payment-state-copy"></span></div></div>
+    <div class="notice" id="payment-state" hidden><span>◉</span>
+      <div><strong id="payment-state-title"></strong><span id="payment-state-copy"></span></div>
+    </div>
     <div id="payment-processing-host" aria-live="assertive"></div>
 
     <section class="section" id="pricing">
-      <div class="section-head"><div><h2 data-i18n="plans_title">Subscription plans</h2><p data-i18n="plans_subtitle">One-time checkout. No automatic recurring card charges.</p></div><div><span class="small provider-status" id="payment-provider-status" role="status" aria-live="polite">Checking ABA PayWay…</span> <span class="small" id="plan-load-state"></span></div></div>
-      <div class="grid" id="plan-grid"><div class="empty" data-i18n="loading">Loading plans…</div></div>
-      <p class="small signal-flow-note">Signal flow: your active plan must include Telegram alerts, your Telegram account must be linked, and “Real-time Trading Signals” must be enabled in your account preferences. Alerts are sent only for validated setups; XAUUSD has a global limit of 4 signals per day and some days may have none. / លំហូរសញ្ញា៖ ត្រូវមានគម្រោងសកម្មដែលអនុញ្ញាត Telegram alerts ភ្ជាប់គណនី Telegram និងបើក “Real-time Trading Signals” ក្នុងចំណូលចិត្តគណនី។ ផ្ញើតែ setup ដែលបានផ្ទៀងផ្ទាត់ប៉ុណ្ណោះ។ XAUUSD កំណត់សរុបអតិបរមា ៤ សញ្ញាក្នុងមួយថ្ងៃ ហើយថ្ងៃខ្លះអាចគ្មានសញ្ញា។</p>
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="plans_title">Subscription plans</h2>
+          <p data-i18n="plans_subtitle">One-time checkout. No automatic recurring card charges.</p>
+        </div>
+        <div><span class="small provider-status" id="payment-provider-status" role="status" aria-live="polite">Checking
+            Bakong Open API…</span> <span class="small" id="plan-load-state"></span></div>
+      </div>
+      <div class="grid" id="plan-grid">
+        <div class="empty" data-i18n="loading">Loading plans…</div>
+      </div>
+      <p class="small signal-flow-note">Signal flow: your active plan must include Telegram alerts, your Telegram
+        account must be linked, and “Real-time Trading Signals” must be enabled in your account preferences. Alerts are
+        sent only for validated setups; XAUUSD has a global limit of 4 signals per day and some days may have none. /
+        លំហូរសញ្ញា៖ ត្រូវមានគម្រោងសកម្មដែលអនុញ្ញាត Telegram alerts ភ្ជាប់គណនី Telegram និងបើក “Real-time Trading
+        Signals” ក្នុងចំណូលចិត្តគណនី។ ផ្ញើតែ setup ដែលបានផ្ទៀងផ្ទាត់ប៉ុណ្ណោះ។ XAUUSD កំណត់សរុបអតិបរមា ៤
+        សញ្ញាក្នុងមួយថ្ងៃ ហើយថ្ងៃខ្លះអាចគ្មានសញ្ញា។</p>
     </section>
 
     <section class="section">
-      <div class="section-head"><div><h2 data-i18n="compare_title">Plan comparison</h2><p data-i18n="compare_subtitle">Feature limits are enforced by ZYROX AI on the server.</p></div></div>
-      <div class="table-wrap"><table id="comparison-table"><thead></thead><tbody></tbody></table></div>
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="compare_title">Plan comparison</h2>
+          <p data-i18n="compare_subtitle">Feature limits are enforced by ZYROX AI on the server.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="comparison-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="section" id="my-subscription">
-      <div class="section-head"><div><h2 data-i18n="account_title">My subscription</h2><p data-i18n="account_subtitle">Your access state comes from the server-side entitlement record.</p></div><a href="/?auth=signin" id="signin-link" hidden data-i18n="signin">Sign in</a></div>
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="account_title">My subscription</h2>
+          <p data-i18n="account_subtitle">Your access state comes from the server-side entitlement record.</p>
+        </div><a href="/?auth=signin" id="signin-link" hidden data-i18n="signin">Sign in</a>
+      </div>
       <div class="account-grid">
-        <article class="card"><h3 data-i18n="current_access">Current access</h3><div id="subscription-summary" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and invoices.</div><div id="subscription-controls" hidden><button class="button" id="cancel-subscription" data-i18n="cancel">Cancel at period end</button><p class="small" data-i18n="cancel_note">Access remains available until the current paid period expires. No payment provider cancellation is reported.</p></div></article>
-        <article class="card"><div class="section-head"><div><h3 data-i18n="invoice_history">Invoice history</h3></div></div><div id="invoice-list" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and invoices.</div></article>
+        <article class="card">
+          <h3 data-i18n="current_access">Current access</h3>
+          <div id="subscription-summary" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and
+            invoices.</div>
+          <div id="subscription-controls" hidden><button class="button" id="cancel-subscription"
+              data-i18n="cancel">Cancel at period end</button>
+            <p class="small" data-i18n="cancel_note">Access remains available until the current paid period expires. No
+              payment provider cancellation is reported.</p>
+          </div>
+        </article>
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h3 data-i18n="invoice_history">Invoice history</h3>
+            </div>
+          </div>
+          <div id="invoice-list" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and invoices.
+          </div>
+        </article>
       </div>
     </section>
 
     <section class="section" id="admin-payments" hidden>
-      <article class="card admin-card"><div class="section-head"><div><h2 data-i18n="admin_title">Payment administration</h2><p data-i18n="admin_subtitle">Visible to authorized administrators only.</p></div></div><div id="admin-metrics" class="admin-metrics"></div><h3 class="admin-transactions-heading" data-i18n="transactions">Recent payment transactions</h3><div id="admin-transactions"></div></article>
+      <article class="card admin-card">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="admin_title">Payment administration</h2>
+            <p data-i18n="admin_subtitle">Visible to authorized administrators only.</p>
+          </div>
+        </div>
+        <div id="admin-metrics" class="admin-metrics"></div>
+        <h3 class="admin-transactions-heading" data-i18n="transactions">Recent payment transactions</h3>
+        <div id="admin-transactions"></div>
+      </article>
     </section>
 
-    <footer><span>ZYROX AI · <span data-i18n="footer_note">Payments are verified server-side. A browser redirect alone never activates access.</span></span><a href="/dashboard/" data-i18n="back">Back to dashboard</a></footer>
+    <footer><span>ZYROX AI · <span data-i18n="footer_note">Payments are verified server-side. A browser redirect alone
+          never activates access.</span></span><a href="/dashboard/" data-i18n="back">Back to dashboard</a></footer>
   </main>
 
   <!-- Bakong KHQR Modal -->
@@ -185,7 +1018,8 @@
         <div class="khqr-plan-title" data-i18n="scan_khqr_guide">Scan with Bakong or any Cambodia bank app</div>
       </div>
       <div class="khqr-qr-wrap">
-        <img id="khqr-qr-image" src="" alt="Bakong KHQR Code" />
+        <img id="khqr-qr-image" alt="Bakong KHQR Code" hidden />
+        <p id="khqr-qr-fallback" class="small" hidden>QR image unavailable; use Open App or Verify Now.</p>
       </div>
       <div class="khqr-amount-box">
         <span class="khqr-plan-title" data-i18n="amount_to_pay">Total Amount</span>
@@ -193,7 +1027,8 @@
       </div>
       <div class="khqr-details">
         <div><span data-i18n="bill_number">Bill Ref:</span> <strong id="khqr-modal-bill">ZYROX-INV</strong></div>
-        <div><span data-i18n="bakong_account">Account:</span> <strong id="khqr-modal-account">account@bakong</strong></div>
+        <div><span data-i18n="bakong_account">Account:</span> <strong id="khqr-modal-account">account@bakong</strong>
+        </div>
         <div><span data-i18n="expires_in">Valid for:</span> <strong id="khqr-modal-timer">15:00</strong></div>
       </div>
       <div class="khqr-status-pill">
@@ -202,7 +1037,8 @@
       </div>
       <div class="khqr-btn-row">
         <a class="button" id="khqr-deeplink-btn" href="#" target="_blank" data-i18n="open_bakong_app">📱 Open App</a>
-        <button type="button" class="button primary" id="khqr-manual-verify-btn" data-i18n="verify_now">🔄 Verify Now</button>
+        <button type="button" class="button primary" id="khqr-manual-verify-btn" data-i18n="verify_now">🔄 Verify
+          Now</button>
       </div>
     </div>
   </div>
@@ -210,8 +1046,8 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <script>
     const copy = {
-      en: { terminal:"Terminal", eyebrow:"Plans & billing", hero_title:"Choose your trading edge.", hero_lead:"Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title:"Bakong Open API (KHQR) status", provider_body:"Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title:"Your access period is ending soon", plans_title:"Subscription plans", plans_subtitle:"One-time checkout. No automatic recurring card charges.", loading:"Loading plans…", compare_title:"Plan comparison", compare_subtitle:"Feature limits are enforced by ZYROX AI on the server.", account_title:"My subscription", account_subtitle:"Your access state comes from the server-side entitlement record.", current_access:"Current access", signin:"Sign in", signin_prompt:"Sign in to view your subscription and invoices.", invoice_history:"Invoice history", cancel:"Cancel at period end", cancel_note:"Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title:"Payment administration", admin_subtitle:"Visible to authorized administrators only.", transactions:"Recent payment transactions", footer_note:"Payments are verified server-side. A browser redirect alone never activates access.", back:"Back to dashboard", month:"month", year:"year", checkout:"Continue to secure checkout", unavailable:"Checkout is not ready", ai_scans:"Daily AI scans", deep_analysis:"Deep analyses / day", watchlists:"Watchlists", backtesting:"Backtesting", telegram:"Telegram alerts", debate:"Agent debate", yes:"Included", no:"Not included", no_plans:"No paid plans are currently available.", plan_error:"Plans could not be loaded.", subscription_error:"Subscription status could not be loaded.", access_status:"Status", expires:"Access ends", auto_renew:"Automatic renewal", off:"Off", trial:"Trial", none:"None", verify:"Check status", cancel_done:"Cancellation scheduled through period end.", cancel_error:"Cancellation could not be scheduled.", pending:"Payment pending verification", paid:"Payment verified", failed:"Payment failed", review:"Payment needs review", revenue:"Verified revenue", pending_invoices:"Pending invoices", successful:"Successful payments", failed_payments:"Failed payments", active_subs:"Active subscriptions", expiring:"Expiring in 7 days", not_supported:"Refund API not enabled", reference:"Reference", amount:"Amount", status:"Status", date:"Date", invoice:"Invoice", empty_invoices:"No invoices yet.", signin_required:"Please sign in to continue.", checkout_error:"Secure checkout is not ready. No invoice was created.", copied:"Reference copied", scan_khqr_guide:"Scan with Bakong or any Cambodia banking app", amount_to_pay:"Total Amount", bill_number:"Bill Ref:", bakong_account:"Account:", expires_in:"Valid for:", listening_payment:"Auto-checking Bakong payment...", open_bakong_app:"📱 Open App", verify_now:"🔄 Verify Now" },
-      kh: { terminal:"ផ្ទាំងជួញដូរ", eyebrow:"គម្រោង និងការទូទាត់", hero_title:"ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead:"ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title:"ស្ថានភាព Bakong Open API (KHQR)", provider_body:"ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title:"សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title:"គម្រោងជាវ", plans_subtitle:"ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading:"កំពុងផ្ទុកគម្រោង…", compare_title:"ប្រៀបធៀបគម្រោង", compare_subtitle:"កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title:"សមាជិកភាពរបស់ខ្ញុំ", account_subtitle:"ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access:"សិទ្ធិបច្ចុប្បន្ន", signin:"ចូលគណនី", signin_prompt:"ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history:"ប្រវត្តិវិក្កយបត្រ", cancel:"បញ្ឈប់នៅចុងរយៈពេល", cancel_note:"សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title:"ការគ្រប់គ្រងការទូទាត់", admin_subtitle:"បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions:"ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note:"ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back:"ត្រឡប់ទៅផ្ទាំង", month:"ខែ", year:"ឆ្នាំ", checkout:"បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable:"ការទូទាត់មិនទាន់រួចរាល់", ai_scans:"ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis:"ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists:"បញ្ជីតាមដាន", backtesting:"សាកល្បងយុទ្ធសាស្ត្រ", telegram:"ការជូនដំណឹង Telegram", debate:"ការពិភាក្សារបស់ agent", yes:"មាន", no:"មិនមាន", no_plans:"មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error:"មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error:"មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status:"ស្ថានភាព", expires:"សិទ្ធិផុតកំណត់", auto_renew:"បន្តដោយស្វ័យប្រវត្តិ", off:"បិទ", trial:"សាកល្បង", none:"គ្មាន", verify:"ពិនិត្យស្ថានភាព", cancel_done:"បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error:"មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending:"កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid:"បានផ្ទៀងផ្ទាត់ការទូទាត់", failed:"ការទូទាត់បរាជ័យ", review:"ការទូទាត់ត្រូវការពិនិត្យ", revenue:"ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices:"វិក្កយបត្ររង់ចាំ", successful:"ការទូទាត់ជោគជ័យ", failed_payments:"ការទូទាត់បរាជ័យ", active_subs:"សមាជិកភាពសកម្ម", expiring:"ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported:"មិនទាន់បើក API សងប្រាក់ទេ", reference:"លេខយោង", amount:"ចំនួនទឹកប្រាក់", status:"ស្ថានភាព", date:"កាលបរិច្ឆេទ", invoice:"វិក្កយបត្រ", empty_invoices:"មិនទាន់មានវិក្កយបត្រទេ។", signin_required:"សូមចូលគណនីដើម្បីបន្ត។", checkout_error:"ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied:"បានចម្លងលេខយោង", scan_khqr_guide:"ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay:"ចំនួនទឹកប្រាក់សរុប", bill_number:"លេខយោងវិក្កយបត្រ:", bakong_account:"គណនីទទួល:", expires_in:"សុពលភាពនៅសល់:", listening_payment:"កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app:"📱 បើកកម្មវិធី", verify_now:"🔄 ពិនិត្យឥឡូវនេះ" }
+      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "📱 Open App", verify_now: "🔄 Verify Now" },
+      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "📱 បើកកម្មវិធី", verify_now: "🔄 ពិនិត្យឥឡូវនេះ" }
     };
     const providerCopy = {
       en: {
@@ -251,200 +1087,185 @@
     let isCheckoutPending = false;
     const verifyingInvoices = new Set();
     const t = key => (copy[language] && copy[language][key]) || copy.en[key] || key;
-    function toast(message, error=false) { const node=document.getElementById("toast"); node.textContent=message; node.className=error?"error":""; node.hidden=false; clearTimeout(window.toastTimer); window.toastTimer=setTimeout(()=>{ node.hidden=true; },4200); }
-    function setLanguage(next) { language=next; localStorage.setItem("zyrox-billing-lang",language); document.documentElement.lang=language==="kh"?"km":"en"; document.querySelectorAll("[data-i18n]").forEach(n=>{const value=copy[language][n.dataset.i18n]; if(value)n.textContent=value;}); document.getElementById("lang-toggle").textContent=language==="en"?"ភាសាខ្មែរ":"English"; if(paymentStatusChecked)renderPaymentStatus(); renderPlanCount(); if(currentPlans.length){renderPlans(currentPlans);renderComparison(currentPlans);} }
-    document.getElementById("lang-toggle").addEventListener("click",()=>setLanguage(language==="en"?"kh":"en"));
-    function node(tag, cls, text) { const el=document.createElement(tag); if(cls)el.className=cls; if(text!==undefined)el.textContent=text; return el; }
-    function intervalLabel(plan){ if(plan.billing_interval==="trial")return language==="kh"?"១៤ ថ្ងៃ":"14 days"; return plan.billing_interval==="yearly"?t("year"):t("month"); }
-    function renderPlanCount(){const paidCount=currentPlans.filter(p=>Number(p.amount||0)>0).length;document.getElementById("plan-load-state").textContent=language==="kh"?`បានផ្ទុកគម្រោងបង់ប្រាក់ ${paidCount}`:`${paidCount} paid plans loaded`;}
+    function toast(message, error = false) { const node = document.getElementById("toast"); node.textContent = message; node.className = error ? "error" : ""; node.hidden = false; clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => { node.hidden = true; }, 4200); }
+    function setLanguage(next) { language = next; localStorage.setItem("zyrox-billing-lang", language); document.documentElement.lang = language === "kh" ? "km" : "en"; document.querySelectorAll("[data-i18n]").forEach(n => { const value = copy[language][n.dataset.i18n]; if (value) n.textContent = value; }); document.getElementById("lang-toggle").textContent = language === "en" ? "ភាសាខ្មែរ" : "English"; if (paymentStatusChecked) renderPaymentStatus(); renderPlanCount(); if (currentPlans.length) { renderPlans(currentPlans); renderComparison(currentPlans); } }
+    document.getElementById("lang-toggle").addEventListener("click", () => setLanguage(language === "en" ? "kh" : "en"));
+    function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
+    function intervalLabel(plan) { if (plan.billing_interval === "trial") return language === "kh" ? "១៤ ថ្ងៃ" : "14 days"; return plan.billing_interval === "yearly" ? t("year") : t("month"); }
+    function renderPlanCount() { const paidCount = currentPlans.filter(p => Number(p.amount || 0) > 0).length; document.getElementById("plan-load-state").textContent = language === "kh" ? `បានផ្ទុកគម្រោងបង់ប្រាក់ ${paidCount}` : `${paidCount} paid plans loaded`; }
     function renderPlans(plans) {
-      const grid=document.getElementById("plan-grid"); grid.replaceChildren();
-      if(!plans.length){grid.append(node("div","empty",t("no_plans")));return;}
-      const requestedPlan=new URLSearchParams(window.location.search).get("plan");
-      plans.forEach((plan)=>{
-        const isFeatured=requestedPlan?plan.id===requestedPlan:(plan.id==="pro"||plan.id==="pro_yearly");
-        const isFree=Number(plan.amount||0)<=0;
-        const card=node("article",`card plan-card ${isFeatured?"featured":""}`);
-        card.dataset.planId=plan.id;
-        const title=node("div","plan-title-row"); title.append(node("h3","",language==="kh"?plan.name_kh:plan.name_en));
-        if(plan.id==="pro"||plan.id==="pro_yearly")title.append(node("span","badge",plan.billing_interval==="yearly"?"SAVE 20%":"ZYROX PRO"));
-        else if(plan.billing_interval==="yearly")title.append(node("span","badge","SAVE 20%"));
-        const price=node("div","price",`${plan.amount} ${plan.currency}`); price.append(node("span","",` / ${intervalLabel(plan)}`));
-        const desc=node("p","plan-desc",language==="kh"?"ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។":`${plan.description||""} Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
-        const features=node("ul","features"); const f=plan.features||{};
-        const signalRange=`${f.signal_alerts_target_min_per_day||0}–${f.max_signal_alerts_per_day||0}`;
-        const featureRows=[["ai_scans",f.max_ai_scans_per_day],["deep_analysis",f.max_deep_analysis_per_day],["watchlists",f.max_watchlists],["backtesting",f.backtesting_enabled?t("yes"):t("no")],["telegram",f.telegram_alerts_enabled?t("yes"):t("no")],["debate",f.agent_debate_enabled?t("yes"):t("no")]];
-        featureRows.forEach(([label,value])=>features.append(node("li","",`${t(label)}: ${value}`)));
-        features.append(node("li","",`${language==="kh"?"សញ្ញា Telegram ដែលបានអនុម័ត/ថ្ងៃ":"Approved Telegram signals/day"}: ${signalRange}`));
-        const btnLabel=isFree?(language==="kh"?"រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ":"Included with Free Trial"):(!checkoutAvailable?t("unavailable"):isAuthenticated?t("checkout"):checkoutCopy[language].signIn);
-        const btn=node("button","button primary",btnLabel); btn.type="button"; btn.disabled=isFree||!checkoutAvailable||!authChecked;
-        if(!isFree){btn.addEventListener("click",event=>startCheckout(plan.id,event.currentTarget));}
-        card.append(title,price,desc,features,btn); grid.append(card);
+      const grid = document.getElementById("plan-grid"); grid.replaceChildren();
+      if (!plans.length) { grid.append(node("div", "empty", t("no_plans"))); return; }
+      const requestedPlan = new URLSearchParams(window.location.search).get("plan");
+      plans.forEach((plan) => {
+        const isFeatured = requestedPlan ? plan.id === requestedPlan : (plan.id === "pro" || plan.id === "pro_yearly");
+        const isFree = Number(plan.amount || 0) <= 0;
+        const card = node("article", `card plan-card ${isFeatured ? "featured" : ""}`);
+        card.dataset.planId = plan.id;
+        const title = node("div", "plan-title-row"); title.append(node("h3", "", language === "kh" ? plan.name_kh : plan.name_en));
+        if (plan.id === "pro" || plan.id === "pro_yearly") title.append(node("span", "badge", plan.billing_interval === "yearly" ? "SAVE 20%" : "ZYROX PRO"));
+        else if (plan.billing_interval === "yearly") title.append(node("span", "badge", "SAVE 20%"));
+        const price = node("div", "price", `${plan.amount} ${plan.currency}`); price.append(node("span", "", ` / ${intervalLabel(plan)}`));
+        const desc = node("p", "plan-desc", language === "kh" ? "ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។" : `${plan.description || ""} Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
+        const features = node("ul", "features"); const f = plan.features || {};
+        const signalRange = `${f.signal_alerts_target_min_per_day || 0}–${f.max_signal_alerts_per_day || 0}`;
+        const featureRows = [["ai_scans", f.max_ai_scans_per_day], ["deep_analysis", f.max_deep_analysis_per_day], ["watchlists", f.max_watchlists], ["backtesting", f.backtesting_enabled ? t("yes") : t("no")], ["telegram", f.telegram_alerts_enabled ? t("yes") : t("no")], ["debate", f.agent_debate_enabled ? t("yes") : t("no")]];
+        featureRows.forEach(([label, value]) => features.append(node("li", "", `${t(label)}: ${value}`)));
+        features.append(node("li", "", `${language === "kh" ? "សញ្ញា Telegram ដែលបានអនុម័ត/ថ្ងៃ" : "Approved Telegram signals/day"}: ${signalRange}`));
+        const btnLabel = isFree ? (language === "kh" ? "រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ" : "Included with Free Trial") : (!checkoutAvailable ? t("unavailable") : isAuthenticated ? t("checkout") : checkoutCopy[language].signIn);
+        const btn = node("button", "button primary", btnLabel); btn.type = "button"; btn.disabled = isFree || !checkoutAvailable || !authChecked;
+        if (!isFree) { btn.addEventListener("click", event => startCheckout(plan.id, event.currentTarget)); }
+        card.append(title, price, desc, features, btn); grid.append(card);
       });
     }
-    function renderComparison(plans){
-      const head=document.querySelector("#comparison-table thead"), body=document.querySelector("#comparison-table tbody"); head.replaceChildren();body.replaceChildren();
-      const tr=node("tr");tr.append(node("th","",language==="kh"?"មុខងារ":"Feature"));plans.forEach(p=>tr.append(node("th","",language==="kh"?p.name_kh:p.name_en)));head.append(tr);
-      const rows=[["ai_scans",p=>p.features.max_ai_scans_per_day],["deep_analysis",p=>p.features.max_deep_analysis_per_day],["watchlists",p=>p.features.max_watchlists],["backtesting",p=>p.features.backtesting_enabled?t("yes"):t("no")],["telegram",p=>p.features.telegram_alerts_enabled?t("yes"):t("no")],["debate",p=>p.features.agent_debate_enabled?t("yes"):t("no")],["signal_alerts",p=>`${p.features.signal_alerts_target_min_per_day||0}–${p.features.max_signal_alerts_per_day||0}`]];
-      rows.forEach(([key,value])=>{const row=node("tr");const label=key==="signal_alerts"?(language==="kh"?"សញ្ញាដែលបានអនុម័តក្នុងមួយថ្ងៃ":"Approved signals / day"):t(key);row.append(node("td","",label));plans.forEach(p=>row.append(node("td","",String(value(p)))));body.append(row);});
+    function renderComparison(plans) {
+      const head = document.querySelector("#comparison-table thead"), body = document.querySelector("#comparison-table tbody"); head.replaceChildren(); body.replaceChildren();
+      const tr = node("tr"); tr.append(node("th", "", language === "kh" ? "មុខងារ" : "Feature")); plans.forEach(p => tr.append(node("th", "", language === "kh" ? p.name_kh : p.name_en))); head.append(tr);
+      const rows = [["ai_scans", p => p.features.max_ai_scans_per_day], ["deep_analysis", p => p.features.max_deep_analysis_per_day], ["watchlists", p => p.features.max_watchlists], ["backtesting", p => p.features.backtesting_enabled ? t("yes") : t("no")], ["telegram", p => p.features.telegram_alerts_enabled ? t("yes") : t("no")], ["debate", p => p.features.agent_debate_enabled ? t("yes") : t("no")], ["signal_alerts", p => `${p.features.signal_alerts_target_min_per_day || 0}–${p.features.max_signal_alerts_per_day || 0}`]];
+      rows.forEach(([key, value]) => { const row = node("tr"); const label = key === "signal_alerts" ? (language === "kh" ? "សញ្ញាដែលបានអនុម័តក្នុងមួយថ្ងៃ" : "Approved signals / day") : t(key); row.append(node("td", "", label)); plans.forEach(p => row.append(node("td", "", String(value(p))))); body.append(row); });
     }
-    function renderSubscription(data){
-      const sub=data.subscription||{}; const box=document.getElementById("subscription-summary"); box.className="";box.replaceChildren();
-      const title=node("div","plan-title-row");title.append(node("strong","",sub.plan_name_en||sub.plan_id||t("none")));title.append(node("span",`status ${sub.status||""}`,sub.status||"unsubscribed"));box.append(title);
-      const kv=node("div","kv"); [[t("access_status"),sub.status||"unsubscribed"],[t("expires"),sub.expires_at?new Date(sub.expires_at).toLocaleString():t("none")],[t("auto_renew"),sub.auto_renew?t("yes"):t("off")],["Days remaining",String(sub.days_remaining||0)]].forEach(([a,b])=>{kv.append(node("span","",a),node("span","",b));});box.append(kv);
-      const cancelBtn=document.getElementById("subscription-controls");cancelBtn.hidden=sub.status!=="active_paid";
-      if(sub.days_remaining>0&&sub.days_remaining<=7){const notice=document.getElementById("expiration-notice");notice.hidden=false;document.getElementById("expiration-copy").textContent=` ${sub.days_remaining} day(s) remain. Checkout is one-time; renew manually before access ends.`;}
-      renderInvoices(data.invoices||[]);
+    function renderSubscription(data) {
+      const sub = data.subscription || {}; const box = document.getElementById("subscription-summary"); box.className = ""; box.replaceChildren();
+      const title = node("div", "plan-title-row"); title.append(node("strong", "", sub.plan_name_en || sub.plan_id || t("none"))); title.append(node("span", `status ${sub.status || ""}`, sub.status || "unsubscribed")); box.append(title);
+      const kv = node("div", "kv");[[t("access_status"), sub.status || "unsubscribed"], [t("expires"), sub.expires_at ? new Date(sub.expires_at).toLocaleString() : t("none")], [t("auto_renew"), sub.auto_renew ? t("yes") : t("off")], ["Days remaining", String(sub.days_remaining || 0)]].forEach(([a, b]) => { kv.append(node("span", "", a), node("span", "", b)); }); box.append(kv);
+      const cancelBtn = document.getElementById("subscription-controls"); cancelBtn.hidden = sub.status !== "active_paid";
+      if (sub.days_remaining > 0 && sub.days_remaining <= 7) { const notice = document.getElementById("expiration-notice"); notice.hidden = false; document.getElementById("expiration-copy").textContent = ` ${sub.days_remaining} day(s) remain. Checkout is one-time; renew manually before access ends.`; }
+      renderInvoices(data.invoices || []);
     }
-    function renderInvoices(invoices){
-      const host=document.getElementById("invoice-list");host.replaceChildren();
-      if(!invoices.length){host.className="empty";host.textContent=t("empty_invoices");return;}
-      host.className="table-wrap";const table=node("table"),thead=node("thead"),head=node("tr");["invoice","reference","amount","status","date",""].forEach(k=>head.append(node("th","",t(k))));thead.append(head);const tbody=node("tbody");
-      invoices.forEach(inv=>{const tr=node("tr");tr.append(node("td","",inv.invoice_number),node("td","",inv.checkout_reference),node("td","",`${inv.amount} ${inv.currency}`));const status=node("td");status.append(node("span",`status ${inv.status}`,inv.status));tr.append(status,node("td","",inv.created_at?new Date(inv.created_at).toLocaleDateString():""));const action=node("td","right");if(inv.status==="PENDING"){const btn=node("button","button",t("verify"));btn.addEventListener("click",event=>verifyInvoice(inv.id,event.currentTarget));action.append(btn);}tr.append(action);tbody.append(tr);});table.append(thead,tbody);host.append(table);
+    function renderInvoices(invoices) {
+      const host = document.getElementById("invoice-list"); host.replaceChildren();
+      if (!invoices.length) { host.className = "empty"; host.textContent = t("empty_invoices"); return; }
+      host.className = "table-wrap"; const table = node("table"), thead = node("thead"), head = node("tr");["invoice", "reference", "amount", "status", "date", ""].forEach(k => head.append(node("th", "", t(k)))); thead.append(head); const tbody = node("tbody");
+      invoices.forEach(inv => { const tr = node("tr"); tr.append(node("td", "", inv.invoice_number), node("td", "", inv.checkout_reference), node("td", "", `${inv.amount} ${inv.currency}`)); const status = node("td"); status.append(node("span", `status ${inv.status}`, inv.status)); tr.append(status, node("td", "", inv.created_at ? new Date(inv.created_at).toLocaleDateString() : "")); const action = node("td", "right"); if (inv.status === "PENDING") { const btn = node("button", "button", t("verify")); btn.addEventListener("click", event => verifyInvoice(inv.id, event.currentTarget)); action.append(btn); } tr.append(action); tbody.append(tr); }); table.append(thead, tbody); host.append(table);
     }
-    function renderPaymentStatus(){
-      const labels=providerCopy[language]||providerCopy.en;
-      const statusLabel=document.getElementById("payment-provider-status");
-      const providerTitle=document.getElementById("provider-title");
-      const providerDetail=document.getElementById("provider-detail");
-      const environment=String(paymentStatus?.environment||"sandbox").toLowerCase();
-      const configured=paymentStatus?.checkout_available===true;
-      const key=!paymentStatusChecked?"unverified":configured?(environment==="production"?"configuredProduction":"configuredSandbox"):(environment==="production"?"setupProduction":"setupSandbox");
-      statusLabel.textContent=labels[key];
-      statusLabel.classList.toggle("is-configured",configured);
-      providerTitle.textContent=labels.title;
-      providerDetail.textContent=!paymentStatusChecked?labels.unavailableDetail:(configured?labels.readyDetail:labels.missingDetail);
-      document.getElementById("provider-notice").hidden=configured;
+    function renderPaymentStatus() {
+      const labels = providerCopy[language] || providerCopy.en;
+      const statusLabel = document.getElementById("payment-provider-status");
+      const providerTitle = document.getElementById("provider-title");
+      const providerDetail = document.getElementById("provider-detail");
+      const environment = String(paymentStatus?.environment || "sandbox").toLowerCase();
+      const configured = paymentStatus?.checkout_available === true;
+      const key = !paymentStatusChecked ? "unverified" : configured ? (environment === "production" ? "configuredProduction" : "configuredSandbox") : (environment === "production" ? "setupProduction" : "setupSandbox");
+      statusLabel.textContent = labels[key];
+      statusLabel.classList.toggle("is-configured", configured);
+      providerTitle.textContent = labels.title;
+      providerDetail.textContent = !paymentStatusChecked ? labels.unavailableDetail : (configured ? labels.readyDetail : labels.missingDetail);
+      document.getElementById("provider-notice").hidden = configured;
     }
-    async function loadPlans(){
-      const grid=document.getElementById("plan-grid");
-      if(window.ZyroxUI)grid.replaceChildren(...[0,1,2].map(()=>window.ZyroxUI.CardSkeleton()));
-      try{
-        const [plansResponse,statusResponse]=await Promise.all([fetch("/api/v1/payments/plans"),fetch("/api/v1/payments/status")]);
-        paymentStatusChecked=statusResponse.ok;
-        paymentStatus=statusResponse.ok?await statusResponse.json():null;
-        checkoutAvailable=paymentStatus?.checkout_available===true;
+    async function loadPlans() {
+      const grid = document.getElementById("plan-grid");
+      if (window.ZyroxUI) grid.replaceChildren(...[0, 1, 2].map(() => window.ZyroxUI.CardSkeleton()));
+      try {
+        const [plansResponse, statusResponse] = await Promise.all([fetch("/api/v1/payments/plans"), fetch("/api/v1/payments/status")]);
+        paymentStatusChecked = statusResponse.ok;
+        paymentStatus = statusResponse.ok ? await statusResponse.json() : null;
+        checkoutAvailable = paymentStatus?.checkout_available === true;
         renderPaymentStatus();
-        if(!plansResponse.ok)throw new Error(`HTTP ${plansResponse.status}`);
-        const data=await plansResponse.json();
-        currentPlans=Array.isArray(data.plans)?data.plans:[];
+        if (!plansResponse.ok) throw new Error(`HTTP ${plansResponse.status}`);
+        const data = await plansResponse.json();
+        currentPlans = Array.isArray(data.plans) ? data.plans : [];
         renderPlanCount();
         renderPlans(currentPlans);
         renderComparison(currentPlans);
-      }catch(error){
-        checkoutAvailable=false;
-        paymentStatusChecked=true;
-        if(!paymentStatus)paymentStatus=null;
+      } catch (error) {
+        checkoutAvailable = false;
+        paymentStatusChecked = true;
+        if (!paymentStatus) paymentStatus = null;
         renderPaymentStatus();
-        if(window.ZyroxUI)grid.replaceChildren(window.ZyroxUI.ErrorState({title:t("plan_error"),message:error.message,retryLabel:language==="kh"?"ព្យាយាមម្តងទៀត":"Retry",onRetry:loadPlans}));
-        else grid.replaceChildren(node("div","empty",t("plan_error")));
+        if (window.ZyroxUI) grid.replaceChildren(window.ZyroxUI.ErrorState({ title: t("plan_error"), message: error.message, retryLabel: language === "kh" ? "ព្យាយាមម្តងទៀត" : "Retry", onRetry: loadPlans }));
+        else grid.replaceChildren(node("div", "empty", t("plan_error")));
       }
     }
-    async function loadAccount(){
-      let auth=null;
-      try{auth=await fetch("/api/v1/auth/me",{credentials:"include"});}catch{}
-      isAuthenticated=Boolean(auth?.ok);
-      authChecked=true;
-      document.getElementById("signin-link").hidden=isAuthenticated;
-      if(currentPlans.length)renderPlans(currentPlans);
-      if(!isAuthenticated)return;
-      try{const r=await fetch("/api/v1/subscriptions/me",{credentials:"include"});if(!r.ok)throw new Error();const data=await r.json();renderSubscription(data);}
-      catch{document.getElementById("subscription-summary").textContent=t("subscription_error");}
-      const admin=await fetch("/api/v1/admin/payments/summary",{credentials:"include"});if(admin.ok){document.getElementById("admin-payments").hidden=false;const summary=await admin.json();renderAdmin(summary);}
+    async function loadAccount() {
+      let auth = null;
+      try { auth = await fetch("/api/v1/auth/me", { credentials: "include" }); } catch { }
+      isAuthenticated = Boolean(auth?.ok);
+      authChecked = true;
+      document.getElementById("signin-link").hidden = isAuthenticated;
+      if (currentPlans.length) renderPlans(currentPlans);
+      if (!isAuthenticated) return;
+      try { const r = await fetch("/api/v1/subscriptions/me", { credentials: "include" }); if (!r.ok) throw new Error(); const data = await r.json(); renderSubscription(data); }
+      catch { document.getElementById("subscription-summary").textContent = t("subscription_error"); }
+      const admin = await fetch("/api/v1/admin/payments/summary", { credentials: "include" }); if (admin.ok) { document.getElementById("admin-payments").hidden = false; const summary = await admin.json(); renderAdmin(summary); }
     }
-    function renderAdmin(data){const host=document.getElementById("admin-metrics");host.replaceChildren();[["revenue",`${data.verified_revenue} ${data.currency}`],["pending_invoices",data.pending_invoices],["successful",data.successful_payments],["failed_payments",data.failed_payments],["active_subs",data.active_subscriptions],["expiring",data.expiring_within_7_days]].forEach(([k,v])=>{const m=node("div","metric");m.append(node("span","",t(k)),node("strong","",String(v)));host.append(m);});host.append(node("div","small",t("not_supported")));fetch("/api/v1/admin/payments/transactions?limit=20",{credentials:"include"}).then(r=>r.ok?r.json():null).then(result=>{const target=document.getElementById("admin-transactions");target.replaceChildren();if(!result||!result.transactions.length){target.append(node("div","empty",t("empty_invoices")));return;}const table=node("table"),wrap=node("div","table-wrap"),thead=node("thead"),head=node("tr");["invoice","reference","amount","status","date"].forEach(k=>head.append(node("th","",t(k))));thead.append(head);const tbody=node("tbody");result.transactions.forEach(x=>{const tr=node("tr");tr.append(node("td","",`TX-${x.id}`),node("td","",x.provider_transaction_id||"—"),node("td","",`${x.amount} ${x.currency}`));const state=x.verification_status==="VERIFIED"?x.status:"REVIEW",cell=node("td");cell.append(node("span",`status ${state}`,state));tr.append(cell,node("td","",x.created_at?new Date(x.created_at).toLocaleDateString():""));tbody.append(tr);});table.append(thead,tbody);wrap.append(table);target.append(wrap);}).catch(()=>{});}
-    async function startCheckout(planId,button){
-      if(!checkoutAvailable||isCheckoutPending)return;
-      if(!isAuthenticated){
-        const signInUrl=new URL("/",window.location.origin);
-        signInUrl.searchParams.set("auth","signin");
-        signInUrl.searchParams.set("return_to","/dashboard/billing.html#pricing");
-        window.location.assign(signInUrl.toString());
-        return;
+    function renderAdmin(data) { const host = document.getElementById("admin-metrics"); host.replaceChildren();[["revenue", `${data.verified_revenue} ${data.currency}`], ["pending_invoices", data.pending_invoices], ["successful", data.successful_payments], ["failed_payments", data.failed_payments], ["active_subs", data.active_subscriptions], ["expiring", data.expiring_within_7_days]].forEach(([k, v]) => { const m = node("div", "metric"); m.append(node("span", "", t(k)), node("strong", "", String(v))); host.append(m); }); host.append(node("div", "small", t("not_supported"))); fetch("/api/v1/admin/payments/transactions?limit=20", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(result => { const target = document.getElementById("admin-transactions"); target.replaceChildren(); if (!result || !result.transactions.length) { target.append(node("div", "empty", t("empty_invoices"))); return; } const table = node("table"), wrap = node("div", "table-wrap"), thead = node("thead"), head = node("tr");["invoice", "reference", "amount", "status", "date"].forEach(k => head.append(node("th", "", t(k)))); thead.append(head); const tbody = node("tbody"); result.transactions.forEach(x => { const tr = node("tr"); tr.append(node("td", "", `TX-${x.id}`), node("td", "", x.provider_transaction_id || "—"), node("td", "", `${x.amount} ${x.currency}`)); const state = x.verification_status === "VERIFIED" ? x.status : "REVIEW", cell = node("td"); cell.append(node("span", `status ${state}`, state)); tr.append(cell, node("td", "", x.created_at ? new Date(x.created_at).toLocaleDateString() : "")); tbody.append(tr); }); table.append(thead, tbody); wrap.append(table); target.append(wrap); }).catch(() => { }); }
+    let activeKhqrInvoiceId = null;
+    let khqrPollInterval = null;
+    let khqrCountdownInterval = null;
+
+    function closeKhqrModal() {
+      clearInterval(khqrPollInterval);
+      clearInterval(khqrCountdownInterval);
+      khqrPollInterval = null;
+      khqrCountdownInterval = null;
+      document.getElementById("khqr-modal").hidden = true;
+      activeKhqrInvoiceId = null;
+    }
+
+    function openKhqrModal(data) {
+      const modal = document.getElementById("khqr-modal");
+      const checkout = data.checkout || {};
+      const invoice = data.invoice || {};
+      const resolvedPlanId = invoice.plan_id || checkout.plan_id || data.data?.plan_id;
+      const catalogMatch = currentPlans.find(p => p.id === resolvedPlanId);
+      activeKhqrInvoiceId = invoice.id || data.data?.invoice?.id;
+      const planName = language === "kh"
+        ? (checkout.plan_name_kh || data.data?.plan_name_kh || catalogMatch?.name_kh || checkout.plan_name || "គម្រោងជាវ")
+        : (checkout.plan_name || data.data?.plan_name || catalogMatch?.name_en || "Subscription Plan");
+      document.getElementById("khqr-modal-plan").textContent = planName;
+      document.getElementById("khqr-modal-amount").textContent = `$${Number(checkout.amount || invoice.amount || 0).toFixed(2)} ${checkout.currency || invoice.currency || "USD"}`;
+      document.getElementById("khqr-modal-bill").textContent = checkout.bill_number || invoice.invoice_number || "—";
+      document.getElementById("khqr-modal-account").textContent = checkout.account_id || "Bakong";
+
+      const qrImg = document.getElementById("khqr-qr-image");
+      const qrFallback = document.getElementById("khqr-qr-fallback");
+      if (checkout.qr_image) {
+        qrImg.src = checkout.qr_image;
+        qrImg.hidden = false;
+        qrFallback.hidden = true;
+      } else {
+        qrImg.removeAttribute("src");
+        qrImg.hidden = true;
+        qrFallback.hidden = false;
       }
-      isCheckoutPending=true;
-      const busyState=window.ZyroxUI?.ButtonLoader(button,{label:language==="kh"?"កំពុងបើកការទូទាត់សុវត្ថិភាព…":"Opening secure checkout…"});
-      let activeKhqrInvoiceId = null;
-      let khqrPollInterval = null;
-      let khqrCountdownInterval = null;
 
-      function openKhqrModal(data) {
-        const modal = document.getElementById("khqr-modal");
-        const checkout = data.checkout || {};
-        const invoice = data.invoice || {};
-        activeKhqrInvoiceId = invoice.id || (data.data?.invoice?.id);
-        const planName = language === "kh" ? (data.data?.plan_name || "គម្រោង VIP") : (checkout.plan_name || data.data?.plan_name || "Pro / VIP Tier");
-        document.getElementById("khqr-modal-plan").textContent = planName;
-        document.getElementById("khqr-modal-amount").textContent = `$${Number(checkout.amount || invoice.amount || 0).toFixed(2)} USD`;
-        document.getElementById("khqr-modal-bill").textContent = checkout.bill_number || invoice.invoice_number || "—";
-        document.getElementById("khqr-modal-account").textContent = checkout.account_id || "Bakong";
+      const deepLink = document.getElementById("khqr-deeplink-btn");
+      if (checkout.deeplink_web || checkout.deeplink_app) {
+        deepLink.href = checkout.deeplink_web || checkout.deeplink_app;
+        deepLink.hidden = false;
+      } else {
+        deepLink.hidden = true;
+      }
 
-        const qrImg = document.getElementById("khqr-qr-image");
-        if (checkout.qr_image) {
-          qrImg.src = checkout.qr_image;
+      document.getElementById("khqr-modal-status-text").textContent = t("listening_payment");
+
+      let secondsLeft = 900;
+      if (invoice.expires_at) {
+        const diff = Math.floor((new Date(invoice.expires_at).getTime() - Date.now()) / 1000);
+        if (Number.isFinite(diff) && diff > 0) secondsLeft = diff;
+      }
+      const timerNode = document.getElementById("khqr-modal-timer");
+      const renderTimer = () => {
+        const m = Math.floor(secondsLeft / 60);
+        const s = secondsLeft % 60;
+        timerNode.textContent = `${m}:${s < 10 ? "0" : ""}${s}`;
+      };
+      renderTimer();
+      clearInterval(khqrCountdownInterval);
+      khqrCountdownInterval = setInterval(() => {
+        secondsLeft--;
+        if (secondsLeft <= 0) {
+          clearInterval(khqrCountdownInterval);
+          closeKhqrModal();
+          toast(language === "kh" ? "វិក្កយបត្របានផុតកំណត់។" : "Invoice has expired. Please try again.", true);
+          return;
         }
+        renderTimer();
+      }, 1000);
 
-        const deepLink = document.getElementById("khqr-deeplink-btn");
-        if (checkout.deeplink_web || checkout.deeplink_app) {
-          deepLink.href = checkout.deeplink_web || checkout.deeplink_app;
-          deepLink.hidden = false;
-        } else {
-          deepLink.hidden = true;
-        }
-
-        document.getElementById("khqr-modal-status-text").textContent = t("listening_payment");
-
-        let secondsLeft = 900;
-        const timerNode = document.getElementById("khqr-modal-timer");
-        clearInterval(khqrCountdownInterval);
-        khqrCountdownInterval = setInterval(() => {
-          secondsLeft--;
-          if (secondsLeft <= 0) {
-            clearInterval(khqrCountdownInterval);
-            closeKhqrModal();
-            toast(language === "kh" ? "វិក្កយបត្របានផុតកំណត់។" : "Invoice has expired. Please try again.", true);
-            return;
-          }
-          const m = Math.floor(secondsLeft / 60);
-          const s = secondsLeft % 60;
-          timerNode.textContent = `${m}:${s < 10 ? '0' : ''}${s}`;
-        }, 1000);
-
-        clearInterval(khqrPollInterval);
-        khqrPollInterval = setInterval(async () => {
-          if (!activeKhqrInvoiceId) return;
-          try {
-            const res = await fetch(`/api/v1/payments/verify/${activeKhqrInvoiceId}`, {
-              method: "POST",
-              credentials: "include"
-            });
-            const resData = await res.json();
-            if (resData.status === "PAID") {
-              clearInterval(khqrPollInterval);
-              clearInterval(khqrCountdownInterval);
-              closeKhqrModal();
-              toast(language === "kh" ? "🎉 ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "🎉 Payment verified! Subscription is now ACTIVE!");
-              showPaymentState("PAID", t("paid"));
-              await loadAccount();
-            }
-          } catch {}
-        }, 3000);
-
-        modal.hidden = false;
-      }
-
-      function closeKhqrModal() {
-        clearInterval(khqrPollInterval);
-        clearInterval(khqrCountdownInterval);
-        document.getElementById("khqr-modal").hidden = true;
-        activeKhqrInvoiceId = null;
-      }
-
-      document.getElementById("khqr-close-btn").addEventListener("click", closeKhqrModal);
-      document.getElementById("khqr-manual-verify-btn").addEventListener("click", async () => {
+      clearInterval(khqrPollInterval);
+      khqrPollInterval = setInterval(async () => {
         if (!activeKhqrInvoiceId) return;
-        const btn = document.getElementById("khqr-manual-verify-btn");
-        const busy = window.ZyroxUI?.ButtonLoader(btn, { label: language === "kh" ? "កំពុងពិនិត្យ…" : "Checking…" });
         try {
           const res = await fetch(`/api/v1/payments/verify/${activeKhqrInvoiceId}`, {
             method: "POST",
@@ -456,50 +1277,94 @@
             toast(language === "kh" ? "🎉 ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "🎉 Payment verified! Subscription is now ACTIVE!");
             showPaymentState("PAID", t("paid"));
             await loadAccount();
-          } else {
-            toast(resData.message || (language === "kh" ? "មិនទាន់ឃើញការទូទាត់ទេ។ សូមស្កេន KHQR និងផ្ទេរប្រាក់ជាមុនសិន។" : "Payment not found yet. Please scan and pay with Bakong."), true);
           }
-        } catch (err) {
-          toast(err.message, true);
-        } finally {
-          busy?.restore();
-        }
-      });
+        } catch { }
+      }, 3000);
 
-      try{
-        const response=await fetch("/api/v1/payments/checkout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan_id:planId})});
-        let data={};try{data=await response.json();}catch{}
-        if(response.status===401){isAuthenticated=false;authChecked=true;busyState?.restore();isCheckoutPending=false;const signInUrl=new URL("/",window.location.origin);signInUrl.searchParams.set("auth","signin");signInUrl.searchParams.set("return_to","/dashboard/billing.html#pricing");window.location.assign(signInUrl.toString());return;}
-        if(!response.ok)throw new Error(data.detail||data.message||t("checkout_error"));
-        busyState?.restore();isCheckoutPending=false;
-        if(data.checkout?.khqr||data.checkout?.qr_image||data.data?.checkout?.khqr){
+      modal.hidden = false;
+    }
+
+    document.getElementById("khqr-close-btn").addEventListener("click", closeKhqrModal);
+    document.getElementById("khqr-modal").addEventListener("click", (event) => {
+      if (event.target.id === "khqr-modal") closeKhqrModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !document.getElementById("khqr-modal").hidden) {
+        closeKhqrModal();
+      }
+    });
+    document.getElementById("khqr-manual-verify-btn").addEventListener("click", async () => {
+      if (!activeKhqrInvoiceId) return;
+      const btn = document.getElementById("khqr-manual-verify-btn");
+      const busy = window.ZyroxUI?.ButtonLoader(btn, { label: language === "kh" ? "កំពុងពិនិត្យ…" : "Checking…" });
+      try {
+        const res = await fetch(`/api/v1/payments/verify/${activeKhqrInvoiceId}`, {
+          method: "POST",
+          credentials: "include"
+        });
+        const resData = await res.json();
+        if (resData.status === "PAID") {
+          closeKhqrModal();
+          toast(language === "kh" ? "🎉 ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "🎉 Payment verified! Subscription is now ACTIVE!");
+          showPaymentState("PAID", t("paid"));
+          await loadAccount();
+        } else {
+          toast(resData.message || (language === "kh" ? "មិនទាន់ឃើញការទូទាត់ទេ។ សូមស្កេន KHQR និងផ្ទេរប្រាក់ជាមុនសិន។" : "Payment not found yet. Please scan and pay with Bakong."), true);
+        }
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        busy?.restore();
+      }
+    });
+
+    async function startCheckout(planId, button) {
+      if (!checkoutAvailable || isCheckoutPending) return;
+      if (!isAuthenticated) {
+        const signInUrl = new URL("/", window.location.origin);
+        signInUrl.searchParams.set("auth", "signin");
+        signInUrl.searchParams.set("return_to", `/billing?plan=${encodeURIComponent(planId)}`);
+        window.location.assign(signInUrl.toString());
+        return;
+      }
+      isCheckoutPending = true;
+      const busyState = window.ZyroxUI?.ButtonLoader(button, { label: language === "kh" ? "កំពុងបើកការទូទាត់សុវត្ថិភាព…" : "Opening secure checkout…" });
+
+      try {
+        const response = await fetch("/api/v1/payments/checkout", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan_id: planId }) });
+        let data = {}; try { data = await response.json(); } catch { }
+        if (response.status === 401) { isAuthenticated = false; authChecked = true; busyState?.restore(); isCheckoutPending = false; const signInUrl = new URL("/", window.location.origin); signInUrl.searchParams.set("auth", "signin"); signInUrl.searchParams.set("return_to", `/billing?plan=${encodeURIComponent(planId)}`); window.location.assign(signInUrl.toString()); return; }
+        if (!response.ok) throw new Error(data.detail || data.message || t("checkout_error"));
+        busyState?.restore(); isCheckoutPending = false;
+        if (data.checkout?.khqr || data.checkout?.qr_image || data.data?.checkout?.khqr) {
           openKhqrModal(data);
           return;
         }
-        if(!data.invoice?.id||!data.checkout?.url)throw new Error(t("checkout_error"));
-        sessionStorage.setItem("zyroxPendingInvoiceId",String(data.invoice.id));
-        const form=document.createElement("form");form.method="POST";form.enctype="multipart/form-data";form.action=data.checkout.url;form.hidden=true;form.className="is-hidden";
-        Object.entries(data.checkout.fields||{}).forEach(([name,value])=>{const input=document.createElement("input");input.type="hidden";input.name=name;input.value=String(value??"");form.append(input);});document.body.append(form);form.submit();
-      }catch(error){toast(error.message||t("checkout_error"),true);busyState?.restore();isCheckoutPending=false;}
+        if (!data.invoice?.id || !data.checkout?.url) throw new Error(t("checkout_error"));
+        sessionStorage.setItem("zyroxPendingInvoiceId", String(data.invoice.id));
+        const form = document.createElement("form"); form.method = "POST"; form.enctype = "multipart/form-data"; form.action = data.checkout.url; form.hidden = true; form.className = "is-hidden";
+        Object.entries(data.checkout.fields || {}).forEach(([name, value]) => { const input = document.createElement("input"); input.type = "hidden"; input.name = name; input.value = String(value ?? ""); form.append(input); }); document.body.append(form); form.submit();
+      } catch (error) { toast(error.message || t("checkout_error"), true); busyState?.restore(); isCheckoutPending = false; }
     }
-    async function verifyInvoice(invoiceId,button){
-      const invoiceKey=String(invoiceId);if(verifyingInvoices.has(invoiceKey))return;verifyingInvoices.add(invoiceKey);
-      const busyState=window.ZyroxUI?.ButtonLoader(button,{label:language==="kh"?"កំពុងផ្ទៀងផ្ទាត់…":"Verifying…"});
-      const processingHost=document.getElementById("payment-processing-host");
-      if(processingHost&&window.ZyroxUI)window.ZyroxUI.mount(processingHost,window.ZyroxUI.PaymentProcessingLoader({title:language==="kh"?"កំពុងផ្ទៀងផ្ទាត់ការទូទាត់ដោយសុវត្ថិភាព…":"Verifying your payment securely…"}));
-      try{
-        const r=await fetch(`/api/v1/payments/verify/${encodeURIComponent(invoiceKey)}`,{method:"POST",credentials:"include"});let data={};try{data=await r.json();}catch{}
-        if(!r.ok)throw new Error(data.detail||t("checkout_error"));
-        const state=data.status||data.invoice?.status||"PENDING";const message=state==="PAID"?t("paid"):state==="FAILED"?t("failed"):state==="REVIEW"?t("review"):t("pending");showPaymentState(state,message);
-        if(["PAID","FAILED","REVIEW"].includes(String(state).toUpperCase()))sessionStorage.removeItem("zyroxPendingInvoiceId");
+    async function verifyInvoice(invoiceId, button) {
+      const invoiceKey = String(invoiceId); if (verifyingInvoices.has(invoiceKey)) return; verifyingInvoices.add(invoiceKey);
+      const busyState = window.ZyroxUI?.ButtonLoader(button, { label: language === "kh" ? "កំពុងផ្ទៀងផ្ទាត់…" : "Verifying…" });
+      const processingHost = document.getElementById("payment-processing-host");
+      if (processingHost && window.ZyroxUI) window.ZyroxUI.mount(processingHost, window.ZyroxUI.PaymentProcessingLoader({ title: language === "kh" ? "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់ដោយសុវត្ថិភាព…" : "Verifying your payment securely…" }));
+      try {
+        const r = await fetch(`/api/v1/payments/verify/${encodeURIComponent(invoiceKey)}`, { method: "POST", credentials: "include" }); let data = {}; try { data = await r.json(); } catch { }
+        if (!r.ok) throw new Error(data.detail || t("checkout_error"));
+        const state = data.status || data.invoice?.status || "PENDING"; const message = state === "PAID" ? t("paid") : state === "FAILED" ? t("failed") : state === "REVIEW" ? t("review") : t("pending"); showPaymentState(state, message);
+        if (["PAID", "FAILED", "REVIEW"].includes(String(state).toUpperCase())) sessionStorage.removeItem("zyroxPendingInvoiceId");
         await loadAccount();
-      }catch(error){toast(error.message||t("checkout_error"),true);showPaymentState("PENDING",error.message||t("pending"));}
-      finally{if(processingHost)processingHost.replaceChildren();busyState?.restore();verifyingInvoices.delete(invoiceKey);}
+      } catch (error) { toast(error.message || t("checkout_error"), true); showPaymentState("PENDING", error.message || t("pending")); }
+      finally { if (processingHost) processingHost.replaceChildren(); busyState?.restore(); verifyingInvoices.delete(invoiceKey); }
     }
-    function showPaymentState(state,message){const box=document.getElementById("payment-state");const normalized=String(state||"PENDING").toUpperCase();box.hidden=false;box.classList.toggle("payment-state-success",normalized==="PAID");document.getElementById("payment-state-title").textContent=normalized==="PAID"?t("paid"):normalized==="FAILED"?t("failed"):normalized==="REVIEW"?t("review"):t("pending");document.getElementById("payment-state-copy").textContent=message;}
-    document.getElementById("cancel-subscription").addEventListener("click",async()=>{const r=await fetch("/api/v1/subscriptions/cancel",{method:"POST",credentials:"include"});let data={};try{data=await r.json();}catch{}if(!r.ok){toast(data.detail||t("cancel_error"),true);return;}toast(language==="kh"?t("cancel_done"):data.message||t("cancel_done"));await loadAccount();});
-    async function start(){setLanguage(language);await Promise.all([loadPlans(),loadAccount()]);const pending=sessionStorage.getItem("zyroxPendingInvoiceId");if(pending)verifyInvoice(pending);}
+    function showPaymentState(state, message) { const box = document.getElementById("payment-state"); const normalized = String(state || "PENDING").toUpperCase(); box.hidden = false; box.classList.toggle("payment-state-success", normalized === "PAID"); document.getElementById("payment-state-title").textContent = normalized === "PAID" ? t("paid") : normalized === "FAILED" ? t("failed") : normalized === "REVIEW" ? t("review") : t("pending"); document.getElementById("payment-state-copy").textContent = message; }
+    document.getElementById("cancel-subscription").addEventListener("click", async () => { const r = await fetch("/api/v1/subscriptions/cancel", { method: "POST", credentials: "include" }); let data = {}; try { data = await r.json(); } catch { } if (!r.ok) { toast(data.detail || t("cancel_error"), true); return; } toast(language === "kh" ? t("cancel_done") : data.message || t("cancel_done")); await loadAccount(); });
+    async function start() { setLanguage(language); await Promise.all([loadPlans(), loadAccount()]); const pending = sessionStorage.getItem("zyroxPendingInvoiceId"); if (pending) verifyInvoice(pending); }
     start();
   </script>
 </body>
+
 </html>

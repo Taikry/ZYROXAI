@@ -249,6 +249,8 @@ def test_bakong_checkout_and_verification_lifecycle(setup_bakong_test_user):
         assert invoice["amount"] == 29.0
         assert invoice["status"] == "PENDING"
         assert checkout["provider"] == "bakong"
+        assert checkout["plan_id"] == "pro"
+        assert checkout["plan_name"] == "Pro Trader Tier"
         assert "khqr" in checkout
         assert checkout["qr_image"].startswith("data:image/png;base64,")
 

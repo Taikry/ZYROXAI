@@ -154,8 +154,12 @@ class BillingAdapter:
         return True, "Bakong KHQR checkout generated successfully.", {
             "configured": True,
             "provider": "bakong",
+            "plan_id": plan.id,
+            "plan_name": plan.name_en,
+            "plan_name_kh": plan.name_kh,
             "invoice": {
                 "id": invoice.id,
+                "plan_id": invoice.plan_id,
                 "invoice_number": invoice.invoice_number,
                 "amount": float(invoice.amount),
                 "currency": invoice.currency,
@@ -165,6 +169,9 @@ class BillingAdapter:
             "checkout": {
                 "url": f"/api/v1/payments/verify/{invoice.id}",
                 "provider": "bakong",
+                "plan_id": plan.id,
+                "plan_name": plan.name_en,
+                "plan_name_kh": plan.name_kh,
                 "khqr": khqr_data["khqr_string"],
                 "md5": khqr_data["md5_hash"],
                 "qr_image": khqr_data["qr_image_data"],
