@@ -255,14 +255,20 @@
     function setLanguage(next) { language=next; localStorage.setItem("zyrox-billing-lang",language); document.documentElement.lang=language==="kh"?"km":"en"; document.querySelectorAll("[data-i18n]").forEach(n=>{const value=copy[language][n.dataset.i18n]; if(value)n.textContent=value;}); document.getElementById("lang-toggle").textContent=language==="en"?"ភាសាខ្មែរ":"English"; if(paymentStatusChecked)renderPaymentStatus(); renderPlanCount(); if(currentPlans.length){renderPlans(currentPlans);renderComparison(currentPlans);} }
     document.getElementById("lang-toggle").addEventListener("click",()=>setLanguage(language==="en"?"kh":"en"));
     function node(tag, cls, text) { const el=document.createElement(tag); if(cls)el.className=cls; if(text!==undefined)el.textContent=text; return el; }
-    function intervalLabel(plan){ return plan.billing_interval==="yearly"?t("year"):t("month"); }
-    function renderPlanCount(){document.getElementById("plan-load-state").textContent=language==="kh"?`បានផ្ទុកគម្រោងបង់ប្រាក់ ${currentPlans.length}`:`${currentPlans.length} paid plans loaded`;}
+    function intervalLabel(plan){ if(plan.billing_interval==="trial")return language==="kh"?"១៤ ថ្ងៃ":"14 days"; return plan.billing_interval==="yearly"?t("year"):t("month"); }
+    function renderPlanCount(){const paidCount=currentPlans.filter(p=>Number(p.amount||0)>0).length;document.getElementById("plan-load-state").textContent=language==="kh"?`បានផ្ទុកគម្រោងបង់ប្រាក់ ${paidCount}`:`${paidCount} paid plans loaded`;}
     function renderPlans(plans) {
       const grid=document.getElementById("plan-grid"); grid.replaceChildren();
       if(!plans.length){grid.append(node("div","empty",t("no_plans")));return;}
-      plans.forEach((plan,index)=>{
-        const card=node("article",`card plan-card ${index===0?"featured":""}`);
-        const title=node("div","plan-title-row"); title.append(node("h3","",language==="kh"?plan.name_kh:plan.name_en)); if(index===0)title.append(node("span","badge","ZYROX PRO"));
+      const requestedPlan=new URLSearchParams(window.location.search).get("plan");
+      plans.forEach((plan)=>{
+        const isFeatured=requestedPlan?plan.id===requestedPlan:(plan.id==="pro"||plan.id==="pro_yearly");
+        const isFree=Number(plan.amount||0)<=0;
+        const card=node("article",`card plan-card ${isFeatured?"featured":""}`);
+        card.dataset.planId=plan.id;
+        const title=node("div","plan-title-row"); title.append(node("h3","",language==="kh"?plan.name_kh:plan.name_en));
+        if(plan.id==="pro"||plan.id==="pro_yearly")title.append(node("span","badge",plan.billing_interval==="yearly"?"SAVE 20%":"ZYROX PRO"));
+        else if(plan.billing_interval==="yearly")title.append(node("span","badge","SAVE 20%"));
         const price=node("div","price",`${plan.amount} ${plan.currency}`); price.append(node("span","",` / ${intervalLabel(plan)}`));
         const desc=node("p","plan-desc",language==="kh"?"ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។":`${plan.description||""} Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
         const features=node("ul","features"); const f=plan.features||{};
@@ -270,7 +276,9 @@
         const featureRows=[["ai_scans",f.max_ai_scans_per_day],["deep_analysis",f.max_deep_analysis_per_day],["watchlists",f.max_watchlists],["backtesting",f.backtesting_enabled?t("yes"):t("no")],["telegram",f.telegram_alerts_enabled?t("yes"):t("no")],["debate",f.agent_debate_enabled?t("yes"):t("no")]];
         featureRows.forEach(([label,value])=>features.append(node("li","",`${t(label)}: ${value}`)));
         features.append(node("li","",`${language==="kh"?"សញ្ញា Telegram ដែលបានអនុម័ត/ថ្ងៃ":"Approved Telegram signals/day"}: ${signalRange}`));
-        const btn=node("button","button primary",!checkoutAvailable?t("unavailable"):isAuthenticated?t("checkout"):checkoutCopy[language].signIn); btn.type="button"; btn.disabled=!checkoutAvailable||!authChecked; btn.addEventListener("click",event=>startCheckout(plan.id,event.currentTarget));
+        const btnLabel=isFree?(language==="kh"?"រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ":"Included with Free Trial"):(!checkoutAvailable?t("unavailable"):isAuthenticated?t("checkout"):checkoutCopy[language].signIn);
+        const btn=node("button","button primary",btnLabel); btn.type="button"; btn.disabled=isFree||!checkoutAvailable||!authChecked;
+        if(!isFree){btn.addEventListener("click",event=>startCheckout(plan.id,event.currentTarget));}
         card.append(title,price,desc,features,btn); grid.append(card);
       });
     }

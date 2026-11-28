@@ -33,6 +33,8 @@ DEFAULT_PLANS = [
         "name_kh": "សាកល្បងឥតគិតថ្លៃ ១៤ ថ្ងៃ",
         "price_usd": 0.0,
         "billing_interval": "trial",
+        "trial_days": 14,
+        "description": "Full terminal preview and real paper-trading engine with zero card required.",
         "max_ai_scans_per_day": 10,
         "max_deep_analysis_per_day": 3,
         "signal_alerts_target_min_per_day": 2,
@@ -44,11 +46,29 @@ DEFAULT_PLANS = [
         "is_active": True
     },
     {
+        "id": "starter",
+        "name_en": "Starter Trader",
+        "name_kh": "កញ្ចប់ Starter",
+        "price_usd": 9.0,
+        "billing_interval": "monthly",
+        "description": "Essential AI confluence scanning, backtesting, and daily Telegram alerts.",
+        "max_ai_scans_per_day": 25,
+        "max_deep_analysis_per_day": 8,
+        "signal_alerts_target_min_per_day": 3,
+        "max_signal_alerts_per_day": 6,
+        "max_watchlists": 12,
+        "backtesting_enabled": True,
+        "telegram_alerts_enabled": True,
+        "agent_debate_enabled": False,
+        "is_active": True
+    },
+    {
         "id": "pro",
         "name_en": "Pro Trader Tier",
         "name_kh": "កញ្ចប់ Pro Trader",
         "price_usd": 29.0,
         "billing_interval": "monthly",
+        "description": "Multi-agent adversarial debate, walk-forward backtester, and priority alerts.",
         "max_ai_scans_per_day": 50,
         "max_deep_analysis_per_day": 20,
         "signal_alerts_target_min_per_day": 5,
@@ -65,11 +85,46 @@ DEFAULT_PLANS = [
         "name_kh": "កញ្ចប់ Institutional Premium",
         "price_usd": 79.0,
         "billing_interval": "monthly",
+        "description": "High-volume desk quotas, custom routing, and full multi-asset telemetry.",
         "max_ai_scans_per_day": 200,
         "max_deep_analysis_per_day": 100,
         "signal_alerts_target_min_per_day": 10,
         "max_signal_alerts_per_day": 15,
         "max_watchlists": 100,
+        "backtesting_enabled": True,
+        "telegram_alerts_enabled": True,
+        "agent_debate_enabled": True,
+        "is_active": True
+    },
+    {
+        "id": "pro_yearly",
+        "name_en": "Pro Trader Annual",
+        "name_kh": "កញ្ចប់ Pro ប្រចាំឆ្នាំ",
+        "price_usd": 278.0,
+        "billing_interval": "yearly",
+        "description": "Full Pro Trader suite billed annually (Save 20%) with expanded daily quotas.",
+        "max_ai_scans_per_day": 60,
+        "max_deep_analysis_per_day": 25,
+        "signal_alerts_target_min_per_day": 5,
+        "max_signal_alerts_per_day": 10,
+        "max_watchlists": 35,
+        "backtesting_enabled": True,
+        "telegram_alerts_enabled": True,
+        "agent_debate_enabled": True,
+        "is_active": True
+    },
+    {
+        "id": "premium_yearly",
+        "name_en": "Institutional Annual",
+        "name_kh": "កញ្ចប់ Institutional ប្រចាំឆ្នាំ",
+        "price_usd": 758.0,
+        "billing_interval": "yearly",
+        "description": "Full Institutional desk access billed annually (Save 20%) with priority desk quotas.",
+        "max_ai_scans_per_day": 300,
+        "max_deep_analysis_per_day": 150,
+        "signal_alerts_target_min_per_day": 10,
+        "max_signal_alerts_per_day": 15,
+        "max_watchlists": 150,
         "backtesting_enabled": True,
         "telegram_alerts_enabled": True,
         "agent_debate_enabled": True,
@@ -91,14 +146,20 @@ def init_default_plans(db: Session):
 
 
 def get_all_plans(db: Session) -> list:
-    """Returns active subscription plans catalog."""
+    """Returns active subscription plans catalog ordered by price ascending."""
     init_default_plans(db)
-    plans = db.query(SubscriptionPlan).filter(SubscriptionPlan.is_active == True).all()
+    plans = (
+        db.query(SubscriptionPlan)
+        .filter(SubscriptionPlan.is_active == True)
+        .order_by(SubscriptionPlan.amount.asc())
+        .all()
+    )
     return [
         {
             "id": p.id,
             "name_en": p.name_en,
             "name_kh": p.name_kh,
+            "description": p.description,
             "price_usd": float(p.amount or 0),
             "billing_interval": p.billing_interval,
             "max_ai_scans_per_day": p.max_ai_scans_per_day,

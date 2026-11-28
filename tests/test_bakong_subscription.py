@@ -128,10 +128,14 @@ def test_billing_status_and_plans_endpoint():
     assert res_plans.status_code == 200
     plans_data = res_plans.json()
     assert "plans" in plans_data
-    assert len(plans_data["plans"]) >= 2
-    pro_plan = next((p for p in plans_data["plans"] if p["id"] == "pro"), None)
-    assert pro_plan is not None
-    assert pro_plan["amount"] == 29.0
+    plan_ids = {p["id"]: p for p in plans_data["plans"]}
+    assert {"free_trial", "starter", "pro", "premium", "pro_yearly", "premium_yearly"} <= set(plan_ids.keys())
+    assert plan_ids["starter"]["amount"] == 9.0
+    assert plan_ids["pro"]["amount"] == 29.0
+    assert plan_ids["premium"]["amount"] == 79.0
+    assert plan_ids["pro_yearly"]["amount"] == 278.0
+    assert plan_ids["pro_yearly"]["billing_interval"] == "yearly"
+    assert plan_ids["premium_yearly"]["amount"] == 758.0
 
 
 @pytest.fixture(scope="module")

@@ -12,6 +12,7 @@ import { AgentsSection } from './sections/AgentsSection';
 import { TechnicalSection } from './sections/TechnicalSection';
 import { SignalsSection } from './sections/SignalsSection';
 import { FeaturesSection } from './sections/FeaturesSection';
+import { PricingSection } from './sections/PricingSection';
 import { TechnologySection } from './sections/TechnologySection';
 import { DeveloperSection } from './sections/DeveloperSection';
 import { Bot, Sparkles } from 'lucide-react';
@@ -21,10 +22,30 @@ const MainApp: React.FC = () => {
   const [terminalOpen, setTerminalOpen] = useState<boolean>(false);
   const [authOpen, setAuthOpen] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authRedirect, setAuthRedirect] = useState<string>('/dashboard/');
 
-  const handleOpenAuth = (mode?: 'signin' | 'signup') => {
+  const handleOpenAuth = (mode?: 'signin' | 'signup', redirectTo: string = '/dashboard/') => {
     setAuthMode(mode || 'signin');
+    setAuthRedirect(redirectTo);
     setAuthOpen(true);
+  };
+
+  const handleSelectPlan = async (planId: string, isFree: boolean) => {
+    if (isFree) {
+      handleOpenAuth('signup', '/dashboard/');
+      return;
+    }
+    const billingTarget = `/billing?plan=${encodeURIComponent(planId)}`;
+    try {
+      const res = await fetch('/api/v1/auth/me', { credentials: 'include' });
+      if (res.ok) {
+        window.location.href = billingTarget;
+        return;
+      }
+    } catch {
+      // Fallback to auth modal with billing redirect
+    }
+    handleOpenAuth('signin', billingTarget);
   };
 
   return (
@@ -46,6 +67,7 @@ const MainApp: React.FC = () => {
         <TechnicalSection />
         <SignalsSection />
         <FeaturesSection />
+        <PricingSection onSelectPlan={handleSelectPlan} />
         <TechnologySection />
         <DeveloperSection />
       </main>
@@ -64,6 +86,7 @@ const MainApp: React.FC = () => {
         isOpen={authOpen}
         onClose={() => setAuthOpen(false)}
         initialMode={authMode}
+        redirectTo={authRedirect}
       />
 
       {/* Floating System AI Quick Action Button */}
