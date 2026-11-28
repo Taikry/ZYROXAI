@@ -5,6 +5,7 @@ export interface TranslationDictionary {
     agents: string;
     markets: string;
     analysis: string;
+    plans: string;
     technology: string;
     developer: string;
     launch: string;
@@ -95,6 +96,18 @@ export interface TranslationDictionary {
     subtitle: string;
     exploreAll: string;
   };
+  pricing: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    monthlyTab: string;
+    yearlyTab: string;
+    allTab: string;
+    ctaTrial: string;
+    ctaSubscribe: string;
+    manageBilling: string;
+    footnote: string;
+  };
   architecture: {
     badge: string;
     title: string;
@@ -155,6 +168,7 @@ export const translations: Record<'en' | 'kh', TranslationDictionary> = {
       agents: "AI Agents",
       markets: "Markets",
       analysis: "Smart Analysis",
+      plans: "Plans",
       technology: "Architecture",
       developer: "Founder & Dev",
       launch: "Launch ZYROX AI",
@@ -245,6 +259,18 @@ export const translations: Record<'en' | 'kh', TranslationDictionary> = {
       subtitle: "Comprehensive suite of algorithmic and intelligence utilities designed for professional traders and funds.",
       exploreAll: "Explore All Capabilities",
     },
+    pricing: {
+      badge: "Transparent Membership Tiers",
+      title: "Choose Your Subscription Plan",
+      subtitle: "Start with a 14-day free trial or upgrade anytime with instant Bakong KHQR verification and zero automatic recurring card charges.",
+      monthlyTab: "Monthly Plans",
+      yearlyTab: "Annual Plans",
+      allTab: "All Plans",
+      ctaTrial: "Start 14-Day Free Trial",
+      ctaSubscribe: "Pay with Bakong KHQR",
+      manageBilling: "Open Plans & Billing Portal (/billing)",
+      footnote: "One-time checkout via Bakong Open API (KHQR); payments are verified server-side. Signal counts are daily targets/maximums, not guaranteed minimums.",
+    },
     architecture: {
       badge: "Full-Stack System Topology",
       title: "Resilient Cloud Architecture",
@@ -303,6 +329,7 @@ export const translations: Record<'en' | 'kh', TranslationDictionary> = {
       agents: "ភ្នាក់ងារ AI",
       markets: "ទីផ្សារហិរញ្ញវត្ថុ",
       analysis: "ការវិភាគបច្ចេកទេស",
+      plans: "គម្រោងជាវ",
       technology: "ស្ថាបត្យកម្ម",
       developer: "ស្ថាបនិក & អ្នកអភិវឌ្ឍន៍",
       launch: "បើក ZYROX AI",
@@ -392,6 +419,18 @@ export const translations: Record<'en' | 'kh', TranslationDictionary> = {
       title: "រចនាឡើងសម្រាប់ភាពជាក់លាក់លើទីផ្សារ",
       subtitle: "កញ្ចប់ឧបករណ៍ឆ្លាតវៃ និងស្វ័យប្រវត្តដែលបង្កើតឡើងសម្រាប់ Trader អាជីព និងស្ថាប័នវិនិយោគ។",
       exploreAll: "ស្វែងយល់មុខងារទាំងអស់",
+    },
+    pricing: {
+      badge: "កញ្ចប់សមាជិកភាពច្បាស់លាស់",
+      title: "ជ្រើសរើសគម្រោងជាវរបស់អ្នក",
+      subtitle: "ចាប់ផ្តើមជាមួយការសាកល្បងឥតគិតថ្លៃ ១៤ ថ្ងៃ ឬដំឡើងកញ្ចប់តាម Bakong KHQR ភ្លាមៗ ដោយគ្មានការកាត់ប្រាក់ស្វ័យប្រវត្តិទេ។",
+      monthlyTab: "គម្រោងប្រចាំខែ",
+      yearlyTab: "គម្រោងប្រចាំឆ្នាំ",
+      allTab: "គម្រោងទាំងអស់",
+      ctaTrial: "ចាប់ផ្តើមសាកល្បង ១៤ ថ្ងៃ",
+      ctaSubscribe: "បង់ប្រាក់តាម Bakong KHQR",
+      manageBilling: "បើកផ្ទាំងគម្រោង និងការទូទាត់ (/billing)",
+      footnote: "ការទូទាត់ម្តងតាម Bakong Open API (KHQR) និងផ្ទៀងផ្ទាត់នៅលើ Server។ ចំនួនសញ្ញាជាគោលដៅប្រចាំថ្ងៃ មិនមែនជាការធានាប្រាក់ចំណេញទេ។",
     },
     architecture: {
       badge: "ស្ថាបត្យកម្មប្រព័ន្ធពេញលេញ",

@@ -874,8 +874,8 @@
     <div class="container">
       <div class="section-header">
         <div class="section-eyebrow" data-i18n="price_eyebrow">Transparent Membership</div>
-        <h2 class="section-heading" data-i18n="price_heading">Simple, Transparent Pricing</h2>
-        <p class="section-subtext" data-i18n="price_subtext">The free trial is available now. Paid plan prices are listed; online checkout is paused while ABA PayWay merchant signing is verified.</p>
+        <h2 class="section-heading" data-i18n="price_heading">Choose Your Subscription Plan</h2>
+        <p class="section-subtext" data-i18n="price_subtext">Start with a 14-day free trial or upgrade anytime with instant Bakong KHQR verification across Bakong, ABA, ACLEDA, and Wing.</p>
       </div>
       <div class="pricing-grid">
         <!-- FREE TRIAL -->
@@ -894,6 +894,23 @@
           <button onclick="openAuthModal('signup')" class="btn-hero-primary btn-full-width">Start Free Trial</button>
         </div>
 
+        <!-- STARTER -->
+        <div class="pricing-card">
+          <div class="pricing-badge">STARTER</div>
+          <h3 class="pricing-title">Starter Trader</h3>
+          <p class="pricing-card-desc">Essential AI confluence scanning and daily signals.</p>
+          <div class="pricing-price">$9 <span class="pricing-interval">/ month</span></div>
+          <ul class="pricing-features">
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 25 Daily AI Scans</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 8 Deep 7-Agent Analyses / Day</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 3–6 approved Telegram signals/day target</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 12 Custom Watchlists</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Walk-Forward Backtester</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Instant Bakong KHQR Checkout</li>
+          </ul>
+          <a href="/billing?plan=starter" class="btn-hero-secondary btn-full-width" data-i18n="billing_cta">Pay with Bakong KHQR</a>
+        </div>
+
         <!-- PRO -->
         <div class="pricing-card featured">
           <div class="pricing-badge">MOST POPULAR</div>
@@ -909,7 +926,7 @@
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Agent Adversarial Debate View</li>
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Priority Telegram Delivery</li>
           </ul>
-          <a href="/dashboard/billing.html" class="btn-hero-primary btn-full-width" data-i18n="billing_cta">View plans &amp; billing</a>
+          <a href="/billing?plan=pro" class="btn-hero-primary btn-full-width" data-i18n="billing_cta">Pay with Bakong KHQR</a>
         </div>
 
         <!-- PREMIUM -->
@@ -921,12 +938,43 @@
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 200 Daily AI Scans</li>
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 100 Deep Analyses / Day</li>
             <li class="pricing-feature" data-i18n="premium_signal_range"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 10–15 approved Telegram signals/day target</li>
-            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Unlimited Watchlists (100)</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 100 Watchlists</li>
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Dedicated Webhook Relay</li>
             <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Custom Prompt Models</li>
-            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Account support through configured contact</li>
           </ul>
-          <a href="/dashboard/billing.html" class="btn-hero-secondary btn-full-width" data-i18n="billing_cta">View plans &amp; billing</a>
+          <a href="/billing?plan=premium" class="btn-hero-secondary btn-full-width" data-i18n="billing_cta">Pay with Bakong KHQR</a>
+        </div>
+
+        <!-- PRO ANNUAL -->
+        <div class="pricing-card featured">
+          <div class="pricing-badge">SAVE 20% · ANNUAL</div>
+          <h3 class="pricing-title">Pro Trader Annual</h3>
+          <p class="pricing-card-desc">Full Pro Trader suite billed yearly ($23.17/mo effective).</p>
+          <div class="pricing-price">$278 <span class="pricing-interval">/ year</span></div>
+          <ul class="pricing-features">
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 60 Daily AI Scans</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 25 Deep 7-Agent Analyses / Day</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 5–10 approved Telegram signals/day target</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 35 Custom Watchlists</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Full 365-Day Access Coverage</li>
+          </ul>
+          <a href="/billing?plan=pro_yearly" class="btn-hero-primary btn-full-width" data-i18n="billing_cta">Pay with Bakong KHQR</a>
+        </div>
+
+        <!-- INSTITUTIONAL ANNUAL -->
+        <div class="pricing-card">
+          <div class="pricing-badge">VIP · SAVE 20%</div>
+          <h3 class="pricing-title">Institutional Annual</h3>
+          <p class="pricing-card-desc">Maximum quotas billed yearly ($63.17/mo effective).</p>
+          <div class="pricing-price">$758 <span class="pricing-interval">/ year</span></div>
+          <ul class="pricing-features">
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 300 Daily AI Scans</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 150 Deep Analyses / Day</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 10–15 approved Telegram signals/day target</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> 150 Watchlists &amp; Priority Support</li>
+            <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Full 365-Day Desk Coverage</li>
+          </ul>
+          <a href="/billing?plan=premium_yearly" class="btn-hero-secondary btn-full-width" data-i18n="billing_cta">Pay with Bakong KHQR</a>
         </div>
       </div>
       <p class="section-subtext pricing-footnote" data-i18n="signal_range_note">Signal counts are daily targets and maximums, not guaranteed minimums. Alerts are sent only when a setup passes validation; some days may have fewer or no signals.</p>
@@ -1508,13 +1556,13 @@
       market_heading: "ការវិភាគលើ មាស, Forex, និង Crypto",
       market_subtext: "គាំទ្រការតម្រឹមតម្លៃពិតប្រាកដតាមរយៈ Yahoo Finance, Binance, និង Exness MT5។",
       price_eyebrow: "កញ្ចប់សមាជិកភាព",
-      price_heading: "តម្លៃសាមញ្ញ និងច្បាស់លាស់",
-      price_subtext: "អាចប្រើការសាកល្បងឥតគិតថ្លៃឥឡូវនេះ។ តម្លៃកញ្ចប់បង់ប្រាក់ត្រូវបានបង្ហាញហើយ ប៉ុន្តែការទូទាត់អនឡាញកំពុងផ្អាក ខណៈពេលផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា ABA PayWay។",
+      price_heading: "ជ្រើសរើសកញ្ចប់សមាជិកភាពរបស់អ្នក",
+      price_subtext: "ចាប់ផ្តើមជាមួយការសាកល្បងឥតគិតថ្លៃ ១៤ ថ្ងៃ ឬដំឡើងកញ្ចប់តាម Bakong KHQR ភ្លាមៗ (Bakong, ABA, ACLEDA, Wing)។",
       trial_signal_range: "គោលដៅសញ្ញា Telegram ដែលបានអនុម័ត ២–៤ ក្នុងមួយថ្ងៃ",
       pro_signal_range: "គោលដៅសញ្ញា Telegram ដែលបានអនុម័ត ៥–១០ ក្នុងមួយថ្ងៃ",
       premium_signal_range: "គោលដៅសញ្ញា Telegram ដែលបានអនុម័ត ១០–១៥ ក្នុងមួយថ្ងៃ",
       signal_range_note: "ចំនួនសញ្ញាក្នុងមួយថ្ងៃជាគោលដៅ និងជាចំនួនអតិបរមា មិនមែនជាចំនួនអប្បបរមាដែលធានាទេ។ ផ្ញើសញ្ញាតែនៅពេល setup ឆ្លងការផ្ទៀងផ្ទាត់។ ថ្ងៃខ្លះអាចមានសញ្ញាតិចជាងនេះ ឬគ្មានសញ្ញា។",
-      billing_cta: "មើលគម្រោង និងការទូទាត់",
+      billing_cta: "បង់ប្រាក់តាម Bakong KHQR",
       faq_eyebrow: "មានចម្ងល់ដែរឬទេ?",
       faq_heading: "សំណួរដែលសួរញឹកញាប់",
       continue_with_telegram: "បន្តជាមួយ Telegram",

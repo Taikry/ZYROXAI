@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../hooks/useLanguage';
 import { X, Lock, Mail, User as UserIcon, Send, AlertCircle, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
 
@@ -6,15 +6,25 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'signin' | 'signup';
+  redirectTo?: string;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
-  initialMode = 'signin'
+  initialMode = 'signin',
+  redirectTo = '/dashboard/'
 }) => {
   const { isKhmer } = useLanguage();
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setErrorMsg(null);
+      setSuccessMsg(null);
+    }
+  }, [initialMode, isOpen]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -47,7 +57,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setGoogleLoading(false);
         return;
       }
-      window.location.href = '/api/v1/auth/google/login';
+      window.location.href =
+        redirectTo && redirectTo !== '/dashboard/'
+          ? `/api/v1/auth/google/login?return_to=${encodeURIComponent(redirectTo)}`
+          : '/api/v1/auth/google/login';
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to connect to Google OAuth service');
       setGoogleLoading(false);
@@ -104,7 +117,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
       setSuccessMsg(isKhmer ? 'បានផ្ទៀងផ្ទាត់ជោគជ័យ! កំពុងបើកផ្ទាំងបញ្ជា...' : 'Phone verified! Redirecting to Dashboard...');
       setTimeout(() => {
-        window.location.href = '/dashboard/?auth_success=phone';
+        window.location.href = redirectTo && redirectTo !== '/dashboard/' ? redirectTo : '/dashboard/?auth_success=phone';
       }, 800);
     } catch (err: any) {
       setErrorMsg(err.message || 'Verification failed');
@@ -116,7 +129,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setTelegramLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/v1/auth/telegram/login?format=json');
+      const returnParam =
+        redirectTo && redirectTo !== '/dashboard/' ? `&return_to=${encodeURIComponent(redirectTo)}` : '';
+      const res = await fetch(`/api/v1/auth/telegram/login?format=json${returnParam}`);
       const data = await res.json();
       if (data.status === 'NEEDS_CONFIGURATION') {
         const bot = data.details?.bot_username || 'zyroxloginbot';
@@ -131,7 +146,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (data.auth_url) {
         window.location.href = data.auth_url;
       } else {
-        window.location.href = '/api/v1/auth/telegram/login';
+        window.location.href =
+          redirectTo && redirectTo !== '/dashboard/'
+            ? `/api/v1/auth/telegram/login?return_to=${encodeURIComponent(redirectTo)}`
+            : '/api/v1/auth/telegram/login';
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to connect to Telegram login service');
@@ -166,7 +184,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             : 'Account created successfully! 14-day institutional trial activated.'
         );
         setTimeout(() => {
-          window.location.href = '/dashboard/';
+          window.location.href = redirectTo || '/dashboard/';
         }, 1200);
       } else {
         const res = await fetch('/api/v1/auth/login', {
@@ -177,10 +195,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Sign in failed');
         setSuccessMsg(
-          isKhmer ? 'បានផ្ទៀងផ្ទាត់ជោគជ័យ! កំពុងបើកផ្ទាំងបញ្ជា...' : 'Authenticated! Redirecting to Terminal Dashboard...'
+          isKhmer ? 'បានផ្ទៀងផ្ទាត់ជោគជ័យ! កំពុងបើកផ្ទាំងបញ្ជា...' : 'Authenticated! Redirecting...'
         );
         setTimeout(() => {
-          window.location.href = '/dashboard/';
+          window.location.href = redirectTo || '/dashboard/';
         }, 800);
       }
     } catch (err: any) {

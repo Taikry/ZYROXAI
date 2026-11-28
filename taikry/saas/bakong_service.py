@@ -445,8 +445,8 @@ class BakongService:
         # 4. Update User Role & Grant Permissions
         user = db.query(User).filter(User.id == invoice.user_id).first()
         if user:
-            # Grant premium_user role in user_roles
-            target_role = "premium_user" if invoice.plan_id in ("pro", "premium") else "user"
+            # Grant premium_user role in user_roles for all paid plans
+            target_role = "premium_user" if invoice.plan_id != "free_trial" else "user"
             ur = db.query(UserRole).filter(UserRole.user_id == user.id, UserRole.role_id == target_role).first()
             if not ur:
                 db.add(UserRole(user_id=user.id, role_id=target_role))

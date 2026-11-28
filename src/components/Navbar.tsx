@@ -29,6 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
     { label: t.nav.agents, href: '#agents' },
     { label: t.nav.analysis, href: '#analysis' },
     { label: t.nav.features, href: '#features' },
+    { label: t.nav.plans, href: '#pricing' },
     { label: t.nav.technology, href: '#technology' },
     { label: t.nav.developer, href: '#developer' },
   ];
