@@ -8007,11 +8007,13 @@ html, body {
     flex-shrink: 0 !important;
   }
 
-  .btn-account-saas span {
+  .btn-account-saas span,
+  .btn-plans-billing span {
     display: none !important;
   }
 
-  .btn-account-saas {
+  .btn-account-saas,
+  .btn-plans-billing {
     padding: 4px 6px !important;
     min-width: 28px !important;
     flex-shrink: 0 !important;
@@ -12888,3 +12890,31 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
   margin-top: 4px;
 }
 
+.zyrox-plan-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.zyrox-plan-btn-link,
+.zyrox-vip-cta-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.zyrox-device-loading {
+  padding: 12px;
+  font-size: 13px;
+}
+
+.zyrox-inline-link {
+  color: #39FFC0;
+  text-decoration: underline;
+}
+
+.zyrox-badge-unloaded {
+  display: none;
+}

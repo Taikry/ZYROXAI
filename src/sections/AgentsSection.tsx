@@ -1,48 +1,59 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AI_AGENTS, AI_WORKFLOW_STEPS } from '../data/agents';
 import { AgentCard } from '../components/AgentCard';
 import { AIAgent } from '../types';
 import { useLanguage } from '../hooks/useLanguage';
 import {
   Bot,
-  Play,
-  RotateCcw,
+  RefreshCw,
   CheckCircle2,
-  Cpu,
-  Layers,
   Zap,
   Info,
   ShieldCheck,
   Activity,
+  AlertCircle,
 } from 'lucide-react';
+
+interface FleetAgentItem {
+  id: string;
+  name: string;
+  name_kh?: string;
+  role?: string;
+  weight?: number;
+  status?: string;
+  execution_state?: string;
+  total_executions?: number;
+}
 
 export const AgentsSection: React.FC = () => {
   const { isKhmer, t } = useLanguage();
   const [selectedAgent, setSelectedAgent] = useState<AIAgent>(AI_AGENTS[0]);
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-  const [simProgress, setSimProgress] = useState<number>(0);
+  const [isLoadingFleet, setIsLoadingFleet] = useState<boolean>(false);
+  const [fleetError, setFleetError] = useState<string | null>(null);
+  const [fleetAgents, setFleetAgents] = useState<FleetAgentItem[]>([]);
+  const [fleetUpdatedAt, setFleetUpdatedAt] = useState<string | null>(null);
+  const [selfTrainEpochs, setSelfTrainEpochs] = useState<number>(0);
 
-  const handleRunSimulation = () => {
-    setIsSimulating(true);
-    setSimProgress(1);
-
-    const timer1 = setTimeout(() => setSimProgress(2), 500);
-    const timer2 = setTimeout(() => setSimProgress(3), 1000);
-    const timer3 = setTimeout(() => setSimProgress(4), 1500);
-    const timer4 = setTimeout(() => setSimProgress(5), 2000);
-    const timer5 = setTimeout(() => {
-      setSimProgress(6);
-      setIsSimulating(false);
-    }, 2600);
-
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      clearTimeout(timer4);
-      clearTimeout(timer5);
-    };
+  const fetchLiveFleetStatus = async () => {
+    setIsLoadingFleet(true);
+    setFleetError(null);
+    try {
+      const res = await fetch('/api/v1/agents/fleet');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setFleetAgents(Array.isArray(data.institutional_agents) ? data.institutional_agents : []);
+      setFleetUpdatedAt(data.timestamp_utc || new Date().toISOString());
+      setSelfTrainEpochs(Number(data.self_training?.total_epochs || 0));
+    } catch (err: any) {
+      setFleetError(err?.message || 'Unable to reach /api/v1/agents/fleet');
+    } finally {
+      setIsLoadingFleet(false);
+    }
   };
+
+  useEffect(() => {
+    fetchLiveFleetStatus();
+  }, []);
 
   return (
     <section id="agents" className="py-24 relative bg-[#090F0C]/85 overflow-hidden">
@@ -92,23 +103,23 @@ export const AgentsSection: React.FC = () => {
             </div>
 
             <button
-              onClick={handleRunSimulation}
-              disabled={isSimulating}
+              onClick={fetchLiveFleetStatus}
+              disabled={isLoadingFleet}
               className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer shadow-lg ${
-                isSimulating
+                isLoadingFleet
                   ? 'bg-[#00E59B]/20 text-[#39FFC0] border border-[#00E59B]/40 cursor-not-allowed'
                   : 'bg-[#00E59B] text-[#050807] hover:bg-[#39FFC0] shadow-[0_0_20px_rgba(0,229,155,0.4)]'
               }`}
             >
-              {isSimulating ? (
+              {isLoadingFleet ? (
                 <>
                   <Activity className="w-4 h-4 animate-spin" />
-                  <span>Streaming Synaptic Vectors...</span>
+                  <span>{isKhmer ? 'កំពុងទាញស្ថានភាព Backend...' : 'Querying Live Fleet...'}</span>
                 </>
               ) : (
                 <>
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>Simulate Neural Consensus</span>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>{isKhmer ? 'ផ្ទៀងផ្ទាត់ស្ថានភាព Backend ផ្ទាល់' : 'Verify Live Fleet Telemetry'}</span>
                 </>
               )}
             </button>
@@ -117,17 +128,14 @@ export const AgentsSection: React.FC = () => {
           {/* Stepper Pipeline Flow Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             {AI_WORKFLOW_STEPS.map((step) => {
-              const isPassed = simProgress >= step.step;
-              const isCurrent = simProgress === step.step && isSimulating;
+              const isVerified = fleetAgents.length > 0;
 
               return (
                 <div
                   key={step.step}
                   className={`relative p-4 rounded-2xl border flex flex-col justify-between transition-all duration-300 ${
-                    isPassed
-                      ? 'bg-[#00E59B]/10 border-[#00E59B]/50 shadow-[0_0_20px_rgba(0,229,155,0.2)]'
-                      : isCurrent
-                      ? 'bg-cyan-500/15 border-cyan-400 shadow-[0_0_20px_rgba(57,255,192,0.3)]'
+                    isVerified
+                      ? 'bg-[#00E59B]/10 border-[#00E59B]/40 shadow-[0_0_18px_rgba(0,229,155,0.14)]'
                       : 'bg-[#050807] border-[#00E59B]/20'
                   }`}
                 >
@@ -136,10 +144,8 @@ export const AgentsSection: React.FC = () => {
                     <div className="flex items-center justify-between mb-3">
                       <span
                         className={`w-7 h-7 rounded-lg font-mono text-xs font-bold flex items-center justify-center border ${
-                          isPassed
+                          isVerified
                             ? 'bg-[#00E59B] text-[#050807] border-[#00E59B]'
-                            : isCurrent
-                            ? 'bg-cyan-400 text-[#050807] border-cyan-400 animate-pulse'
                             : 'bg-[#00E59B]/15 text-[#39FFC0] border-[#00E59B]/30'
                         }`}
                       >
@@ -165,39 +171,65 @@ export const AgentsSection: React.FC = () => {
                       <Zap className="w-3 h-3 text-[#39FFC0] shrink-0" />
                       <span className="truncate">{step.agent}</span>
                     </div>
-                    {isPassed && <CheckCircle2 className="w-3.5 h-3.5 text-[#00E59B] shrink-0" />}
+                    {isVerified && <CheckCircle2 className="w-3.5 h-3.5 text-[#00E59B] shrink-0" />}
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Consensus Result Pill if simulation run */}
-          {simProgress >= 6 && (
-            <div className="mt-6 p-4 rounded-2xl bg-gradient-to-r from-[#00E59B]/20 via-[#39FFC0]/15 to-[#00B981]/20 border border-[#00E59B]/50 flex flex-wrap items-center justify-between gap-4 animate-fade-in shadow-xl">
+          {/* Live Registered Core Agents Telemetry */}
+          {fleetError ? (
+            <div className="mt-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-4 text-xs text-amber-200">
               <div className="flex items-center gap-3">
-                <ShieldCheck className="w-6 h-6 text-[#00E59B]" />
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#00E59B]/20 text-[#00E59B] border border-[#00E59B]/40">
-                      DEMO ARCHITECTURE PREVIEW
-                    </span>
-                    <span className="text-xs font-mono font-bold text-[#F5F8F6]">
-                      Multi-Agent 100-Point Confluence Scoring Gate
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-[#87938D]">
-                    Institutional Gate: Score &ge; 75/100 required for actionable BUY/SELL &bull; Missing data scores 0 points &bull; Max 4 signals/day
-                  </span>
-                </div>
+                <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+                <span>
+                  {isKhmer
+                    ? `មិនអាចភ្ជាប់ទៅ /api/v1/agents/fleet (${fleetError})`
+                    : `Live fleet telemetry unavailable (${fleetError}). Backend FastAPI service may be starting.`}
+                </span>
               </div>
               <button
-                onClick={() => setSimProgress(0)}
-                className="px-3 py-1 rounded-lg bg-[#050807] border border-[#00E59B]/30 text-xs font-mono text-[#39FFC0] hover:bg-white/5 cursor-pointer flex items-center gap-1.5"
+                onClick={fetchLiveFleetStatus}
+                className="px-3 py-1 rounded-lg bg-[#050807] border border-amber-400/40 text-xs font-mono text-amber-300 hover:bg-white/5 cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
-                Reset
+                Retry
               </button>
+            </div>
+          ) : fleetAgents.length > 0 && (
+            <div className="mt-6 p-4 rounded-2xl bg-gradient-to-r from-[#00E59B]/15 via-[#39FFC0]/10 to-[#00B981]/15 border border-[#00E59B]/40 space-y-3 animate-fade-in shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="w-6 h-6 text-[#00E59B] shrink-0" />
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#00E59B]/20 text-[#00E59B] border border-[#00E59B]/40">
+                        LIVE BACKEND TELEMETRY
+                      </span>
+                      <span className="text-xs font-mono font-bold text-[#F5F8F6]">
+                        {fleetAgents.length} Core Arbiters Connected &bull; Self-Train Epochs: {selfTrainEpochs}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-[#87938D]">
+                      Institutional Gate: Score &ge; 75/100 required for actionable BUY/SELL &bull; Missing data scores 0 points &bull; Checked {fleetUpdatedAt ? new Date(fleetUpdatedAt).toLocaleTimeString() : 'just now'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {fleetAgents.map((fa) => (
+                  <div key={fa.id} className="p-2.5 rounded-xl bg-[#050807]/90 border border-[#00E59B]/20 text-[11px] font-mono">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#F5F8F6] font-bold truncate">{isKhmer && fa.name_kh ? fa.name_kh : fa.name}</span>
+                      <span className="text-[#00E59B] shrink-0">{fa.status || 'READY'}</span>
+                    </div>
+                    <div className="text-[#87938D] mt-1 flex items-center justify-between text-[10px]">
+                      <span>Weight: {typeof fa.weight === 'number' ? `${Math.round(fa.weight * 100)}%` : '--'}</span>
+                      <span>Runs: {fa.total_executions ?? 0}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

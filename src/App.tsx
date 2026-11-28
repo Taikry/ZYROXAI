@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LanguageProvider, useLanguage } from './hooks/useLanguage';
 import { ParticleBackground } from './components/ParticleBackground';
 import { Navbar } from './components/Navbar';
@@ -29,6 +29,21 @@ const MainApp: React.FC = () => {
     setAuthRedirect(redirectTo);
     setAuthOpen(true);
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get('auth');
+    if (authParam === 'signin' || authParam === 'signup') {
+      const rawReturnTo = params.get('return_to');
+      const safeReturnTo =
+        rawReturnTo && rawReturnTo.startsWith('/') && !rawReturnTo.startsWith('//')
+          ? rawReturnTo
+          : '/dashboard/';
+      setAuthMode(authParam);
+      setAuthRedirect(safeReturnTo);
+      setAuthOpen(true);
+    }
+  }, []);
 
   const handleSelectPlan = async (planId: string, isFree: boolean) => {
     if (isFree) {

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/brand/zyrox-logo-icon.svg">
   <link rel="alternate icon" type="image/png" href="assets/brand/zyrox-logo-icon.png">
   <link rel="apple-touch-icon" href="assets/brand/zyrox-logo-icon.png">
-  <link rel="stylesheet" href="styles.css?v=6.1.1">
+  <link rel="stylesheet" href="styles.css?v=6.2.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
@@ -206,9 +206,13 @@
             <span class="dev-contact-sub"><svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" class="dev-contact-svg"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg> 0968288832</span>
           </div>
         </div>
-        <button class="top-action-btn btn-account-saas" id="top-btn-account" onclick="switchNavPane('account')" title="SaaS Account, 14-Day Free Trial & Quotas">
+        <a href="/billing" class="top-action-btn btn-plans-billing" id="top-btn-billing" title="Subscription Plans &amp; Bakong KHQR Checkout">
+          <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span id="top-billing-label">Plans · KHQR</span>
+        </a>
+        <button class="top-action-btn btn-account-saas" id="top-btn-account" onclick="switchNavPane('account')" title="SaaS Account, Subscription &amp; Quotas">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span id="top-account-label">Account (Trial)</span>
+          <span id="top-account-label">Account</span>
         </button>
         <div class="status-badge status-badge-compact">
           <div class="status-dot"></div>
@@ -2188,7 +2192,7 @@
               <li>Ensure Exness MetaTrader 5 is installed and running on your Windows PC.</li>
               <li>In MT5, enable: <code>Tools ➔ Options ➔ Expert Advisors ➔ Allow algorithmic trading</code>.</li>
               <li>In your Windows command prompt / PowerShell, launch the bridge:
-                <pre class="bridge-cmd-code"><code>python mt5_bridge/exness_mt5_bridge.py --backend-url https://zyroxaitrading.onrender.com</code></pre>
+                <pre class="bridge-cmd-code"><code>python mt5_bridge/exness_mt5_bridge.py --backend-url https://taikry-ai-trading.onrender.com</code></pre>
               </li>
               <li>The bridge will securely authenticate and stream real-time broker ticks and candles to ZYROX AI.</li>
             </ol>
@@ -2748,29 +2752,32 @@
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
                   <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
                 </svg>
-                <span class="zyrox-bell-badge">3</span>
+                <span class="zyrox-bell-badge" id="prof-bell-badge" hidden>0</span>
               </div>
-              <div class="zyrox-profile-mini-avatar" id="prof-top-avatar" onclick="openAccountSettingsModal()" title="Account Settings">H</div>
+              <div class="zyrox-profile-mini-avatar" id="prof-top-avatar" onclick="openAccountSettingsModal()" title="Account Settings">U</div>
             </div>
           </div>
 
           <!-- Card 1: YOUR PLAN -->
           <div class="zyrox-profile-card">
             <div class="zyrox-plan-kicker">YOUR PLAN</div>
-            <div class="zyrox-plan-title" id="prof-plan-title">Free</div>
-            <div class="zyrox-plan-sub" id="prof-plan-sub">Free daily curated signal · private AI generation requires Pro</div>
-            <div class="zyrox-plan-badge-pill" id="prof-plan-badge">Free plan</div>
-            <p class="zyrox-plan-notice" id="prof-plan-notice">You're on the free plan — upgrade for more daily signals and full levels.</p>
-            <button class="zyrox-btn-upgrade-plan" onclick="showPlansModal()">Upgrade plan</button>
+            <div class="zyrox-plan-title" id="prof-plan-title">Loading plan...</div>
+            <div class="zyrox-plan-sub" id="prof-plan-sub">Checking server-side subscription entitlement...</div>
+            <div class="zyrox-plan-badge-pill" id="prof-plan-badge">Checking</div>
+            <p class="zyrox-plan-notice" id="prof-plan-notice">Upgrade via Bakong KHQR for higher daily scan quotas, agent debate, and live Telegram alerts.</p>
+            <div class="zyrox-plan-actions">
+              <a href="/billing" class="zyrox-btn-upgrade-plan zyrox-plan-btn-link">Upgrade / Billing (KHQR)</a>
+              <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()">Compare Tiers</button>
+            </div>
           </div>
 
           <!-- Card 2: User Identity & Details -->
           <div class="zyrox-profile-card">
             <div class="zyrox-user-hero">
-              <div class="zyrox-user-avatar-large" id="prof-hero-avatar">H</div>
+              <div class="zyrox-user-avatar-large" id="prof-hero-avatar">U</div>
               <div class="zyrox-user-hero-meta">
-                <div class="zyrox-user-hero-name" id="prof-hero-fullname">Heng Taikry</div>
-                <div class="zyrox-user-hero-handle" id="prof-hero-handle">@hengtaikry</div>
+                <div class="zyrox-user-hero-name" id="prof-hero-fullname">Loading profile...</div>
+                <div class="zyrox-user-hero-handle" id="prof-hero-handle">@account</div>
               </div>
             </div>
             <button class="zyrox-btn-account-settings" onclick="openAccountSettingsModal()">
@@ -2784,8 +2791,8 @@
               <div class="zyrox-profile-row">
                 <span class="zyrox-profile-row-label">Email</span>
                 <div class="zyrox-profile-row-val-group">
-                  <span class="zyrox-profile-row-val" id="prof-row-email">hengtaikry@gmail.com</span>
-                  <span class="zyrox-verified-badge" id="prof-verified-badge">
+                  <span class="zyrox-profile-row-val" id="prof-row-email">--</span>
+                  <span class="zyrox-verified-badge zyrox-badge-unloaded" id="prof-verified-badge">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                     Verified
                   </span>
@@ -2793,21 +2800,19 @@
               </div>
               <div class="zyrox-profile-row">
                 <span class="zyrox-profile-row-label">Country</span>
-                <span class="zyrox-profile-row-val" id="prof-row-country">
-                  <span class="country-flag" style="font-size: 16px;">🇰🇭</span> Cambodia
-                </span>
+                <span class="zyrox-profile-row-val" id="prof-row-country">--</span>
               </div>
               <div class="zyrox-profile-row">
                 <span class="zyrox-profile-row-label">Mobile phone</span>
-                <span class="zyrox-profile-row-val" id="prof-row-phone">0968288832</span>
+                <span class="zyrox-profile-row-val" id="prof-row-phone">--</span>
               </div>
               <div class="zyrox-profile-row">
                 <span class="zyrox-profile-row-label">Telegram</span>
-                <span class="zyrox-profile-row-val" id="prof-row-telegram">@heng_taikry</span>
+                <span class="zyrox-profile-row-val" id="prof-row-telegram">--</span>
               </div>
               <div class="zyrox-profile-row">
                 <span class="zyrox-profile-row-label">Member since</span>
-                <span class="zyrox-profile-row-val" id="prof-row-member-since">Jul 06, 2026</span>
+                <span class="zyrox-profile-row-val" id="prof-row-member-since">--</span>
               </div>
             </div>
           </div>
@@ -2824,38 +2829,7 @@
               Recent sign-ins to your account. One device can be signed in at a time — a new login signs the previous device out.
             </p>
             <div class="zyrox-device-list" id="prof-device-list">
-              <div class="zyrox-device-item">
-                <div class="zyrox-device-icon-box active">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
-                    <line x1="8" y1="21" x2="16" y2="21"/>
-                    <line x1="12" y1="17" x2="12" y2="21"/>
-                  </svg>
-                </div>
-                <div class="zyrox-device-info">
-                  <div class="zyrox-device-name-row">
-                    <span class="zyrox-device-name">Safari · Mac</span>
-                    <span class="zyrox-device-badge badge-this-device">● This device</span>
-                  </div>
-                  <div class="zyrox-device-meta">175.100.52.54 · 5 minutes ago</div>
-                </div>
-              </div>
-              <div class="zyrox-device-item">
-                <div class="zyrox-device-icon-box signed-out">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
-                    <line x1="8" y1="21" x2="16" y2="21"/>
-                    <line x1="12" y1="17" x2="12" y2="21"/>
-                  </svg>
-                </div>
-                <div class="zyrox-device-info">
-                  <div class="zyrox-device-name-row">
-                    <span class="zyrox-device-name">Safari · Mac</span>
-                    <span class="zyrox-device-badge badge-signed-out">Signed out</span>
-                  </div>
-                  <div class="zyrox-device-meta">175.100.52.244 · 1 week ago</div>
-                </div>
-              </div>
+              <div class="zyrox-device-empty text-muted zyrox-device-loading">Loading active device sessions...</div>
             </div>
             <div class="zyrox-device-footnote">
               Don't recognize a sign-in? Change your password in <a href="javascript:void(0)" onclick="openAccountSettingsModal()">Account settings</a> — that keeps your account safe, and your next login signs everything else out.
@@ -3073,7 +3047,7 @@
             <li>Ensure Exness MetaTrader 5 is running on your Windows PC.</li>
             <li>In MT5, enable: <code>Tools ➔ Options ➔ Expert Advisors ➔ Allow algorithmic trading</code>.</li>
             <li>Run the bridge in your Windows terminal:
-              <pre class="bridge-cmd-code"><code>python mt5_bridge/exness_mt5_bridge.py --backend-url https://zyroxaitrading.onrender.com</code></pre>
+              <pre class="bridge-cmd-code"><code>python mt5_bridge/exness_mt5_bridge.py --backend-url https://taikry-ai-trading.onrender.com</code></pre>
             </li>
           </ol>
         </div>
@@ -3102,62 +3076,61 @@
       <!-- Tab 1: Plans & Features -->
       <div class="vip-modal-content" id="vip-tab-content-plans">
         <div class="vip-payment-box">
-          <div class="vip-payment-title">Paid checkout is not connected</div>
-          <div class="vip-payment-grid">Displayed prices are planned only. This panel can grant access administratively; it does not collect or verify customer payments. Do not send funds using this page.</div>
+          <div class="vip-payment-title">🇰🇭 Live Bakong Open API (KHQR) Checkout Ready</div>
+          <div class="vip-payment-grid">Select a plan below to pay instantly with Bakong or any Cambodia banking app (ABA, ACLEDA, Wing, etc.). Subscriptions activate immediately upon server-side verification, with optional 20% off annual billing on the <a href="/billing" class="zyrox-inline-link">Plans &amp; Billing</a> page.</div>
         </div>
         <div class="vip-tier-grid">
-          <!-- Pro VIP -->
+          <!-- Starter Plan -->
           <div class="vip-tier-card">
-            <span class="vip-card-badge badge-pro">🥈 PRO VIP</span>
-            <div class="vip-card-price">$49</div>
-            <div class="vip-card-period">/ 30 Days (ប្រចាំខែ)</div>
+            <span class="vip-card-badge badge-pro">🌱 STARTER</span>
+            <div class="vip-card-price">$9</div>
+            <div class="vip-card-period">/ Month (ប្រចាំខែ)</div>
             <ul class="vip-perks-list">
-              <li class="vip-perk-item">✓ <b>Up to 4 approved Gold Signals/day:</b> may be fewer or none</li>
-              <li class="vip-perk-item">✓ <b>Multi-Agent Consensus:</b> approved signal score gate is 80%–95%</li>
-              <li class="vip-perk-item">✓ <b>Validated Levels:</b> Entry, SL, TP1, TP2, TP3 when present in an approved setup</li>
-              <li class="vip-perk-item">✓ <b>Lifecycle Alerts:</b> Zone Reached, TP/SL Hit while monitoring is running</li>
-              <li class="vip-perk-item">✓ <b>Invite Link:</b> one-time, expiring link after an administrator grant</li>
+              <li class="vip-perk-item">✓ <b>25 Daily AI Scans &amp; 8 Deep Analyses/day</b></li>
+              <li class="vip-perk-item">✓ <b>12 Watchlists &amp; Strategy Backtesting</b></li>
+              <li class="vip-perk-item">✓ <b>3–6 Target Approved Telegram Signals/day</b></li>
+              <li class="vip-perk-item">✓ <b>Validated Levels:</b> Entry, SL, TP1–TP3 when approved</li>
+              <li class="vip-perk-item">✓ <b>One-Time KHQR Checkout:</b> zero auto-recurring charge</li>
             </ul>
-            <button class="btn btn-outline btn-full btn-sm" onclick="prefillGrantForm('PRO', 30)">⚡ Grant Pro VIP</button>
+            <a href="/billing?plan=starter" class="btn btn-outline btn-full btn-sm zyrox-vip-cta-link">Pay $9 with Bakong KHQR</a>
           </div>
 
-          <!-- Institutional Elite VIP -->
+          <!-- Pro Trader Plan -->
           <div class="vip-tier-card featured">
-            <span class="vip-card-badge badge-vip">🥇 INSTITUTIONAL ELITE</span>
-            <div class="vip-card-price">$129</div>
-            <div class="vip-card-period">/ 90 Days (3 ខែ - Most Popular)</div>
+            <span class="vip-card-badge badge-vip">🚀 PRO TRADER</span>
+            <div class="vip-card-price">$29</div>
+            <div class="vip-card-period">/ Month ($278/yr · Save 20%)</div>
             <ul class="vip-perks-list">
-              <li class="vip-perk-item">✓ <b>All Pro Features Included</b></li>
-              <li class="vip-perk-item">✓ <b>Manual Trade Ticket:</b> Simulated paper ledger and Telegram notice; no broker order is placed</li>
-              <li class="vip-perk-item">✓ <b>AI Agents Debate:</b> transcripts when the configured agents respond</li>
-              <li class="vip-perk-item">✓ <b>Pre-News Lockout:</b> Forex Factory high-impact guard</li>
-              <li class="vip-perk-item">✓ <b>Multi-Asset Analysis:</b> approved watchlist plans can be sent automatically; XAUUSD uses its dedicated MT5 and daily-quota checks</li>
-              <li class="vip-perk-item">✓ <b>Support:</b> Contact support for account assistance</li>
+              <li class="vip-perk-item">✓ <b>50 Daily AI Scans &amp; 20 Deep Analyses/day</b></li>
+              <li class="vip-perk-item">✓ <b>Multi-Agent Adversarial Debate Unlocked</b></li>
+              <li class="vip-perk-item">✓ <b>25 Watchlists &amp; Full Backtesting Engine</b></li>
+              <li class="vip-perk-item">✓ <b>5–10 Target Approved Telegram Signals/day</b></li>
+              <li class="vip-perk-item">✓ <b>Pre-News Lockout &amp; MT5 Live Feed Sync</b></li>
             </ul>
-            <button class="btn btn-gold btn-full btn-sm" onclick="prefillGrantForm('VIP', 90)">⚡ Grant Elite VIP</button>
+            <a href="/billing?plan=pro" class="btn btn-gold btn-full btn-sm zyrox-vip-cta-link">Pay $29 with Bakong KHQR</a>
           </div>
 
-          <!-- Lifetime VIP -->
+          <!-- Institutional Premium -->
           <div class="vip-tier-card">
-            <span class="vip-card-badge badge-lifetime">👑 LIFETIME VIP</span>
-            <div class="vip-card-price">$299</div>
-            <div class="vip-card-period">Permanent / មួយជីវិត (No Recurring Fees)</div>
+            <span class="vip-card-badge badge-lifetime">👑 INSTITUTIONAL PREMIUM</span>
+            <div class="vip-card-price">$79</div>
+            <div class="vip-card-period">/ Month ($758/yr · Save 20%)</div>
             <ul class="vip-perks-list">
-              <li class="vip-perk-item">✓ <b>Permanent Access:</b> currently enabled features</li>
-              <li class="vip-perk-item">✓ <b>Never Expires:</b> Zero renewal hassles</li>
-              <li class="vip-perk-item">✓ <b>Permanent Channel Access:</b> No monthly links</li>
-              <li class="vip-perk-item">✓ <b>Manual Tickets:</b> no automated broker orders</li>
-              <li class="vip-perk-item">✓ <b>Channel Access:</b> requires a configured Telegram channel</li>
+              <li class="vip-perk-item">✓ <b>200 Daily AI Scans &amp; 100 Deep Analyses/day</b></li>
+              <li class="vip-perk-item">✓ <b>100 Watchlists &amp; Full Agent Quorum Access</b></li>
+              <li class="vip-perk-item">✓ <b>10–15 Target Approved Telegram Signals/day</b></li>
+              <li class="vip-perk-item">✓ <b>Priority Multi-Asset Pipeline &amp; Support</b></li>
+              <li class="vip-perk-item">✓ <b>Instant Bakong KHQR Server-Verified Activation</b></li>
             </ul>
-            <button class="btn btn-outline btn-full btn-sm" onclick="prefillGrantForm('LIFETIME', 36500)">⚡ Grant Lifetime</button>
+            <a href="/billing?plan=premium" class="btn btn-outline btn-full btn-sm zyrox-vip-cta-link">Pay $79 with Bakong KHQR</a>
           </div>
         </div>
 
         <div class="vip-payment-box">
-          <div class="vip-payment-title">💳 Paid checkout is not available yet</div>
+          <div class="vip-payment-title">💳 Need Annual Plans (Save 20%) or Invoice History?</div>
           <div class="vip-payment-grid">
-            <div>🇰🇭 Automated payment processing and verification are not connected. Do not send funds using this dashboard.</div>
-            <div>👨‍💻 <b>Developer & Tech Lead:</b> <span class="vip-code-gold">Heng Taikry</span></div>
+            <div><a href="/billing" class="btn btn-gold btn-xs zyrox-vip-cta-link">Open Full Billing &amp; Bakong KHQR Portal →</a></div>
+            <div>👨‍💻 <b>Support &amp; Architect:</b> <span class="vip-code-gold">Heng Taikry (@heng_taikry)</span></div>
           </div>
         </div>
       </div>
@@ -3297,9 +3270,13 @@
       <div class="mobile-more-grid">
         <!-- 1. VIP & Account -->
         <div class="mobile-more-section-title">👑 VIP & Account</div>
+        <button type="button" class="mobile-more-btn" onclick="window.location.href='/billing'; closeMobileMoreSheet();">
+          <span class="mm-icon">💳</span>
+          <span class="mm-text">Plans &amp; Bakong KHQR</span>
+        </button>
         <button type="button" class="mobile-more-btn" onclick="showPlansModal(); closeMobileMoreSheet();">
           <span class="mm-icon">👑</span>
-          <span class="mm-text">VIP Plans & Quotas</span>
+          <span class="mm-text">VIP Plans &amp; Quotas</span>
         </button>
         <button type="button" class="mobile-more-btn" onclick="switchNavPane('account'); closeMobileMoreSheet();">
           <span class="mm-icon">👤</span>
@@ -3543,11 +3520,11 @@
           <div class="vip-grant-form-grid">
             <div class="vip-input-wrap">
               <label class="vip-input-label" for="acc-fullname">Full Name</label>
-              <input type="text" class="vip-input-field" id="acc-fullname" placeholder="Heng Taikry">
+              <input type="text" class="vip-input-field" id="acc-fullname" placeholder="Your full name">
             </div>
             <div class="vip-input-wrap">
               <label class="vip-input-label" for="acc-phone">Mobile Phone</label>
-              <input type="text" class="vip-input-field" id="acc-phone" placeholder="0968288832">
+              <input type="text" class="vip-input-field" id="acc-phone" placeholder="+855 12 345 678">
             </div>
             <div class="vip-input-wrap">
               <label class="vip-input-label" for="acc-email">Email Address</label>

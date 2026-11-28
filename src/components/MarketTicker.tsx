@@ -52,9 +52,15 @@ export const MarketTicker: React.FC = () => {
 
               {/* Real-time Price */}
               <span className="font-mono text-xs font-semibold text-[#F5F8F6]">
-                {item.category === 'forex'
-                  ? item.price.toFixed(4)
-                  : `$${item.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                {!Number.isFinite(item.price)
+                  ? '--'
+                  : item.category === 'forex'
+                    ? item.price.toFixed(item.symbol.includes('JPY') ? 3 : 5)
+                    : item.price < 0.01
+                      ? `$${item.price.toFixed(6)}`
+                      : item.price < 1
+                        ? `$${item.price.toFixed(4)}`
+                        : `$${item.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               </span>
 
               {/* 24h Change */}
@@ -68,8 +74,9 @@ export const MarketTicker: React.FC = () => {
                 ) : (
                   <TrendingDown className="w-3 h-3" />
                 )}
-                {isUp ? '+' : ''}
-                {item.change24h}%
+                {typeof item.change24h === 'number' && Number.isFinite(item.change24h)
+                  ? `${isUp ? '+' : ''}${item.change24h.toFixed(2)}%`
+                  : '--'}
               </span>
 
               {/* Spread Badge */}
