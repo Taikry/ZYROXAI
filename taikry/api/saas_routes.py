@@ -1739,7 +1739,7 @@ def billing_plans_endpoint():
                 "amount": float(price),
                 "currency": "USD",
                 "billing_interval": interval,
-                "description": name_en,
+                "description": p.get("description") or name_en,
                 "features": {
                     "max_ai_scans_per_day": p.get("max_ai_scans_per_day", 10),
                     "max_deep_analysis_per_day": p.get("max_deep_analysis_per_day", 3),

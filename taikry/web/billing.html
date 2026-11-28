@@ -201,7 +201,7 @@
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 15px;
     }
 
@@ -216,6 +216,8 @@
     .plan-card {
       position: relative;
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
 
     .plan-card.featured {
@@ -291,6 +293,7 @@
 
     .plan-card .button {
       width: 100%;
+      margin-top: auto;
     }
 
     .table-wrap {
@@ -1106,7 +1109,9 @@
         if (plan.id === "pro" || plan.id === "pro_yearly") title.append(node("span", "badge", plan.billing_interval === "yearly" ? "SAVE 20%" : "ZYROX PRO"));
         else if (plan.billing_interval === "yearly") title.append(node("span", "badge", "SAVE 20%"));
         const price = node("div", "price", `${plan.amount} ${plan.currency}`); price.append(node("span", "", ` / ${intervalLabel(plan)}`));
-        const desc = node("p", "plan-desc", language === "kh" ? "ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។" : `${plan.description || ""} Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
+        const rawDesc = String(plan.description || "").trim();
+        const descPrefix = rawDesc ? (rawDesc.endsWith(".") ? `${rawDesc} ` : `${rawDesc}. `) : "";
+        const desc = node("p", "plan-desc", language === "kh" ? "ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។" : `${descPrefix}Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
         const features = node("ul", "features"); const f = plan.features || {};
         const signalRange = `${f.signal_alerts_target_min_per_day || 0}–${f.max_signal_alerts_per_day || 0}`;
         const featureRows = [["ai_scans", f.max_ai_scans_per_day], ["deep_analysis", f.max_deep_analysis_per_day], ["watchlists", f.max_watchlists], ["backtesting", f.backtesting_enabled ? t("yes") : t("no")], ["telegram", f.telegram_alerts_enabled ? t("yes") : t("no")], ["debate", f.agent_debate_enabled ? t("yes") : t("no")]];
@@ -1149,7 +1154,15 @@
       statusLabel.textContent = labels[key];
       statusLabel.classList.toggle("is-configured", configured);
       providerTitle.textContent = labels.title;
-      providerDetail.textContent = !paymentStatusChecked ? labels.unavailableDetail : (configured ? labels.readyDetail : labels.missingDetail);
+      const missingVars = [];
+      if (paymentStatus && paymentStatus.has_account === false) missingVars.push("BAKONG_ACCOUNT_ID");
+      if (paymentStatus && paymentStatus.has_token === false) missingVars.push("BAKONG_API_TOKEN");
+      const missingText = missingVars.length
+        ? (language === "kh" ? `ខ្វះការកំណត់៖ ${missingVars.join(", ")} ។` : ` Missing on server: ${missingVars.join(", ")}.`)
+        : "";
+      providerDetail.textContent = !paymentStatusChecked
+        ? labels.unavailableDetail
+        : (configured ? labels.readyDetail : `${labels.missingDetail}${missingText}`);
       document.getElementById("provider-notice").hidden = configured;
     }
     async function loadPlans() {
