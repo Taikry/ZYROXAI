@@ -414,7 +414,13 @@ function initLLMPillClickHandlers() {
 
 function toggleLanguage() {
   isKhmer = !isKhmer;
+  try { localStorage.setItem("zyrox_lang", isKhmer ? "kh" : "en"); } catch {}
   document.body.classList.toggle("khmer-mode", isKhmer);
+
+  document.querySelectorAll("[data-en][data-kh]").forEach((el) => {
+    const val = isKhmer ? el.getAttribute("data-kh") : el.getAttribute("data-en");
+    if (val) el.textContent = val;
+  });
 
   if (window.taikryChart) {
     window.taikryChart.setLanguage(isKhmer ? "kh" : "en");
@@ -456,6 +462,7 @@ function toggleLanguage() {
   setTxt("lang-btn-text", dict.lang_btn);
   setTxt("c-tab-xauusd-signals", isKhmer ? "🥇 សញ្ញា XAUUSD" : "🥇 Gold Signals");
   setTxt("t-xauusd-panel-title", isKhmer ? "🥇 សញ្ញាជួញដូរមាស XAUUSD ក្នុងពេលជាក់ស្ដែងជាមួយ AI ទាំងអស់" : "🥇 XAUUSD Real-Time Signals & All Agent AI Quorum");
+  setTxt("t-rr-card-title", isKhmer ? "ទ្វារផ្ទៀងផ្ទាត់សមាមាត្រហានិភ័យ/ផលចំណេញ (R:R)" : "Risk/Reward Confirmation Gate");
 
   // Main Tabs & Sections
   setTxt("t-tab-signals", dict.tab_signals);
@@ -504,7 +511,31 @@ function toggleLanguage() {
     updateMacroCatalystUI(currentXauusdCatalyst);
     renderCockpitNewsQuickList(currentXauusdCatalyst, cachedMacroEvents);
   }
+
+  // Update Tutorial bilingual strings
+  setTxt("t-top-tutorial", isKhmer ? "មគ្គុទ្ទេសក៍ Dashboard" : "Dashboard Tutorial");
+  setTxt("t-nav-tutorial", isKhmer ? "មគ្គុទ្ទេសក៍" : "Tutorial");
+  setTxt("t-mobile-tutorial", isKhmer ? "មគ្គុទ្ទេសក៍ Dashboard" : "Dashboard Tutorial");
+  setTxt("tutorial-lang-label", isKhmer ? "English" : "ភាសាខ្មែរ");
+  const tutBackdrop = document.getElementById("zyrox-tutorial-backdrop");
+  if (tutBackdrop && !tutBackdrop.classList.contains("tutorial-hidden") && typeof window.renderTutorialStep === "function") {
+    const counterText = document.getElementById("tutorial-step-counter");
+    let activeIdx = 0;
+    if (counterText && counterText.textContent) {
+      const match = counterText.textContent.match(/\d+/);
+      if (match) activeIdx = Math.max(0, parseInt(match[0], 10) - 1);
+    }
+    window.renderTutorialStep(activeIdx);
+  }
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (localStorage.getItem("zyrox_lang") === "kh" && !isKhmer && typeof toggleLanguage === "function") {
+      toggleLanguage();
+    }
+  } catch {}
+});
 
 let currentWatchlistSearch = "";
 
@@ -615,7 +646,7 @@ function selectSymbol(sym, tvSymbol, runAnalysis = true) {
   if (runAnalysis) triggerScan();
 
   // If on mobile screen, automatically return to chart view to inspect the asset
-  if (window.innerWidth <= 900) {
+  if (window.innerWidth <= 900 && (activeMainTab === "charts" || activeMainTab === "signals" || !activeMainTab)) {
     switchMobileView("chart");
   }
 
@@ -3683,6 +3714,149 @@ function updateCockpitPlanCard(data) {
     console.warn("Could not populate smart trading assistant strip:", err);
   }
 
+  // Update Risk/Reward Confirmation Gate Card (V6.2.2)
+  try {
+    updateRiskRewardConfirmationCard(data);
+  } catch (err) {
+    console.warn("Could not update Risk/Reward confirmation card:", err);
+  }
+
+}
+
+function updateRiskRewardConfirmationCard(data) {
+  if (!data) return;
+
+  const card = document.getElementById("card-risk-reward-confirmation");
+  if (!card) return;
+
+  const statusBadge = document.getElementById("rr-approval-status-badge");
+  const entryEl = document.getElementById("rr-card-entry");
+  const slEl = document.getElementById("rr-card-sl");
+  const tp1El = document.getElementById("rr-card-tp1");
+  const riskDistEl = document.getElementById("rr-card-risk-dist");
+  const rewardDistEl = document.getElementById("rr-card-reward-dist");
+  const ratioEl = document.getElementById("rr-card-ratio");
+  const minReqEl = document.getElementById("rr-card-min-required");
+  const statusTextEl = document.getElementById("rr-card-status-text");
+
+  const pillTp1 = document.getElementById("rr-pill-tp1");
+  const pillTp1RR = document.getElementById("rr-pill-tp1-rr");
+  const pillTp2 = document.getElementById("rr-pill-tp2");
+  const pillTp2RR = document.getElementById("rr-pill-tp2-rr");
+  const pillTp3 = document.getElementById("rr-pill-tp3");
+  const pillTp3RR = document.getElementById("rr-pill-tp3-rr");
+
+  const expBanner = document.getElementById("rr-explanation-banner");
+  const expTitle = document.getElementById("rr-explanation-title");
+  const expBody = document.getElementById("rr-explanation-body");
+  const expActual = document.getElementById("rr-exp-actual");
+  const expRequired = document.getElementById("rr-exp-required");
+  const expDiff = document.getElementById("rr-exp-diff");
+
+  const candidate = data.candidate_plan || data.agents?.agent_4_risk;
+  const rrVal = data.rr_validation || {};
+
+  const entry = Number(rrVal.entry_price ?? data.entry_price ?? candidate?.entry_price);
+  const sl = Number(rrVal.stop_loss ?? data.stop_loss ?? candidate?.stop_loss);
+  const tp1 = Number(rrVal.take_profit_1 ?? data.take_profit_1 ?? candidate?.take_profit_1);
+  const tp2 = Number(rrVal.take_profit_2 ?? data.take_profit_2 ?? candidate?.take_profit_2);
+  const tp3 = Number(rrVal.take_profit_3 ?? data.take_profit_3 ?? candidate?.take_profit_3);
+
+  const hasLevels = Number.isFinite(entry) && entry > 0 && Number.isFinite(sl) && sl > 0 && Number.isFinite(tp1) && tp1 > 0;
+  const riskDist = Number(rrVal.risk_distance ?? (hasLevels ? Math.abs(entry - sl) : 0));
+  const rewardDist1 = Number(rrVal.reward_distance_1 ?? (hasLevels ? Math.abs(tp1 - entry) : 0));
+  const rewardDist2 = Number(rrVal.reward_distance_2 ?? (hasLevels && Number.isFinite(tp2) && tp2 > 0 ? Math.abs(tp2 - entry) : 0));
+  const rewardDist3 = Number(rrVal.reward_distance_3 ?? (hasLevels && Number.isFinite(tp3) && tp3 > 0 ? Math.abs(tp3 - entry) : 0));
+
+  const minRequired = Number(rrVal.min_required_rr ?? 1.1);
+
+  let rawRR1 = rrVal.rr_tp1 ?? data.risk_reward_1 ?? data.risk_reward_ratio;
+  if (typeof rawRR1 === "string" && rawRR1.includes(":")) {
+    rawRR1 = Number(rawRR1.split(":").pop());
+  }
+  const numRR1 = Number(rawRR1);
+  const hasRR1 = Number.isFinite(numRR1) && numRR1 > 0;
+  const computedRR1 = hasRR1 ? numRR1 : (hasLevels && riskDist > 0 ? (rewardDist1 / riskDist) : 0);
+
+  const rawRR2 = rrVal.rr_tp2 ?? data.risk_reward_2;
+  const rawRR3 = rrVal.rr_tp3 ?? data.risk_reward_3;
+
+  // Determine gate status: APPROVED | REJECTED | INVALID | WAIT
+  let status = rrVal.status;
+  if (!status) {
+    if (!hasLevels) {
+      status = "WAIT";
+    } else if (data.setup_status === "APPROVE" && computedRR1 >= minRequired) {
+      status = "APPROVED";
+    } else if (computedRR1 > 0 && computedRR1 < minRequired) {
+      status = "REJECTED";
+    } else if (riskDist <= 0 || (entry - sl) * (tp1 - entry) <= 0) {
+      status = "INVALID";
+    } else {
+      status = "WAIT";
+    }
+  }
+
+  // Update metrics
+  const decimals = currentSymbol && currentSymbol.includes("JPY") ? 3 : 2;
+  const fmt = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toFixed(decimals) : "--";
+  const fmtDist = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toFixed(2) : "--";
+
+  if (entryEl) entryEl.innerText = fmt(entry);
+  if (slEl) slEl.innerText = fmt(sl);
+  if (tp1El) tp1El.innerText = fmt(tp1);
+  if (riskDistEl) riskDistEl.innerText = fmtDist(riskDist);
+  if (rewardDistEl) rewardDistEl.innerText = fmtDist(rewardDist1);
+  if (ratioEl) ratioEl.innerText = computedRR1 > 0 ? `1:${computedRR1.toFixed(2)}` : "--";
+  if (minReqEl) minReqEl.innerText = `1:${minRequired.toFixed(1)}`;
+  if (statusTextEl) statusTextEl.innerText = status;
+
+  // Multi-TP breakdown
+  if (pillTp1) pillTp1.innerText = fmt(tp1);
+  if (pillTp1RR) pillTp1RR.innerText = computedRR1 > 0 ? `1:${computedRR1.toFixed(2)}` : "--";
+  if (pillTp2) pillTp2.innerText = fmt(tp2);
+  if (pillTp2RR) pillTp2RR.innerText = Number(rawRR2) > 0 ? `1:${Number(rawRR2).toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist2 > 0 ? `1:${(rewardDist2 / riskDist).toFixed(2)}` : "--");
+  if (pillTp3) pillTp3.innerText = fmt(tp3);
+  if (pillTp3RR) pillTp3RR.innerText = Number(rawRR3) > 0 ? `1:${Number(rawRR3).toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist3 > 0 ? `1:${(rewardDist3 / riskDist).toFixed(2)}` : "--");
+
+  // Status Badge Class
+  const statusCls = `status-${status.toLowerCase()}`;
+  if (statusBadge) {
+    statusBadge.className = `rr-status-badge ${statusCls}`;
+    statusBadge.innerText = status;
+  }
+
+  // Explanation Banner
+  if (expBanner) {
+    if (status === "REJECTED") {
+      expBanner.classList.remove("rr-hidden");
+      if (expTitle) expTitle.innerText = isKhmer ? "សញ្ញាត្រូវបានច្រានចោល" : "Signal Rejected";
+      if (expBody) {
+        expBody.innerText = rrVal.rejection_reason || `Signal rejected: Risk/Reward ratio is below the minimum required 1:${minRequired.toFixed(1)}.`;
+      }
+      if (expActual) expActual.innerText = `1:${computedRR1.toFixed(2)}`;
+      if (expRequired) expRequired.innerText = `1:${minRequired.toFixed(1)}`;
+      if (expDiff) expDiff.innerText = `-${Math.abs(minRequired - computedRR1).toFixed(2)}`;
+    } else if (status === "INVALID") {
+      expBanner.classList.remove("rr-hidden");
+      if (expTitle) expTitle.innerText = isKhmer ? "កម្រិតតម្លៃមិនត្រឹមត្រូវ" : "Invalid Price Levels";
+      if (expBody) {
+        expBody.innerText = rrVal.rejection_reason || "Incorrect entry, Stop Loss, or Take Profit geometry.";
+      }
+      if (expActual) expActual.innerText = "--";
+      if (expRequired) expRequired.innerText = `1:${minRequired.toFixed(1)}`;
+      if (expDiff) expDiff.innerText = "--";
+    } else if (status === "WAIT" && rrVal.rejection_reason) {
+      expBanner.classList.remove("rr-hidden");
+      if (expTitle) expTitle.innerText = isKhmer ? "រង់ចាំការបញ្ជាក់ទិន្នន័យ" : "Awaiting Gate Confirmation";
+      if (expBody) expBody.innerText = rrVal.rejection_reason;
+      if (expActual) expActual.innerText = computedRR1 > 0 ? `1:${computedRR1.toFixed(2)}` : "--";
+      if (expRequired) expRequired.innerText = `1:${minRequired.toFixed(1)}`;
+      if (expDiff) expDiff.innerText = "--";
+    } else {
+      expBanner.classList.add("rr-hidden");
+    }
+  }
 }
 
 function switchToDebateTab() {
@@ -4696,6 +4870,11 @@ async function loadSignalsCenterData() {
       const fmtPrice = value => value != null && Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "--";
       const rawRR = s.risk_reward_ratio ?? s.risk_reward_1;
       const rrValue = rawRR == null || !Number.isFinite(Number(rawRR)) ? "N/A" : Number(rawRR).toFixed(1);
+      const rawRR2 = s.risk_reward_2;
+      const rr2Val = rawRR2 != null && Number.isFinite(Number(rawRR2)) ? Number(rawRR2).toFixed(1) : null;
+      const rawRR3 = s.risk_reward_3;
+      const rr3Val = rawRR3 != null && Number.isFinite(Number(rawRR3)) ? Number(rawRR3).toFixed(1) : null;
+      const multiRRStr = (rr2Val && rr3Val) ? ` (TP2 1:${rr2Val} · TP3 1:${rr3Val})` : "";
       const rawScore = s.setup_score ?? s.confidence ?? s.ai_score;
       const scoreNumber = rawScore == null ? NaN : Number(rawScore);
       const scoreDisplay = Number.isFinite(scoreNumber) ? `${Math.round(scoreNumber > 1 ? scoreNumber : scoreNumber * 100)}%` : "N/A";
@@ -4736,7 +4915,7 @@ async function loadSignalsCenterData() {
             </div>
             <div class="sig-level-row">
               <span class="sig-lvl-label">Risk-to-Reward:</span>
-              <span class="sig-lvl-val text-gold">${rrValue === "N/A" ? "N/A" : `1:${rrValue}`}</span>
+              <span class="sig-lvl-val text-gold">${rrValue === "N/A" ? "N/A" : `1:${rrValue}${multiRRStr}`}</span>
             </div>
             <div class="sig-level-row">
               <span class="sig-lvl-label">Setup Confidence:</span>
@@ -7644,7 +7823,8 @@ async function checkSaasSession() {
     const res = await fetch("/api/v1/auth/me", { credentials: "include" });
     if (res.ok) {
       const data = await res.json();
-      currentSaasUser = data;
+      const user = data.user || data;
+      currentSaasUser = user;
       startPaperTradeStream();
       // Prepare a secure Telegram pairing link after a successful login. The
       // customer still opens the bot and confirms the link from Telegram.
@@ -7653,7 +7833,7 @@ async function checkSaasSession() {
       }
       const topLabel = document.getElementById("top-account-label");
       if (topLabel) {
-        const roleBadge = data.role === "ADMIN" ? "👑 Admin" : (data.full_name || "Account");
+        const roleBadge = (user.role === "ADMIN" || user.role === "super_admin") ? "👑 Admin" : (user.full_name || (user.email ? user.email.split("@")[0] : "Account"));
         topLabel.textContent = roleBadge;
       }
       const billingLabel = document.getElementById("top-billing-label");
@@ -7671,6 +7851,21 @@ async function checkSaasSession() {
           }
         } catch {
           // Keep default label on transient failure
+        }
+      }
+      const fullName = user.full_name || (user.email ? user.email.split("@")[0] : "Trader");
+      const initial = (fullName.trim().charAt(0) || "U").toUpperCase();
+      const topAv = document.getElementById("prof-top-avatar");
+      if (topAv) topAv.textContent = initial;
+      const heroAv = document.getElementById("prof-hero-avatar");
+      if (heroAv) heroAv.textContent = initial;
+
+      // Check first-time user onboarding tutorial auto-trigger
+      if (data.onboarding && !data.onboarding.completed && !data.onboarding.dismissed) {
+        if (typeof window.startInteractiveTutorial === "function") {
+          window.setTimeout(() => {
+            window.startInteractiveTutorial(false, data.onboarding.step || 1);
+          }, 800);
         }
       }
     } else {
@@ -7716,7 +7911,7 @@ async function loadAccountProfile() {
 
     // Fill User Details Card
     const heroName = document.getElementById("prof-hero-fullname");
-    if (heroName) heroName.textContent = fullName;
+    if (heroName) heroName.textContent = user.full_name || user.email || "Trader";
 
     const heroHandle = document.getElementById("prof-hero-handle");
     if (heroHandle) heroHandle.textContent = user.handle || ("@" + (user.email ? user.email.split("@")[0] : "user"));
@@ -7732,17 +7927,37 @@ async function loadAccountProfile() {
 
     const rowCountry = document.getElementById("prof-row-country");
     if (rowCountry) {
-      rowCountry.textContent = user.country ? `${user.country_flag ? user.country_flag + " " : ""}${user.country}` : "Not specified";
+      if (user.country) {
+        let flagHtml = user.country_flag || "";
+        if (user.country.toLowerCase().includes("cambodia")) {
+          flagHtml = `<svg class="country-flag-svg" width="20" height="14" viewBox="0 0 640 480" style="border-radius:2px; vertical-align:-2px; margin-right:4px; box-shadow:0 1px 3px rgba(0,0,0,0.5);" aria-label="Cambodia Flag">
+            <rect width="640" height="480" fill="#032ea1"/>
+            <rect width="640" height="240" y="120" fill="#e00025"/>
+            <g fill="#ffffff">
+              <path d="M200,330 h240 v-12 h-240 z"/>
+              <path d="M220,318 h200 v-16 h-200 z"/>
+              <path d="M245,302 h150 v-18 h-150 z"/>
+              <polygon points="320,175 302,245 338,245"/>
+              <polygon points="265,205 252,248 278,248"/>
+              <polygon points="375,205 362,248 388,248"/>
+              <rect x="250" y="248" width="140" height="38"/>
+            </g>
+          </svg>`;
+        }
+        rowCountry.innerHTML = `<span class="country-flag">${flagHtml}</span> ${escapeHtml(user.country)}`;
+      } else {
+        rowCountry.innerHTML = '<span class="text-muted">Not specified</span>';
+      }
     }
 
     const rowPhone = document.getElementById("prof-row-phone");
     if (rowPhone) rowPhone.textContent = user.mobile_phone || user.phone_number || "Not provided";
 
     const rowTg = document.getElementById("prof-row-telegram");
-    if (rowTg) rowTg.textContent = user.telegram || "@heng_taikry";
+    if (rowTg) rowTg.textContent = user.telegram || "Not linked";
 
     const rowMember = document.getElementById("prof-row-member-since");
-    if (rowMember) rowMember.textContent = user.member_since || "Jul 06, 2026";
+    if (rowMember) rowMember.textContent = user.member_since || "Recent";
 
     // Fill Plan Card from authoritative /api/v1/subscriptions/me when available
     const activePlanTitle = subRecord?.plan_name_en || plan.name || "Free Trial";
@@ -7776,32 +7991,37 @@ async function loadAccountProfile() {
 
     // Fill Device History List
     const devContainer = document.getElementById("prof-device-list");
-    if (devContainer && Array.isArray(devices) && devices.length > 0) {
-      devContainer.innerHTML = devices.map(d => {
-        const isCurr = Boolean(d.is_current);
-        const boxClass = isCurr ? "active" : "signed-out";
-        const badgeClass = isCurr ? "badge-this-device" : "badge-signed-out";
-        const badgeText = isCurr ? "● This device" : "Signed out";
-        const strokeColor = isCurr ? "#0ECB81" : "currentColor";
-        return `
-          <div class="zyrox-device-item">
-            <div class="zyrox-device-icon-box ${boxClass}">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
-                <line x1="8" y1="21" x2="16" y2="21"/>
-                <line x1="12" y1="17" x2="12" y2="21"/>
-              </svg>
-            </div>
-            <div class="zyrox-device-info">
-              <div class="zyrox-device-name-row">
-                <span class="zyrox-device-name">${escapeHtml(d.browser_os || "Safari · Mac")}</span>
-                <span class="zyrox-device-badge ${badgeClass}">${badgeText}</span>
+    if (devContainer) {
+      if (Array.isArray(devices) && devices.length > 0) {
+        devContainer.innerHTML = devices.map(d => {
+          const isCurr = Boolean(d.is_current);
+          const boxClass = isCurr ? "active" : "signed-out";
+          const badgeClass = isCurr ? "badge-this-device" : "badge-signed-out";
+          const badgeText = isCurr ? "● This device" : "Signed out";
+          const strokeColor = isCurr ? "#0ECB81" : "currentColor";
+          const ipText = d.ip_address ? escapeHtml(d.ip_address) : "IP not recorded";
+          return `
+            <div class="zyrox-device-item">
+              <div class="zyrox-device-icon-box ${boxClass}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                </svg>
               </div>
-              <div class="zyrox-device-meta">${escapeHtml(d.ip_address || "175.100.52.54")} · ${escapeHtml(d.relative_time || "Just now")}</div>
+              <div class="zyrox-device-info">
+                <div class="zyrox-device-name-row">
+                  <span class="zyrox-device-name">${escapeHtml(d.browser_os || "Browser Session")}</span>
+                  <span class="zyrox-device-badge ${badgeClass}">${badgeText}</span>
+                </div>
+                <div class="zyrox-device-meta">${ipText} · ${escapeHtml(d.relative_time || "Recent")}</div>
+              </div>
             </div>
-          </div>
-        `;
-      }).join("");
+          `;
+        }).join("");
+      } else {
+        devContainer.innerHTML = '<div class="zyrox-device-empty text-muted" style="padding: 12px; font-size: 13px;">No active device sessions recorded.</div>';
+      }
     }
 
     // Fill Account Settings Form Fields
@@ -8199,9 +8419,40 @@ async function submitSupportTicket() {
   }
 }
 
-// Auto-check SaaS session on DOM ready
+// Auto-check SaaS session & handle URL routes on DOM ready
+function checkInitialRouteTab() {
+  try {
+    const url = new URL(window.location.href);
+    const tabParam = (url.searchParams.get("tab") || url.searchParams.get("pane") || "").toLowerCase();
+    const hash = (window.location.hash || "").replace("#", "").toLowerCase();
+    const path = window.location.pathname.toLowerCase();
+
+    if (tabParam === "profile" || tabParam === "account" || hash === "profile" || hash === "account" || path.endsWith("/profile") || path.endsWith("/profile/")) {
+      switchNavPane("account");
+      window.setTimeout(() => switchNavPane("account"), 80);
+      window.setTimeout(() => switchNavPane("account"), 300);
+    } else if (tabParam) {
+      switchNavPane(tabParam);
+    } else if (hash) {
+      switchNavPane(hash);
+    }
+  } catch (e) {
+    console.debug("Route check note:", e);
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  const hash = (window.location.hash || "").replace("#", "").toLowerCase();
+  if (hash === "profile" || hash === "account") {
+    switchNavPane("account");
+  } else if (hash) {
+    switchNavPane(hash);
+  }
+});
+
 runWhenDOMReady(() => {
   checkSaasSession();
+  checkInitialRouteTab();
 });
 
 

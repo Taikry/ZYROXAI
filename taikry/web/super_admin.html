@@ -261,12 +261,13 @@
       <a href="/dashboard/" class="nav-brand-link">
         <span class="brand-super-icon">⚡</span> ZYROX AI
       </a>
-      <span class="badge-super">Super Admin Governance</span>
+      <span class="badge-super" data-i18n="badge_super">Super Admin Governance</span>
     </div>
     <div class="nav-user-actions">
-      <span id="super-admin-display" class="nav-user-text">Verifying master credentials...</span>
-      <a href="/admin" class="btn-action nav-link-btn">Operations Admin</a>
-      <a href="/dashboard/" class="btn-action nav-link-btn">Back to Trading</a>
+      <button type="button" class="btn-action" id="super-lang-btn" onclick="toggleSuperLanguage()">ភាសាខ្មែរ</button>
+      <span id="super-admin-display" class="nav-user-text" data-i18n="verifying_master">Verifying master credentials...</span>
+      <a href="/admin" class="btn-action nav-link-btn" data-i18n="ops_admin">Operations Admin</a>
+      <a href="/dashboard/" class="btn-action nav-link-btn" data-i18n="back_trading">Back to Trading</a>
     </div>
   </header>
 
@@ -274,18 +275,18 @@
     <div class="security-banner">
       <span class="security-banner-icon">🛡️</span>
       <div>
-        <strong class="security-banner-title">Restricted Governance Zone</strong>
-        <div class="security-banner-subtitle">
+        <strong class="security-banner-title" data-i18n="sec_title">Restricted Governance Zone</strong>
+        <div class="security-banner-subtitle" data-i18n="sec_sub">
           All operational changes, feature flags, secret updates, and administrative promotions are immutably audited. API secrets and credentials remain server-side and are strictly masked.
         </div>
       </div>
     </div>
 
     <nav class="super-tabs">
-      <button class="super-tab active" onclick="switchSuperTab('tab-admin-mgmt')">Administrator Governance</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-flags')">Feature Flags & Rollouts</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-settings')">System Settings & Secrets</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-ai-providers')">AI Model Providers</button>
+      <button class="super-tab active" onclick="switchSuperTab('tab-admin-mgmt')" data-i18n="tab_admins">Administrator Governance</button>
+      <button class="super-tab" onclick="switchSuperTab('tab-flags')" data-i18n="tab_flags">Feature Flags & Rollouts</button>
+      <button class="super-tab" onclick="switchSuperTab('tab-settings')" data-i18n="tab_settings">System Settings & Secrets</button>
+      <button class="super-tab" onclick="switchSuperTab('tab-ai-providers')" data-i18n="tab_providers">AI Model Providers</button>
     </nav>
 
     <!-- TAB 1: ADMIN GOVERNANCE -->
@@ -634,7 +635,50 @@
       }
     }
 
+    const SUPER_I18N = {
+      en: {
+        badge_super: "Super Admin Governance",
+        verifying_master: "Verifying master credentials...",
+        ops_admin: "Operations Admin",
+        back_trading: "Back to Trading",
+        sec_title: "Restricted Governance Zone",
+        sec_sub: "All operational changes, feature flags, secret updates, and administrative promotions are immutably audited. API secrets and credentials remain server-side and are strictly masked.",
+        tab_admins: "Administrator Governance",
+        tab_flags: "Feature Flags & Rollouts",
+        tab_settings: "System Settings & Secrets",
+        tab_providers: "AI Model Providers"
+      },
+      kh: {
+        badge_super: "ការគ្រប់គ្រងកម្រិតកំពូល",
+        verifying_master: "កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ Super Admin...",
+        ops_admin: "ផ្ទាំងប្រតិបត្តិការ Admin",
+        back_trading: "ត្រឡប់ទៅផ្ទាំងជួញដូរ",
+        sec_title: "តំបន់គ្រប់គ្រងសុវត្ថិភាពកម្រិតខ្ពស់",
+        sec_sub: "រាល់ការផ្លាស់ប្តូរការកំណត់ប្រព័ន្ធ Feature Flags និងសិទ្ធិ Admin ត្រូវបានកត់ត្រាទុកជាភស្តុតាងសវនកម្មជានិច្ច។ លេខកូដសម្ងាត់ទាំងអស់ត្រូវបានលាក់លើ Server។",
+        tab_admins: "ការគ្រប់គ្រងអ្នកគ្រប់គ្រង",
+        tab_flags: "មុខងារ និងការបើកដំណើរការ",
+        tab_settings: "ការកំណត់ប្រព័ន្ធ និងសម្ងាត់",
+        tab_providers: "ម៉ាស៊ីន AI & LLM Providers"
+      }
+    };
+    let superLang = localStorage.getItem("zyrox_lang") || "en";
+    function applySuperLang(next) {
+      superLang = next === "kh" ? "kh" : "en";
+      localStorage.setItem("zyrox_lang", superLang);
+      const dict = SUPER_I18N[superLang] || SUPER_I18N.en;
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) el.textContent = dict[key];
+      });
+      const btn = document.getElementById("super-lang-btn");
+      if (btn) btn.textContent = superLang === "kh" ? "English" : "ភាសាខ្មែរ";
+    }
+    function toggleSuperLanguage() {
+      applySuperLang(superLang === "kh" ? "en" : "kh");
+    }
+
     // Startup
+    applySuperLang(superLang);
     checkSuperAuth();
   </script>
 </body>

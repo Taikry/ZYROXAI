@@ -12890,6 +12890,616 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
   margin-top: 4px;
 }
 
+#tab-pane-account {
+  background: #070A0D;
+  overflow-y: auto;
+}
+
+.country-flag {
+  font-size: 16px;
+}
+
+.danger-zone-row {
+  padding: 12px 0;
+}
+
+.danger-zone-row-divider {
+  border-top: 1px solid #1E252D;
+  padding-top: 12px;
+}
+
+.danger-zone-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.danger-zone-title-red {
+  font-weight: 600;
+  font-size: 14px;
+  color: #EF4444;
+}
+
+/* ==========================================================================
+   ZYROX AI V6.2.1 INTERACTIVE SPOTLIGHT DASHBOARD TUTORIAL & ENTRY BUTTON
+   ========================================================================== */
+
+.btn-dashboard-tutorial {
+  background: rgba(14, 203, 129, 0.12) !important;
+  border: 1px solid rgba(14, 203, 129, 0.45) !important;
+  color: #0ECB81 !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  border-radius: 6px !important;
+  padding: 5px 11px !important;
+  box-shadow: 0 0 10px rgba(14, 203, 129, 0.25) !important;
+}
+
+.btn-dashboard-tutorial:hover {
+  background: rgba(14, 203, 129, 0.22) !important;
+  box-shadow: 0 0 16px rgba(14, 203, 129, 0.5) !important;
+  transform: translateY(-1px) !important;
+}
+
+.zyrox-tutorial-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  pointer-events: auto;
+  transition: opacity 0.25s ease;
+}
+
+.tutorial-hidden {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Spotlight Highlight Element with Infinite Shadow */
+.zyrox-tutorial-spotlight {
+  position: fixed;
+  border-radius: 8px;
+  border: 2px solid #0ECB81;
+  box-shadow: 0 0 0 9999px rgba(5, 8, 12, 0.82), 0 0 24px rgba(14, 203, 129, 0.7);
+  pointer-events: none;
+  transition: top 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+              left 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+              width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+              height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 99991;
+}
+
+.spotlight-pulse-ring {
+  position: absolute;
+  inset: -6px;
+  border: 1px dashed rgba(14, 203, 129, 0.6);
+  border-radius: 12px;
+  animation: spotlightPulseRing 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes spotlightPulseRing {
+  0% { transform: scale(0.98); opacity: 0.4; }
+  50% { transform: scale(1.02); opacity: 0.9; }
+  100% { transform: scale(0.98); opacity: 0.4; }
+}
+
+/* Tutorial Popover Card */
+.zyrox-tutorial-card {
+  position: fixed;
+  width: 440px;
+  max-width: calc(100vw - 28px);
+  background: #0D1117;
+  border: 1px solid #1F2937;
+  border-top: 2px solid #0ECB81;
+  border-radius: 14px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 20px rgba(14, 203, 129, 0.15);
+  color: #F3F4F6;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Kantumruy Pro", "Noto Sans Khmer", sans-serif;
+  z-index: 99995;
+  padding: 18px 20px 16px 20px;
+  box-sizing: border-box;
+  transition: top 0.25s ease, left 0.25s ease;
+  animation: tutorialCardFadeIn 0.25s ease;
+}
+
+@keyframes tutorialCardFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tutorial-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.tutorial-card-badge-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutorial-badge-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(14, 203, 129, 0.15);
+  color: #0ECB81;
+  border: 1px solid rgba(14, 203, 129, 0.3);
+}
+
+.tutorial-step-counter {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #9CA3AF;
+}
+
+.tutorial-lang-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #E5E7EB;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+.tutorial-lang-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.tutorial-close-btn {
+  background: transparent;
+  border: none;
+  color: #9CA3AF;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+.tutorial-close-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tutorial-progress-track {
+  width: 100%;
+  height: 4px;
+  background: #1F2937;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.tutorial-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #0ECB81, #10B981);
+  transition: width 0.3s ease;
+  width: 7.14%;
+}
+
+.tutorial-card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-guide-support-card {
+  grid-column: 1 / -1;
+  border-color: rgba(14, 203, 129, 0.4) !important;
+  background: rgba(14, 203, 129, 0.04) !important;
+}
+
+.tutorial-guide-title-text {
+  color: #0ECB81;
+  font-weight: 700;
+}
+
+.tutorial-guide-desc {
+  color: #9CA3AF;
+  font-size: 13px;
+  margin: 8px 0 12px 0;
+  line-height: 1.5;
+}
+
+.tutorial-guide-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-startup-open {
+  margin-top: 14px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #02110c;
+  border: none;
+}
+
+.tutorial-card-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tutorial-step-icon {
+  font-size: 24px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.tutorial-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #FFFFFF;
+  margin: 0 0 2px 0;
+  line-height: 1.3;
+}
+
+.tutorial-card-subtitle {
+  font-size: 12px;
+  color: #9CA3AF;
+}
+
+.tutorial-card-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #D1D5DB;
+  margin-bottom: 16px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tutorial-section-lead {
+  margin-bottom: 10px;
+  color: #F9FAFB;
+  font-weight: 500;
+}
+
+.tutorial-steps-list {
+  padding-left: 18px;
+  margin: 8px 0 10px 0;
+  color: #D1D5DB;
+}
+.tutorial-steps-list li {
+  margin-bottom: 4px;
+}
+
+.tutorial-tip-box {
+  background: rgba(14, 203, 129, 0.08);
+  border-left: 3px solid #0ECB81;
+  padding: 7px 10px;
+  border-radius: 0 6px 6px 0;
+  font-size: 11.5px;
+  color: #A7F3D0;
+  margin-top: 8px;
+}
+
+.tutorial-warn-box {
+  background: rgba(239, 68, 68, 0.08);
+  border-left: 3px solid #EF4444;
+  padding: 7px 10px;
+  border-radius: 0 6px 6px 0;
+  font-size: 11.5px;
+  color: #FCA5A5;
+  margin-top: 8px;
+}
+
+.tutorial-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #1F2937;
+  padding-top: 12px;
+  gap: 8px;
+}
+
+.tutorial-dots-container {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.tutorial-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #374151;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.tutorial-dot.active {
+  background: #0ECB81;
+  width: 14px;
+  border-radius: 4px;
+}
+.tutorial-dot.completed {
+  background: #059669;
+}
+
+.tutorial-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-btn {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial-btn-skip {
+  background: transparent;
+  color: #9CA3AF;
+  padding: 6px 8px;
+}
+.tutorial-btn-skip:hover {
+  color: #FFFFFF;
+}
+
+.tutorial-btn-prev {
+  background: #1F2937;
+  color: #E5E7EB;
+  border-color: #374151;
+}
+.tutorial-btn-prev:hover:not(:disabled) {
+  background: #374151;
+}
+.tutorial-btn-prev:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tutorial-btn-next {
+  background: #0ECB81;
+  color: #000000;
+  font-weight: 700;
+}
+.tutorial-btn-next:hover {
+  background: #10B981;
+  box-shadow: 0 0 12px rgba(14, 203, 129, 0.4);
+}
+
+/* Mobile Snapping: Bottom Sheet Card */
+@media (max-width: 640px) {
+  .zyrox-tutorial-card {
+    top: auto !important;
+    bottom: 12px !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    border-radius: 16px;
+    padding: 14px 16px 12px 16px;
+  }
+  .tutorial-card-body {
+    max-height: 180px;
+  }
+  .tutorial-dots-container {
+    display: none;
+  }
+}
+
+/* =========================================================================
+   RISK/REWARD CONFIRMATION GATE CARD & REJECTION BANNER (V6.2.2)
+   ========================================================================= */
+.rr-confirmation-card {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 215, 0, 0.22);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 10px 0;
+  backdrop-filter: blur(8px);
+}
+
+.rr-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rr-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.rr-icon {
+  font-size: 16px;
+}
+
+.rr-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.rr-status-badge.status-approved {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.rr-status-badge.status-rejected {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.rr-status-badge.status-invalid {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.rr-status-badge.status-wait {
+  background: rgba(14, 165, 233, 0.2);
+  color: #38bdf8;
+  border: 1px solid rgba(14, 165, 233, 0.4);
+}
+
+.rr-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .rr-metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.rr-metric-box {
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.rr-metric-box.highlight-rr {
+  border-color: rgba(255, 215, 0, 0.35);
+  background: rgba(255, 215, 0, 0.05);
+}
+
+.rr-metric-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+
+.rr-metric-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f1f5f9;
+  font-family: monospace;
+}
+
+.rr-metric-val.val-cyan { color: #38bdf8; }
+.rr-metric-val.val-red { color: #ef4444; }
+.rr-metric-val.val-green { color: #10b981; }
+.rr-metric-val.val-gold { color: #fbbf24; }
+.rr-metric-val.val-blue { color: #60a5fa; }
+
+.rr-tp-targets-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.rr-tp-pill {
+  font-size: 11px;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rr-tp-pill b {
+  color: #fbbf24;
+}
+
+.rr-explanation-banner {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.rr-explanation-banner.rr-hidden {
+  display: none;
+}
+
+.rr-explanation-icon {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.rr-explanation-content {
+  flex: 1;
+}
+
+.rr-explanation-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f87171;
+  margin-bottom: 3px;
+}
+
+.rr-explanation-body {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #fca5a5;
+  margin-bottom: 6px;
+}
+
+.rr-explanation-details {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.rr-explanation-details b {
+  color: #f8fafc;
+}
+
 .zyrox-plan-actions {
   display: flex;
   gap: 10px;
@@ -12918,3 +13528,7 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
 .zyrox-badge-unloaded {
   display: none;
 }
+
+
+
+

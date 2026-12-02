@@ -4,6 +4,7 @@ OpenAI-Compatible Gateway integration with budget tracking and role routing.
 Official API reference: https://docs.anyrouter.dev/api-reference/models
 """
 
+import os
 import time
 import datetime
 import logging
@@ -601,7 +602,7 @@ class AnyRouterClient:
                     headers = {
                         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
                         "Content-Type": "application/json",
-                        "HTTP-Referer": "https://zyroxaitrading.onrender.com",
+                        "HTTP-Referer": os.getenv("PUBLIC_APP_URL", "https://taikry-ai-trading.onrender.com").strip().rstrip("/") or "https://taikry-ai-trading.onrender.com",
                         "X-Title": "ZYROX AI Terminal"
                     }
                     payload = {"model": or_model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}

@@ -163,6 +163,20 @@ class UpdateProfileRequest(BaseModel):
     preferred_language: Optional[str] = None
     timezone: Optional[str] = None
     phone_number: Optional[str] = None
+    country: Optional[str] = None
+
+
+class OnboardingUpdateRequest(BaseModel):
+    step: Optional[int] = None
+    completed: Optional[bool] = None
+    dismissed: Optional[bool] = None
+    tutorial_version: Optional[str] = None
+
+
+class DashboardPreferencesRequest(BaseModel):
+    preferences: Optional[Dict[str, Any]] = None
+    language: Optional[str] = None
+    timezone: Optional[str] = None
 
 
 class DeleteAccountRequest(BaseModel):
@@ -804,24 +818,23 @@ def get_current_user_profile(
             plan_notice = "Your subscription is active. Thank you for trading with ZYROX AI."
 
         # Compute user display metadata
-        full_name = user.full_name or "Heng Taikry"
-        handle = "@" + (user.email.split("@")[0].lower() if user.email else "user")
+        full_name = user.full_name or None
+        handle = None
         if user.full_name:
             clean_name = "".join(c for c in user.full_name.lower() if c.isalnum())
             if clean_name:
                 handle = f"@{clean_name}"
+        if not handle and user.email:
+            handle = "@" + user.email.split("@")[0].lower()
 
-        mobile_phone = user.phone_number or "0968288832"
+        mobile_phone = user.phone_number or None
         telegram_handle = tg_status.get("telegram_username")
-        if not telegram_handle:
-            if user.telegram_user_id:
-                telegram_handle = f"@{user.telegram_user_id}"
-            else:
-                telegram_handle = "@heng_taikry"
-        if not telegram_handle.startswith("@"):
+        if not telegram_handle and user.telegram_user_id:
+            telegram_handle = f"@{user.telegram_user_id}"
+        if telegram_handle and not telegram_handle.startswith("@"):
             telegram_handle = f"@{telegram_handle}"
 
-        member_since = user.created_at.strftime("%b %d, %Y") if user.created_at else "Jul 06, 2026"
+        member_since = user.created_at.strftime("%b %d, %Y") if user.created_at else None
 
         # Determine caller's current session token hash
         raw_token = None
@@ -840,12 +853,8 @@ def get_current_user_profile(
         ).order_by(UserSession.last_seen_at.desc()).limit(10).all()
 
         devices = []
-        has_current = False
         for s in sessions:
             is_curr = bool(current_token_hash and s.token_hash == current_token_hash)
-            if is_curr:
-                has_current = True
-
             s_time = s.last_seen_at or s.created_at or now_utc
             if s_time.tzinfo is None:
                 s_time = s_time.replace(tzinfo=datetime.timezone.utc)
@@ -855,36 +864,14 @@ def get_current_user_profile(
             devices.append({
                 "id": s.id,
                 "browser_os": parse_user_agent_simple(s.user_agent or ""),
-                "ip_address": s.ip_address or "175.100.52.54",
+                "ip_address": s.ip_address or None,
                 "is_current": is_curr,
                 "status": "This device" if is_curr else "Signed out",
                 "relative_time": rel_str
             })
 
-        if not devices:
-            ua = request.headers.get("user-agent", "")
-            ip = request.client.host if request.client else "175.100.52.54"
-            devices = [
-                {
-                    "id": 1,
-                    "browser_os": parse_user_agent_simple(ua),
-                    "ip_address": ip,
-                    "is_current": True,
-                    "status": "This device",
-                    "relative_time": "5 minutes ago"
-                },
-                {
-                    "id": 2,
-                    "browser_os": parse_user_agent_simple(ua),
-                    "ip_address": "175.100.52.244",
-                    "is_current": False,
-                    "status": "Signed out",
-                    "relative_time": "1 week ago"
-                }
-            ]
-        elif not has_current and devices:
-            devices[0]["is_current"] = True
-            devices[0]["status"] = "This device"
+        user_country = getattr(user, "country", None)
+        country_flag = "🇰🇭" if user_country and ("cambodia" in user_country.lower() or "kh" in user_country.lower()) else None
 
         return {
             "user": {
@@ -892,19 +879,19 @@ def get_current_user_profile(
                 "email": user.email,
                 "full_name": full_name,
                 "handle": handle,
-                "country": "Cambodia",
-                "country_flag": "🇰🇭",
+                "country": user_country,
+                "country_flag": country_flag,
                 "mobile_phone": mobile_phone,
                 "phone_number": mobile_phone,
                 "telegram": telegram_handle,
                 "member_since": member_since,
                 "role": user.role,
-                "is_verified": bool(user.is_verified or user.role == "ADMIN" or True),
+                "is_verified": bool(user.is_verified),
                 "is_active": user.is_active,
                 "language": user.language,
                 "timezone": user.timezone,
                 "terms_accepted_at": user.terms_accepted_at.isoformat() if user.terms_accepted_at else None,
-                "created_at": user.created_at.isoformat() if user.created_at else now_utc.isoformat()
+                "created_at": user.created_at.isoformat() if user.created_at else None
             },
             "plan": {
                 "name": plan_name,
@@ -917,7 +904,14 @@ def get_current_user_profile(
             "devices": devices,
             "trial": trial_status,
             "entitlements": entitlements,
-            "telegram": tg_status
+            "telegram": tg_status,
+            "onboarding": {
+                "completed": bool(getattr(user, "onboarding_completed", False)),
+                "step": int(getattr(user, "onboarding_step", 1) or 1),
+                "dismissed": bool(getattr(user, "onboarding_dismissed", False)),
+                "tutorial_version": getattr(user, "tutorial_version", "v6.2.1") or "v6.2.1",
+                "tutorial_last_seen_at": user.tutorial_last_seen_at.isoformat() if getattr(user, "tutorial_last_seen_at", None) else None,
+            }
         }
     finally:
         pass
@@ -977,6 +971,8 @@ def update_profile_endpoint(payload: UpdateProfileRequest, user: User = Depends(
             u.full_name = payload.full_name.strip()
         if payload.phone_number is not None:
             u.phone_number = payload.phone_number.strip()
+        if payload.country is not None:
+            u.country = payload.country.strip()
         target_lang = payload.language or payload.preferred_language
         if target_lang in ("en", "kh"):
             u.language = target_lang
@@ -1000,6 +996,125 @@ def delete_account_endpoint(payload: DeleteAccountRequest, response: Response, u
         ok = delete_user_account(db, user.id, payload.reason)
         response.delete_cookie(key=SESSION_COOKIE_NAME)
         return {"success": True, "message": "Account deleted successfully."}
+    finally:
+        db.close()
+
+
+# =============================================================================
+# V6.2.1 INTERACTIVE TUTORIAL & ONBOARDING PERSISTENCE ENDPOINTS
+# =============================================================================
+
+@saas_router.get("/api/v1/user/onboarding")
+def get_user_onboarding_endpoint(user: User = Depends(get_current_user)):
+    """Returns onboarding progress and tutorial status for current authenticated user."""
+    return {
+        "success": True,
+        "onboarding_completed": bool(getattr(user, "onboarding_completed", False)),
+        "onboarding_step": int(getattr(user, "onboarding_step", 1) or 1),
+        "onboarding_dismissed": bool(getattr(user, "onboarding_dismissed", False)),
+        "tutorial_version": getattr(user, "tutorial_version", "v6.2.1") or "v6.2.1",
+        "tutorial_last_seen_at": user.tutorial_last_seen_at.isoformat() if getattr(user, "tutorial_last_seen_at", None) else None,
+    }
+
+
+@saas_router.post("/api/v1/user/onboarding")
+def update_user_onboarding_endpoint(
+    payload: OnboardingUpdateRequest,
+    user: User = Depends(get_current_user)
+):
+    """Updates onboarding tutorial progress and completion state."""
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter(User.id == user.id).first()
+        if not u:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        if payload.step is not None:
+            u.onboarding_step = max(1, min(14, int(payload.step)))
+        if payload.completed is not None:
+            u.onboarding_completed = bool(payload.completed)
+        if payload.dismissed is not None:
+            u.onboarding_dismissed = bool(payload.dismissed)
+        if payload.tutorial_version is not None:
+            u.tutorial_version = str(payload.tutorial_version).strip()
+        u.tutorial_last_seen_at = datetime.datetime.now(datetime.timezone.utc)
+        db.commit()
+        db.refresh(u)
+        return {
+            "success": True,
+            "message": "Onboarding progress saved",
+            "data": {
+                "onboarding_completed": u.onboarding_completed,
+                "onboarding_step": u.onboarding_step,
+                "onboarding_dismissed": u.onboarding_dismissed,
+                "tutorial_version": u.tutorial_version,
+                "tutorial_last_seen_at": u.tutorial_last_seen_at.isoformat() if u.tutorial_last_seen_at else None
+            }
+        }
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/user/onboarding/reset")
+def reset_user_onboarding_endpoint(user: User = Depends(get_current_user)):
+    """Resets onboarding progress so user can restart tutorial from step 1."""
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter(User.id == user.id).first()
+        if not u:
+            raise HTTPException(status_code=404, detail="User not found")
+        u.onboarding_completed = False
+        u.onboarding_dismissed = False
+        u.onboarding_step = 1
+        u.tutorial_last_seen_at = datetime.datetime.now(datetime.timezone.utc)
+        db.commit()
+        db.refresh(u)
+        return {
+            "success": True,
+            "message": "Onboarding progress reset to step 1",
+            "data": {
+                "onboarding_completed": False,
+                "onboarding_step": 1,
+                "onboarding_dismissed": False,
+                "tutorial_version": u.tutorial_version
+            }
+        }
+    finally:
+        db.close()
+
+
+@saas_router.get("/api/v1/user/preferences")
+def get_user_preferences_endpoint(user: User = Depends(get_current_user)):
+    """Retrieves user dashboard preferences."""
+    return {
+        "success": True,
+        "preferences": getattr(user, "dashboard_preferences", {}) or {},
+        "language": getattr(user, "language", "en") or "en",
+        "timezone": getattr(user, "timezone", "Asia/Phnom_Penh") or "Asia/Phnom_Penh"
+    }
+
+
+@saas_router.post("/api/v1/user/preferences")
+def save_user_preferences_endpoint(
+    payload: DashboardPreferencesRequest,
+    user: User = Depends(get_current_user)
+):
+    """Saves user dashboard preferences."""
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter(User.id == user.id).first()
+        if not u:
+            raise HTTPException(status_code=404, detail="User not found")
+        if payload.preferences is not None:
+            curr = dict(getattr(u, "dashboard_preferences", {}) or {})
+            curr.update(payload.preferences)
+            u.dashboard_preferences = curr
+        if payload.language in ("en", "kh"):
+            u.language = payload.language
+        if payload.timezone:
+            u.timezone = payload.timezone
+        db.commit()
+        return {"success": True, "message": "Preferences saved"}
     finally:
         db.close()
 
@@ -1221,6 +1336,7 @@ def google_auth_status_endpoint(request: Request):
     return get_google_auth_status(base_url=base_url)
 
 
+@saas_router.get("/api/v1/auth/google")
 @saas_router.get("/api/v1/auth/google/login")
 def google_auth_login_endpoint(request: Request, return_to: Optional[str] = "/dashboard/"):
     """Initiates Google OAuth Authorization Code flow or returns NEEDS_CONFIGURATION."""
@@ -1812,14 +1928,22 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
             .limit(10)
             .all()
         )
+        plan_lookup = {
+            p.id: p for p in db.query(SubscriptionPlan).all()
+        }
         inv_list = [
             {
                 "id": inv.id,
+                "plan_id": inv.plan_id,
+                "plan_name_en": plan_lookup[inv.plan_id].name_en if inv.plan_id in plan_lookup else inv.plan_id,
+                "plan_name_kh": plan_lookup[inv.plan_id].name_kh if inv.plan_id in plan_lookup else inv.plan_id,
                 "invoice_number": inv.invoice_number,
                 "checkout_reference": inv.checkout_reference,
+                "provider_transaction_id": inv.provider_transaction_id,
                 "amount": float(inv.amount),
                 "currency": inv.currency,
                 "status": inv.status,
+                "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
                 "created_at": inv.created_at.isoformat() if inv.created_at else None
             }
             for inv in invoices
@@ -1831,6 +1955,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                     "status": "unsubscribed",
                     "plan_id": "free_trial",
                     "plan_name_en": "No Active Subscription",
+                    "plan_name_kh": "មិនទាន់មានគម្រោងជាវ",
                     "expires_at": None,
                     "days_remaining": 0,
                     "auto_renew": False
@@ -1838,7 +1963,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "invoices": inv_list
             }
 
-        plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.id == sub.plan_id).first()
+        plan = plan_lookup.get(sub.plan_id) or db.query(SubscriptionPlan).filter(SubscriptionPlan.id == sub.plan_id).first()
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         exp = sub.current_period_expires_at or sub.trial_expires_at
         days_remaining = 0
@@ -1852,6 +1977,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "status": sub.status,
                 "plan_id": sub.plan_id,
                 "plan_name_en": plan.name_en if plan else sub.plan_id,
+                "plan_name_kh": plan.name_kh if plan else sub.plan_id,
                 "expires_at": exp.isoformat() if exp else None,
                 "days_remaining": max(0, days_remaining),
                 "auto_renew": sub.auto_renew

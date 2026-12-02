@@ -75,7 +75,7 @@
           var actions = loader.querySelector(".zyrox-loader-actions");
           if (actions) {
             actions.hidden = false;
-            actions.innerHTML = '<button type="button" class="btn btn-gold btn-sm" onclick="window.dismissStartupLoader()" style="margin-top:14px;padding:8px 18px;border-radius:8px;font-weight:600;cursor:pointer;background:linear-gradient(135deg,#10b981,#059669);color:#02110c;border:none;">⚡ Open Dashboard / បើកផ្ទាំងបញ្ជា</button>';
+            actions.innerHTML = '<button type="button" class="btn btn-gold btn-sm btn-startup-open" onclick="window.dismissStartupLoader()">⚡ Open Dashboard / បើកផ្ទាំងបញ្ជា</button>';
           }
         }
       }, 600);
@@ -168,7 +168,7 @@
         <!-- Action Quick-Buttons -->
         <button class="top-action-btn btn-ask-ai" onclick="focusAIChat()" title="Open AI Chat Assistant (Alt+C)">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span id="t-top-ask-ai">Ask AI</span>
+          <span id="t-top-ask-ai" data-en="Ask AI" data-kh="សួរ AI">Ask AI</span>
         </button>
         <button class="top-action-btn btn-quick-trade" onclick="executePlanTradeBridge()" title="Record a simulated paper trade in your account">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -176,7 +176,7 @@
         </button>
         <button class="top-action-btn btn-trade-journal" id="btn-open-trade-journal" onclick="openDedicatedJournalModal()" title="Open Trade Journal (Alt+J) · សៀវភៅកត់ត្រាការជួញដូរ">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span id="t-top-journal">Journal</span>
+          <span id="t-top-journal" data-en="Journal" data-kh="កំណត់ត្រា">Journal</span>
         </button>
         <button class="top-action-btn btn-top-alert" onclick="armCurrentAlert()" title="Arm Price Alert">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -185,6 +185,14 @@
         <button class="top-action-btn btn-lang" id="btn-lang-toggle" onclick="toggleLanguage()" title="Toggle Language (English / ភាសាខ្មែរ)">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span id="lang-btn-text">ភាសាខ្មែរ</span>
+        </button>
+        <!-- V6.2.1 Interactive Dashboard Tutorial Entry Button -->
+        <button class="top-action-btn btn-dashboard-tutorial" id="top-btn-tutorial" onclick="startInteractiveTutorial(true)" title="Start Interactive Dashboard Tutorial (Alt+T) · មគ្គុទ្ទេសក៍ប្រើប្រាស់ Dashboard">
+          <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/>
+          </svg>
+          <span id="t-top-tutorial">Dashboard Tutorial</span>
         </button>
         <button class="top-action-btn btn-schema-studio" id="btn-open-schema-studio" onclick="openSchemaStudio()" title="Open ZYROX Schema Studio & Database Platform">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
@@ -320,6 +328,11 @@
           <button class="nav-icon-btn" id="btn-nav-support" onclick="switchNavPane('support')" title="Support Desk & Helpdesk">
             <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span class="nav-tooltip">15. Support Desk</span>
+          </button>
+          <!-- 16. Interactive Tutorial -->
+          <button class="nav-icon-btn" id="btn-nav-tutorial" onclick="startInteractiveTutorial(true)" title="Dashboard Tutorial · មគ្គុទ្ទេសក៍ (Alt+T)">
+            <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/></svg>
+            <span class="nav-tooltip" id="t-nav-tutorial">Tutorial</span>
           </button>
         </div>
 
@@ -693,6 +706,73 @@
                   <div class="plan-metric-box">
                     <div class="plan-metric-lbl" id="plan-valid-label">VALID UNTIL</div>
                     <div class="plan-metric-val val-blue" id="plan-valid-val">--</div>
+                  </div>
+                </div>
+
+                <!-- ⚖️ RISK/REWARD CONFIRMATION GATE CARD -->
+                <div class="rr-confirmation-card" id="card-risk-reward-confirmation">
+                  <div class="rr-card-header">
+                    <div class="rr-card-title">
+                      <span class="rr-icon">⚖️</span>
+                      <span class="rr-title-text" id="t-rr-card-title">Risk/Reward Confirmation Gate</span>
+                    </div>
+                    <div class="rr-status-badge status-wait" id="rr-approval-status-badge">WAIT</div>
+                  </div>
+
+                  <div class="rr-metrics-grid">
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">ENTRY PRICE</div>
+                      <div class="rr-metric-val val-cyan" id="rr-card-entry">--</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">STOP LOSS</div>
+                      <div class="rr-metric-val val-red" id="rr-card-sl">--</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">TAKE PROFIT (TP1)</div>
+                      <div class="rr-metric-val val-green" id="rr-card-tp1">--</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">RISK DISTANCE</div>
+                      <div class="rr-metric-val" id="rr-card-risk-dist">--</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">REWARD DISTANCE</div>
+                      <div class="rr-metric-val" id="rr-card-reward-dist">--</div>
+                    </div>
+                    <div class="rr-metric-box highlight-rr">
+                      <div class="rr-metric-label">R:R RATIO (TP1)</div>
+                      <div class="rr-metric-val val-gold" id="rr-card-ratio">--</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">MIN REQUIRED</div>
+                      <div class="rr-metric-val" id="rr-card-min-required">1:1.1</div>
+                    </div>
+                    <div class="rr-metric-box">
+                      <div class="rr-metric-label">APPROVAL STATUS</div>
+                      <div class="rr-metric-val" id="rr-card-status-text">WAIT</div>
+                    </div>
+                  </div>
+
+                  <!-- Multi-TP R:R Breakdown -->
+                  <div class="rr-tp-targets-row" id="rr-tp-targets-row">
+                    <span class="rr-tp-pill">TP1: <b id="rr-pill-tp1">--</b> (R:R <b id="rr-pill-tp1-rr">--</b>)</span>
+                    <span class="rr-tp-pill">TP2: <b id="rr-pill-tp2">--</b> (R:R <b id="rr-pill-tp2-rr">--</b>)</span>
+                    <span class="rr-tp-pill">TP3: <b id="rr-pill-tp3">--</b> (R:R <b id="rr-pill-tp3-rr">--</b>)</span>
+                  </div>
+
+                  <!-- Rejection & Explanation Banner -->
+                  <div class="rr-explanation-banner rr-hidden" id="rr-explanation-banner">
+                    <div class="rr-explanation-icon" id="rr-explanation-icon">⚠️</div>
+                    <div class="rr-explanation-content">
+                      <div class="rr-explanation-title" id="rr-explanation-title">Signal Rejected</div>
+                      <div class="rr-explanation-body" id="rr-explanation-body">Signal rejected: Risk/Reward ratio is below the minimum required 1:1.1.</div>
+                      <div class="rr-explanation-details" id="rr-explanation-details">
+                        <span>Actual: <b id="rr-exp-actual">--</b></span>
+                        <span>Required: <b id="rr-exp-required">1:1.1</b></span>
+                        <span>Difference: <b id="rr-exp-diff">--</b></span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -2729,7 +2809,7 @@
       <!-- ==========================================================================
            14. USER PROFILE, SUBSCRIPTION PLAN & DEVICE HISTORY (V6.1 SPEC)
            ========================================================================== -->
-      <div id="tab-pane-account" class="terminal-full-overlay tab-pane-hidden" style="background: #070A0D; overflow-y: auto;">
+      <div id="tab-pane-account" class="terminal-full-overlay tab-pane-hidden">
         <div class="zyrox-profile-wrapper">
 
           <!-- Top Bar Header -->
@@ -2744,7 +2824,7 @@
                 <line x1="16" y1="16" x2="16" y2="20"/>
               </svg>
             </button>
-            <div class="zyrox-profile-topbar-title">Profile</div>
+            <div class="zyrox-profile-topbar-title" data-en="Profile" data-kh="គណនី និងប្រវត្តិរូប">Profile</div>
             <div class="zyrox-profile-topbar-actions">
               <a href="javascript:void(0)" onclick="switchNavPane('support')" class="zyrox-profile-help-link" title="Help & Support">?</a>
               <div class="zyrox-profile-bell-btn" onclick="switchNavPane('signals')" title="Notifications & Signals">
@@ -2760,14 +2840,14 @@
 
           <!-- Card 1: YOUR PLAN -->
           <div class="zyrox-profile-card">
-            <div class="zyrox-plan-kicker">YOUR PLAN</div>
+            <div class="zyrox-plan-kicker" data-en="YOUR PLAN" data-kh="គម្រោងជាវរបស់អ្នក">YOUR PLAN</div>
             <div class="zyrox-plan-title" id="prof-plan-title">Loading plan...</div>
             <div class="zyrox-plan-sub" id="prof-plan-sub">Checking server-side subscription entitlement...</div>
             <div class="zyrox-plan-badge-pill" id="prof-plan-badge">Checking</div>
             <p class="zyrox-plan-notice" id="prof-plan-notice">Upgrade via Bakong KHQR for higher daily scan quotas, agent debate, and live Telegram alerts.</p>
             <div class="zyrox-plan-actions">
-              <a href="/billing" class="zyrox-btn-upgrade-plan zyrox-plan-btn-link">Upgrade / Billing (KHQR)</a>
-              <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()">Compare Tiers</button>
+              <a href="/billing" class="zyrox-btn-upgrade-plan zyrox-plan-btn-link" data-en="Upgrade / Billing (KHQR)" data-kh="ដំឡើងគម្រោង / ទូទាត់ KHQR">Upgrade / Billing (KHQR)</a>
+              <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()" data-en="Compare Tiers" data-kh="ប្រៀបធៀបគម្រោង">Compare Tiers</button>
             </div>
           </div>
 
@@ -2785,11 +2865,11 @@
                 <circle cx="12" cy="12" r="3"/>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
               </svg>
-              Account settings
+              <span data-en="Account settings" data-kh="ការកំណត់គណនី">Account settings</span>
             </button>
             <div class="zyrox-profile-rows-list">
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Email</span>
+                <span class="zyrox-profile-row-label" data-en="Email" data-kh="អ៊ីមែល">Email</span>
                 <div class="zyrox-profile-row-val-group">
                   <span class="zyrox-profile-row-val" id="prof-row-email">--</span>
                   <span class="zyrox-verified-badge zyrox-badge-unloaded" id="prof-verified-badge">
@@ -2799,19 +2879,19 @@
                 </div>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Country</span>
+                <span class="zyrox-profile-row-label" data-en="Country" data-kh="ប្រទេស">Country</span>
                 <span class="zyrox-profile-row-val" id="prof-row-country">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Mobile phone</span>
+                <span class="zyrox-profile-row-label" data-en="Mobile phone" data-kh="លេខទូរស័ព្ទ">Mobile phone</span>
                 <span class="zyrox-profile-row-val" id="prof-row-phone">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Telegram</span>
+                <span class="zyrox-profile-row-label" data-en="Telegram" data-kh="តេឡេក្រាម">Telegram</span>
                 <span class="zyrox-profile-row-val" id="prof-row-telegram">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Member since</span>
+                <span class="zyrox-profile-row-label" data-en="Member since" data-kh="សមាជិកតាំងពី">Member since</span>
                 <span class="zyrox-profile-row-val" id="prof-row-member-since">--</span>
               </div>
             </div>
@@ -2823,7 +2903,7 @@
               <svg class="zyrox-shield-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0ECB81" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
               </svg>
-              <span class="zyrox-card-title-text">Device history</span>
+              <span class="zyrox-card-title-text" data-en="Device history" data-kh="ប្រវត្តិឧបករណ៍ចូលគណនី">Device history</span>
             </div>
             <p class="zyrox-device-explainer">
               Recent sign-ins to your account. One device can be signed in at a time — a new login signs the previous device out.
@@ -2858,6 +2938,23 @@
         </div>
 
         <div class="overview-grid">
+          <!-- Interactive Walkthrough & Guide Card -->
+          <div class="section-card tutorial-guide-support-card">
+            <div class="section-card-title flex-between">
+              <span class="tutorial-guide-title-text">🎓 Interactive Dashboard Tutorial & User Guide</span>
+              <button class="btn btn-gold btn-sm" onclick="startInteractiveTutorial(true)">▶ Start 14-Step Tour</button>
+            </div>
+            <p class="tutorial-guide-desc">
+              Master all ZYROX AI institutional trading features: Live XAUUSD feed, MT5 bridge status, SMC & ICT multi-timeframe analysis, Agent Consensus Quorum, Risk Management, and Journal.
+            </p>
+            <div class="tutorial-guide-actions">
+              <button class="btn btn-outline btn-sm" onclick="startInteractiveTutorial(true, 1)">🔄 Restart from Step 1</button>
+              <button class="btn btn-outline btn-sm" onclick="startInteractiveTutorial(true, 4)">🧠 Jump to AI Analysis</button>
+              <button class="btn btn-outline btn-sm" onclick="startInteractiveTutorial(true, 5)">🎯 Jump to Best Setup</button>
+              <button class="btn btn-outline btn-sm" onclick="startInteractiveTutorial(true, 9)">🛡️ Jump to Risk Engine</button>
+            </div>
+          </div>
+
           <!-- Submit Ticket Card -->
           <div class="section-card">
             <div class="section-card-title">
@@ -3064,13 +3161,13 @@
   <div class="modal-backdrop modal-hidden" id="plans-spec-modal">
     <div class="modal-card modal-card-wide">
       <div class="modal-header">
-        <div class="modal-title">👑 <span id="t-vip-modal-title">ZYROX AI VIP Telegram Subscriptions & Access Manager</span></div>
+        <div class="modal-title">👑 <span id="t-vip-modal-title" data-en="ZYROX AI Subscription Plans &amp; Bakong KHQR Checkout" data-kh="គម្រោងជាវ ZYROX AI និងការទូទាត់ Bakong KHQR">ZYROX AI Subscription Plans &amp; Bakong KHQR Checkout</span></div>
         <button class="modal-close-btn" onclick="closePlansModal()">✕</button>
       </div>
 
       <div class="vip-tabs-bar">
-        <button class="vip-tab-btn active" id="tab-vip-plans" onclick="switchVipModalTab('plans')">👑 VIP Plans & Features</button>
-        <button class="vip-tab-btn" id="tab-vip-subscribers" onclick="switchVipModalTab('subscribers')">👥 Subscribers & Expiring Links</button>
+        <button class="vip-tab-btn active" id="tab-vip-plans" onclick="switchVipModalTab('plans')" data-en="👑 Plans &amp; Features" data-kh="👑 គម្រោង និងមុខងារ">👑 Plans &amp; Features</button>
+        <button class="vip-tab-btn" id="tab-vip-subscribers" onclick="switchVipModalTab('subscribers')" data-en="👥 Subscribers &amp; Expiring Links" data-kh="👥 សមាជិក VIP និងតំណអញ្ជើញ">👥 Subscribers &amp; Expiring Links</button>
       </div>
 
       <!-- Tab 1: Plans & Features -->
@@ -3270,6 +3367,10 @@
       <div class="mobile-more-grid">
         <!-- 1. VIP & Account -->
         <div class="mobile-more-section-title">👑 VIP & Account</div>
+        <button type="button" class="mobile-more-btn" onclick="startInteractiveTutorial(true); closeMobileMoreSheet();">
+          <span class="mm-icon">🎓</span>
+          <span class="mm-text" id="t-mobile-tutorial">Dashboard Tutorial</span>
+        </button>
         <button type="button" class="mobile-more-btn" onclick="window.location.href='/billing'; closeMobileMoreSheet();">
           <span class="mm-icon">💳</span>
           <span class="mm-text">Plans &amp; Bakong KHQR</span>
@@ -3411,6 +3512,8 @@
   <div id="schema-studio-root"></div>
   <script src="app.js?v=6.1.1"></script>
   <script src="schema_designer.js?v=6.1.1"></script>
+  <!-- ZYROX AI V6.2.1 Interactive Dashboard Tutorial & Spotlight Controller -->
+  <script src="tutorial.js?v=6.2.1"></script>
 
     <!-- ======================================================================
          MODAL: V6 CONCEPT EXPLORER
@@ -3626,19 +3729,84 @@
 
           <!-- 4. Danger Zone -->
           <div class="zyrox-settings-section-title text-danger">⚠️ Danger Zone</div>
-          <div class="flex-between align-center" style="padding: 12px 0;">
+          <div class="flex-between align-center danger-zone-row">
             <div>
-              <div style="font-weight: 600; font-size: 14px;">Sign Out All Sessions</div>
+              <div class="danger-zone-title">Sign Out All Sessions</div>
               <div class="text-muted text-xs">Terminate your active session and return to landing page.</div>
             </div>
             <button class="btn btn-outline btn-sm" onclick="handleUserLogout()">🚪 Sign Out</button>
           </div>
-          <div class="flex-between align-center mt-12" style="border-top: 1px solid #1E252D; padding-top: 12px;">
+          <div class="flex-between align-center mt-12 danger-zone-row-divider">
             <div>
-              <div style="font-weight: 600; font-size: 14px; color: #EF4444;">Delete Account</div>
+              <div class="danger-zone-title-red">Delete Account</div>
               <div class="text-muted text-xs">Permanently delete your account, session credentials, and data.</div>
             </div>
             <button class="btn btn-danger btn-sm" onclick="confirmDeleteAccount()">🗑️ Delete Account</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==========================================================================
+         ZYROX AI V6.2.1 INTERACTIVE DASHBOARD TUTORIAL & SPOTLIGHT WALKTHROUGH
+         ========================================================================== -->
+    <div id="zyrox-tutorial-backdrop" class="zyrox-tutorial-backdrop tutorial-hidden" onclick="handleTutorialBackdropClick(event)">
+      <!-- Spotlight Cutout Highlight Box -->
+      <div id="zyrox-tutorial-spotlight" class="zyrox-tutorial-spotlight">
+        <span class="spotlight-pulse-ring"></span>
+      </div>
+
+      <!-- Interactive Step Explanation Card -->
+      <div id="zyrox-tutorial-card" class="zyrox-tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-card-title">
+        <div class="tutorial-card-header">
+          <div class="tutorial-card-badge-wrap">
+            <span class="tutorial-badge-kicker">ZYROX AI V6.2.1</span>
+            <span class="tutorial-step-counter" id="tutorial-step-counter">Step 1 of 14</span>
+          </div>
+          <div class="tutorial-card-header-actions">
+            <button type="button" class="tutorial-lang-btn" id="tutorial-card-lang-btn" onclick="toggleLanguage()" title="Switch Language / ប្តូរភាសា">
+              🌐 <span id="tutorial-lang-label">ភាសាខ្មែរ</span>
+            </button>
+            <button type="button" class="tutorial-close-btn" onclick="skipTutorialAction()" title="Close / Skip Tutorial (Esc)">✕</button>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="tutorial-progress-track">
+          <div class="tutorial-progress-bar" id="tutorial-progress-bar"></div>
+        </div>
+
+        <!-- Step Icon & Title -->
+        <div class="tutorial-card-title-row">
+          <span class="tutorial-step-icon" id="tutorial-step-icon">📊</span>
+          <div>
+            <h3 class="tutorial-card-title" id="tutorial-card-title">1. Dashboard Overview</h3>
+            <div class="tutorial-card-subtitle" id="tutorial-card-subtitle">Real-time market intelligence workspace</div>
+          </div>
+        </div>
+
+        <!-- Step Description Body -->
+        <div class="tutorial-card-body" id="tutorial-card-body">
+          <!-- Injected dynamically with What it is, How to use, Expected result, Safety tip -->
+        </div>
+
+        <!-- Navigation Footer -->
+        <div class="tutorial-card-footer">
+          <button type="button" class="tutorial-btn tutorial-btn-skip" onclick="skipTutorialAction()" id="tutorial-btn-skip">
+            Skip Tour
+          </button>
+          
+          <div class="tutorial-dots-container" id="tutorial-dots-container">
+            <!-- Injected dots 1 to 14 -->
+          </div>
+
+          <div class="tutorial-btn-group">
+            <button type="button" class="tutorial-btn tutorial-btn-prev" onclick="prevTutorialStep()" id="tutorial-btn-prev" disabled>
+              ← Back
+            </button>
+            <button type="button" class="tutorial-btn tutorial-btn-next" onclick="nextTutorialStep()" id="tutorial-btn-next">
+              Next →
+            </button>
           </div>
         </div>
       </div>

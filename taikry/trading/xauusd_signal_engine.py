@@ -34,6 +34,16 @@ from taikry.database.models import XAUUSDTelegramSignalModel, AgentLearningModel
 from taikry.data.providers import market_data_engine, QuoteClassification
 from taikry.data.validator import validate_dataframe, is_market_open, check_data_freshness
 from taikry.agents.registry import agent_registry
+from taikry.trading.confluence_scorer import calculate_confluence_scores
+from taikry.trading.risk_reward_gate import (
+    validate_signal_risk_reward,
+    get_system_min_rr,
+    DEFAULT_MIN_RISK_REWARD,
+    STATUS_APPROVED,
+    STATUS_REJECTED,
+    STATUS_INVALID,
+    STATUS_WAIT,
+)
 
 logger = logging.getLogger("taikry.trading.xauusd_signal_engine")
 
@@ -48,7 +58,7 @@ CAMBODIA_TZ = zoneinfo.ZoneInfo("Asia/Phnom_Penh")
 
 # Default Operational Parameters
 DEFAULT_DAILY_LIMIT = 4
-DEFAULT_MIN_RR = MIN_RISK_REWARD_RATIO
+DEFAULT_MIN_RR = DEFAULT_MIN_RISK_REWARD
 DEFAULT_MIN_SCORE = int(os.getenv("MIN_AI_SCORE_THRESHOLD", "75"))
 DEFAULT_MAX_SCORE = int(os.getenv("MAX_AI_SCORE_THRESHOLD", "100"))
 DEFAULT_MAX_ENTRY_DEVIATION_POINTS = 3.5  # Max allowable price drift from entry
@@ -78,7 +88,8 @@ DEFERRED_SIGNAL_AGENT_REASONS = {
 def normalize_xauusd_symbol(raw_symbol: str) -> Optional[str]:
     """
     Validates and normalizes the symbol strictly to XAUUSD.
-    Returns 'XAUUSD' if valid alias, otherwise None.
+
+    Returns canonical 'XAUUSD' on success, or None if invalid or non-XAUUSD.
     """
     if not raw_symbol or not isinstance(raw_symbol, str):
         return None
@@ -148,9 +159,8 @@ def calculate_trade_levels(
     stop = round(stop, 2)
     risk = entry - stop if is_buy else stop - entry
 
-    # The nearest structural target is used only when it still meets the
-    # configured reward/risk floor. ATR multiples remain the fallback.
-    min_rr = max(float(min_rr), 2.0)
+    # Structural targets are evaluated strictly without inventing levels.
+    eff_min_rr = max(float(min_rr), 1.0)
     target_candidates = [technical_levels.get("take_profit_1"), smc_zones.get(structure_key)]
     viable_distances = []
     for raw_target in target_candidates:
@@ -159,28 +169,24 @@ def calculate_trade_levels(
         except (TypeError, ValueError):
             continue
         distance = target - entry if is_buy else entry - target
-        if math.isfinite(distance) and distance >= risk * min_rr:
+        if math.isfinite(distance) and distance >= risk * eff_min_rr:
             viable_distances.append(distance)
-    first_distance = min(viable_distances) if viable_distances else risk * min_rr
-    tp1_rr = first_distance / risk
-    tp2_rr = max(3.3, tp1_rr + 1.0)
-    tp3_rr = max(4.8, tp2_rr + 1.5)
+    first_distance = min(viable_distances) if viable_distances else risk * eff_min_rr
     sign = 1.0 if is_buy else -1.0
     tp1 = round(entry + sign * first_distance, 2)
-    actual_rr = abs(tp1 - entry) / risk
-    if actual_rr < min_rr:
-        tp1 = round(entry + sign * risk * (min_rr + 0.02), 2)
-        first_distance = abs(tp1 - entry)
-    tp1_rr = first_distance / risk
+    # Conservative TP1 R:R is computed faithfully from actual levels
+    tp1_rr = round(abs(tp1 - entry) / max(0.0001, risk), 2)
+    tp2_rr = round(max(tp1_rr + 0.8, tp1_rr * 1.5), 2)
+    tp3_rr = round(max(tp2_rr + 1.2, tp2_rr * 1.5), 2)
     return {
         "stop_loss": round(stop, 2),
         "take_profit_1": tp1,
         "take_profit_2": round(entry + sign * risk * tp2_rr, 2),
         "take_profit_3": round(entry + sign * risk * tp3_rr, 2),
         "risk_distance": risk,
-        "risk_reward_1": round(tp1_rr, 2),
-        "risk_reward_2": round(tp2_rr, 2),
-        "risk_reward_3": round(tp3_rr, 2),
+        "risk_reward_1": tp1_rr,
+        "risk_reward_2": tp2_rr,
+        "risk_reward_3": tp3_rr,
     }
 
 
@@ -192,7 +198,7 @@ class XAUUSDSignalEngine:
 
     def __init__(self):
         self.daily_limit = min(DEFAULT_DAILY_LIMIT, max(1, int(MAX_DAILY_XAUUSD_SIGNALS)))
-        self.min_rr = DEFAULT_MIN_RR
+        self._min_rr_override: Optional[float] = None
         self.min_score = DEFAULT_MIN_SCORE
         self.max_score = DEFAULT_MAX_SCORE
         self.max_entry_dev = DEFAULT_MAX_ENTRY_DEVIATION_POINTS
@@ -202,6 +208,16 @@ class XAUUSDSignalEngine:
         self._live_analysis_cache: Dict[str, Any] = {}
         self._live_analysis_cache_time: float = 0.0
         self._live_cache_ttl: float = 3.5
+
+    @property
+    def min_rr(self) -> float:
+        if self._min_rr_override is not None:
+            return self._min_rr_override
+        return get_system_min_rr()
+
+    @min_rr.setter
+    def min_rr(self, val: Optional[float]) -> None:
+        self._min_rr_override = float(val) if val is not None else None
 
     # -------------------------------------------------------------------------
     # 1. ATOMIC DAILY QUOTA & DEDUPLICATION CHECKS
@@ -560,6 +576,16 @@ class XAUUSDSignalEngine:
         Synthesizes individual agent outputs into an institutional consensus decision.
         Returns: {decision: BUY|SELL|WAIT|NO TRADE, score, entry, sl, tp1, tp2, tp3, ...}
         """
+        norm = normalize_xauusd_symbol(symbol)
+        if not norm:
+            return {
+                "decision": "NO TRADE",
+                "score": 0,
+                "confluence_score": 0,
+                "agent_consensus_pct": 0.0,
+                "rejection_reason": f"Instrument '{symbol}' rejected. Telegram Signal Engine accepts XAUUSD only.",
+            }
+
         # 1. Quality and coverage checks. Quality/specialist reports are recorded
         # alongside votes but never inflate the directional quorum denominator.
         eligible_voters = [
@@ -655,9 +681,12 @@ class XAUUSDSignalEngine:
             max_w = max(buy_weight, sell_weight)
             min_w = min(buy_weight, sell_weight)
             if min_w >= 0.35 * max_w:
+                raw_ratio = 100.0 * max_w / total_participant_weight if total_participant_weight else 0.0
                 return {
                     "decision": "WAIT",
                     "score": 50,
+                    "confluence_score": 0,
+                    "agent_consensus_pct": round(raw_ratio, 1),
                     "rejection_reason": f"Material conflict between agents: Bullish weight {buy_weight:.1f} vs Bearish weight {sell_weight:.1f}",
                     "evidence": all_evidence
                 }
@@ -667,9 +696,12 @@ class XAUUSDSignalEngine:
         elif sell_weight >= 1.0 and (buy_weight == 0 or sell_weight > buy_weight * 1.8):
             proposed_direction = "SELL"
         else:
+            raw_ratio = 100.0 * max(buy_weight, sell_weight) / total_participant_weight if total_participant_weight else 0.0
             return {
                 "decision": "WAIT",
                 "score": 60,
+                "confluence_score": 0,
+                "agent_consensus_pct": round(raw_ratio, 1),
                 "rejection_reason": f"No definitive quorum reached (Bull: {buy_weight:.1f}, Bear: {sell_weight:.1f})",
                 "evidence": all_evidence
             }
@@ -688,15 +720,20 @@ class XAUUSDSignalEngine:
         tp2_rr = max(3.3, tp1_rr + 1.2)
         tp3_rr = max(4.8, tp2_rr + 1.5)
 
-        quality_quote = agent_outputs.get("data_quality_agent", {})
-        try:
-            bid = float(quality_quote.get("bid_price"))
-            ask = float(quality_quote.get("ask_price"))
-            quote_is_valid = math.isfinite(bid) and math.isfinite(ask) and bid > 0 and ask > bid
-        except (TypeError, ValueError):
+        quality_quote = agent_outputs.get("data_quality_agent")
+        if quality_quote is not None:
+            try:
+                bid = float(quality_quote.get("bid_price"))
+                ask = float(quality_quote.get("ask_price"))
+                quote_is_valid = math.isfinite(bid) and math.isfinite(ask) and bid > 0 and ask > bid and quality_quote.get("is_fresh", False)
+            except (TypeError, ValueError):
+                bid = ask = 0.0
+                quote_is_valid = False
+        else:
             bid = ask = 0.0
-            quote_is_valid = False
-        entry = round((ask if proposed_direction == "BUY" else bid) if quote_is_valid else verified_price, 2)
+            quote_is_valid = bool(math.isfinite(verified_price) and verified_price > 0)
+        has_live_bid_ask = quote_is_valid and bid > 0 and ask > 0 and ask > bid
+        entry = round((ask if proposed_direction == "BUY" else bid) if has_live_bid_ask else verified_price, 2)
         technical_levels = agent_outputs.get("technical_analyst", {}).get("key_levels", {})
         smc_zones = agent_outputs.get("ict_smc_analyst", {}).get("key_price_zones", {})
         try:
@@ -781,7 +818,6 @@ class XAUUSDSignalEngine:
             }
 
         # Evaluate 100-point transparent confluence score across 8 standard categories
-        from taikry.trading.confluence_scorer import calculate_confluence_scores
         timeframe_label = "M15"
         confluence_res = calculate_confluence_scores(
             symbol=symbol,
@@ -798,16 +834,34 @@ class XAUUSDSignalEngine:
 
         # Measure directional support against all participating agents. Do not
         # add an artificial floor; the configured quality gate handles it.
-        raw_score = 100.0 * max(buy_weight, sell_weight) / total_participant_weight if total_participant_weight else 0.0
-        fallback_score = max(0, min(self.max_score, int(round(raw_score))))
-        score = max(confluence_res.selected_score, fallback_score) if confluence_res.selected_score > 0 else fallback_score
-        if score < self.min_score:
+        raw_agent_ratio = 100.0 * max(buy_weight, sell_weight) / total_participant_weight if total_participant_weight else 0.0
+        agent_consensus_pct = max(0.0, min(100.0, raw_agent_ratio))
+
+        # Pure 100-point technical score from the confluence engine — never mixed with agent votes.
+        confluence_score = int(confluence_res.selected_score)
+
+        # Gate 1: confluence score must meet 75/100 threshold.
+        if confluence_score < 75:
             return {
                 "decision": "WAIT",
-                "score": score,
+                "confluence_score": confluence_score,
+                "agent_consensus_pct": round(agent_consensus_pct, 1),
+                "score": confluence_score,
                 "confluence_breakdown": confluence_res.to_dict(),
-                "rejection_reason": f"Measured confluence score {score}/100 is below the configured minimum {self.min_score}/100.",
-                "evidence": all_evidence
+                "rejection_reason": f"Confluence score {confluence_score}/100 below 75/100 threshold.",
+                "evidence": all_evidence,
+            }
+
+        # Gate 2: agent consensus must reach 60% quorum.
+        if agent_consensus_pct < 60.0:
+            return {
+                "decision": "WAIT",
+                "confluence_score": confluence_score,
+                "agent_consensus_pct": round(agent_consensus_pct, 1),
+                "score": confluence_score,
+                "confluence_breakdown": confluence_res.to_dict(),
+                "rejection_reason": f"Agent consensus {agent_consensus_pct:.1f}% below 60% quorum.",
+                "evidence": all_evidence,
             }
 
         # Candidate-dependent reviews run only after a directional plan and the
@@ -895,9 +949,42 @@ class XAUUSDSignalEngine:
                     "participating_count": len(successful_agents),
                 }
 
+        # Gate 3: Centralized Risk/Reward Gate (TP1 minimum ratio >= 1.1)
+        rr_gate_res = validate_signal_risk_reward(
+            symbol=symbol,
+            direction=proposed_direction,
+            entry=entry,
+            stop_loss=sl,
+            take_profit_1=tp1,
+            take_profit_2=tp2,
+            take_profit_3=tp3,
+            bid=bid if quote_is_valid else None,
+            ask=ask if quote_is_valid else None,
+            spread=spread_price,
+            min_rr_threshold=self.min_rr,
+            confluence_score=confluence_score,
+            quote_verified=quote_is_valid,
+            quote_fresh=True,
+            technical_confirmed=True,
+            other_checks_passed=True,
+        )
+        if not rr_gate_res.is_approved:
+            return {
+                "decision": "WAIT",
+                "confluence_score": confluence_score,
+                "agent_consensus_pct": round(agent_consensus_pct, 1),
+                "score": confluence_score,
+                "confluence_breakdown": confluence_res.to_dict(),
+                "rejection_reason": rr_gate_res.rejection_reason or "Risk/Reward ratio is below the minimum required 1:1.1.",
+                "rr_validation": rr_gate_res.to_dict(),
+                "evidence": all_evidence,
+            }
+
         return {
             "decision": proposed_direction,
-            "score": score,
+            "confluence_score": confluence_score,
+            "agent_consensus_pct": round(agent_consensus_pct, 1),
+            "score": confluence_score,
             "confluence_breakdown": confluence_res.to_dict(),
             "trade_style": str(trade_style).upper(),
             "entry_method": "LIVE_ASK" if proposed_direction == "BUY" and quote_is_valid else ("LIVE_BID" if proposed_direction == "SELL" and quote_is_valid else "VERIFIED_MIDPOINT"),
@@ -906,9 +993,10 @@ class XAUUSDSignalEngine:
             "take_profit_1": tp1,
             "take_profit_2": tp2,
             "take_profit_3": tp3,
-            "risk_reward_1": rr1,
-            "risk_reward_2": rr2,
-            "risk_reward_3": rr3,
+            "risk_reward_1": rr_gate_res.rr_tp1,
+            "risk_reward_2": rr_gate_res.rr_tp2,
+            "risk_reward_3": rr_gate_res.rr_tp3,
+            "rr_validation": rr_gate_res.to_dict(),
             "supporting_evidence": all_evidence[:6],
             "agent_opinions": agent_outputs,
             "eligible_count": total_eligible,
@@ -954,11 +1042,12 @@ class XAUUSDSignalEngine:
         canonical_symbol = normalize_xauusd_symbol(raw_symbol)
         if not canonical_symbol:
             logger.warning(f"Rejected non-XAUUSD signal request: {raw_symbol}")
+            status_code = "REJECTED_INVALID_INPUT" if not raw_symbol or not isinstance(raw_symbol, str) else "REJECTED_NON_XAUUSD"
             return {
                 "success": False,
                 "error": f"Instrument '{raw_symbol}' rejected. Telegram Signal Engine accepts XAUUSD only.",
                 "canonical_symbol": None,
-                "status": "REJECTED_NON_XAUUSD"
+                "status": status_code
             }
 
         trade_style = str(trade_style or "INTRADAY").strip().upper()
@@ -1060,21 +1149,15 @@ class XAUUSDSignalEngine:
                 "status": "BLOCKED_STALE_BROKER_FEED"
             }
 
-        # A single validated quote snapshot supports either the desktop MT5
-        # bridge or Render's authenticated OANDA v20 provider.
+        # Verified quote snapshot: Only authentic Exness MT5 quotes can be executable.
         quote = market_data_engine.get_verified_quote(canonical_symbol)
         quote_classification = str(quote.get("quote_classification") or "") if quote else QuoteClassification.UNAVAILABLE
         is_executable = bool(quote.get("is_executable", False)) if quote else False
 
-        if not quote_classification and quote:
-            bid_val = float(quote.get("bid") or 0.0)
-            ask_val = float(quote.get("ask") or 0.0)
-            if bid_val > 0 and ask_val > bid_val:
-                quote_classification = QuoteClassification.REAL_BROKER_QUOTE
-                is_executable = True
-            else:
-                quote_classification = QuoteClassification.UNAVAILABLE
-                is_executable = False
+        # Fail-closed: Never promote an unclassified quote to REAL_BROKER_QUOTE
+        if not quote_classification:
+            quote_classification = QuoteClassification.UNAVAILABLE
+            is_executable = False
 
         if quote_classification == QuoteClassification.ESTIMATED_SPREAD:
             return {
@@ -1232,34 +1315,39 @@ class XAUUSDSignalEngine:
                 "status": f"REJECTED_{decision}"
             }
 
-        # Step 7: Price & Level Ordering Validation
+        # Step 7: Centralized Risk/Reward & Geometric Ordering Gate
         entry = consensus["entry_price"]
         sl = consensus["stop_loss"]
         tp1 = consensus["take_profit_1"]
         tp2 = consensus["take_profit_2"]
         tp3 = consensus["take_profit_3"]
 
-        if decision == "BUY":
-            if not (sl < entry < tp1 < tp2 < tp3):
-                return {
-                    "success": False,
-                    "error": f"Invalid BUY price ordering: SL({sl}) < Entry({entry}) < TP1({tp1}) < TP2({tp2}) < TP3({tp3}) violated.",
-                    "status": "INVALID_PRICE_ORDERING"
-                }
-        else:  # SELL
-            if not (sl > entry > tp1 > tp2 > tp3):
-                return {
-                    "success": False,
-                    "error": f"Invalid SELL price ordering: SL({sl}) > Entry({entry}) > TP1({tp1}) > TP2({tp2}) > TP3({tp3}) violated.",
-                    "status": "INVALID_PRICE_ORDERING"
-                }
-
-        # Minimum Reward-to-Risk Validation
-        if consensus["risk_reward_1"] < self.min_rr:
+        rr_validation = validate_signal_risk_reward(
+            symbol=canonical_symbol,
+            direction=decision,
+            entry=entry,
+            stop_loss=sl,
+            take_profit_1=tp1,
+            take_profit_2=tp2,
+            take_profit_3=tp3,
+            bid=bid,
+            ask=ask,
+            spread=spread_price,
+            min_rr_threshold=self.min_rr,
+            confluence_score=consensus.get("score"),
+            quote_verified=True,
+            quote_fresh=True,
+            technical_confirmed=True,
+            other_checks_passed=True,
+        )
+        if not rr_validation.is_approved:
             return {
                 "success": False,
-                "error": f"Minimum R:R floor violated: TP1 R:R is 1:{consensus['risk_reward_1']}, required >= 1:{self.min_rr}",
-                "status": "INSUFFICIENT_RR"
+                "error": rr_validation.rejection_reason,
+                "rejection_reason": rr_validation.rejection_reason,
+                "rr_validation": rr_validation.to_dict(),
+                "status": f"REJECTED_{rr_validation.status}",
+                "canonical_symbol": canonical_symbol,
             }
 
         # Run the same V3 risk gateway used by authenticated analysis before
@@ -1287,6 +1375,7 @@ class XAUUSDSignalEngine:
                 account_equity=float(account_equity or INITIAL_PAPER_BALANCE),
                 candle_df=v3_candles,
                 timeframe=setup_timeframe,
+                custom_risk_options={"min_risk_reward_ratio": self.min_rr},
                 structure_info={
                     "confirmed": bool(
                         agent_outputs.get("ict_smc_analyst", {}).get("structure_confirmed")
@@ -1451,6 +1540,7 @@ class XAUUSDSignalEngine:
                 "strategy_version": DEFAULT_STRATEGY_VERSION,
                 "consensus_summary": summary_text,
                 "supporting_evidence": consensus["supporting_evidence"],
+                "rr_validation": consensus.get("rr_validation", rr_validation.to_dict()),
                 "risk_v3": consensus.get("risk_v3"),
                 "invalidation_conditions_en": invalidation_en,
                 "invalidation_conditions_kh": invalidation_kh,
@@ -1479,7 +1569,7 @@ class XAUUSDSignalEngine:
         """Extracts measured ATR from the technical analyst; returns zero when unavailable."""
         tech = agent_outputs.get("technical_analyst", {})
         levels = tech.get("key_levels", {})
-        atr_val = levels.get("atr")
+        atr_val = levels.get("atr") if levels.get("atr") is not None else levels.get("atr_14")
         try:
             atr = float(atr_val)
         except (TypeError, ValueError):
