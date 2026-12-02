@@ -29,11 +29,11 @@ jobs:
       - name: Run Core & V6.2.2 Unit & Regression Tests
         env:
           DATABASE_URL: "sqlite:///./test_ci.db"
-          PUBLIC_APP_URL: "https://zyroxai.onrender.com"
+          PUBLIC_APP_URL: "https://taikry-ai-trading.onrender.com"
           AUTO_START_MONITORING: "false"
           ENVIRONMENT: "testing"
         run: |
-          pytest tests/test_bakong_subscription.py tests/test_payment_routes.py tests/test_payment_service.py tests/test_payment_schema.py tests/test_saas_platform.py tests/test_v61_quote_safety.py tests/test_v61_auth_flows.py tests/test_v61_scheduler_and_scoring.py tests/test_xauusd_telegram_engine.py tests/test_v622_risk_reward_gate.py -v
+          pytest tests/test_bakong_subscription.py tests/test_payment_routes.py tests/test_payment_service.py tests/test_payment_schema.py tests/test_saas_platform.py tests/test_ui_and_receipt_e2e.py tests/test_v61_quote_safety.py tests/test_v61_auth_flows.py tests/test_v61_scheduler_and_scoring.py tests/test_v61_confluence_scoring.py tests/test_xauusd_telegram_engine.py tests/test_v622_risk_reward_gate.py -v
 
   frontend-build:
     name: Frontend Typecheck & Build (Vite)

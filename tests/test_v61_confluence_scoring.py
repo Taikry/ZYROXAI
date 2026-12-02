@@ -113,11 +113,12 @@ def test_confluence_below_75_forces_wait():
 def test_agent_consensus_below_60_forces_wait():
     engine = XAUUSDSignalEngine()
     agent_outputs = _base_agent_outputs()
-    # Modify votes so consensus is under 60%
+    # 2 BULLISH vs 2 NEUTRAL keeps sell_weight=0 (no opposing material conflict)
+    # while directional participation falls below the 60% consensus quorum.
     agent_outputs["technical_analyst"]["bias"] = "BULLISH"
     agent_outputs["ict_smc_analyst"]["bias"] = "BULLISH"
     agent_outputs["macro_analyst"]["bias"] = "NEUTRAL"
-    agent_outputs["orderflow_sentiment_analyst"]["bias"] = "BEARISH"
+    agent_outputs["orderflow_sentiment_analyst"]["bias"] = "NEUTRAL"
 
     with patch("taikry.trading.xauusd_signal_engine.calculate_confluence_scores") as mock_calc, \
          patch("taikry.trading.xauusd_signal_engine.agent_registry.get_adapter") as mock_adapter, \
@@ -139,6 +140,34 @@ def test_agent_consensus_below_60_forces_wait():
         assert res["decision"] == "WAIT"
         assert res["agent_consensus_pct"] < 60.0
         assert "below 60% quorum" in res["rejection_reason"]
+
+
+def test_material_conflict_forces_wait():
+    engine = XAUUSDSignalEngine()
+    agent_outputs = _base_agent_outputs()
+    agent_outputs["technical_analyst"]["bias"] = "BULLISH"
+    agent_outputs["ict_smc_analyst"]["bias"] = "BULLISH"
+    agent_outputs["macro_analyst"]["bias"] = "NEUTRAL"
+    agent_outputs["orderflow_sentiment_analyst"]["bias"] = "BEARISH"
+
+    with patch("taikry.trading.xauusd_signal_engine.calculate_confluence_scores") as mock_calc, \
+         patch("taikry.trading.xauusd_signal_engine.agent_registry.get_adapter") as mock_adapter, \
+         patch.object(engine, "discover_eligible_agents", return_value=_mock_adapters()):
+        rv = MagicMock()
+        rv.execute.return_value = {"decision": "APPROVE", "status": "SUCCESS"}
+        mock_adapter.return_value = rv
+
+        mock_calc.return_value = _mock_confluence_result(85, is_actionable=True)
+
+        res = engine.synthesize_consensus(
+            symbol="XAUUSD",
+            verified_price=2650.0,
+            agent_outputs=agent_outputs,
+            multi_tf_data={},
+            spread_price=0.20,
+        )
+        assert res["decision"] == "WAIT"
+        assert "Material conflict between agents" in res["rejection_reason"]
 
 
 def test_confluence_and_consensus_pass_thresholds():

@@ -168,7 +168,7 @@
         <!-- Action Quick-Buttons -->
         <button class="top-action-btn btn-ask-ai" onclick="focusAIChat()" title="Open AI Chat Assistant (Alt+C)">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span id="t-top-ask-ai">Ask AI</span>
+          <span id="t-top-ask-ai" data-en="Ask AI" data-kh="សួរ AI">Ask AI</span>
         </button>
         <button class="top-action-btn btn-quick-trade" onclick="executePlanTradeBridge()" title="Record a simulated paper trade in your account">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -176,7 +176,7 @@
         </button>
         <button class="top-action-btn btn-trade-journal" id="btn-open-trade-journal" onclick="openDedicatedJournalModal()" title="Open Trade Journal (Alt+J) · សៀវភៅកត់ត្រាការជួញដូរ">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span id="t-top-journal">Journal</span>
+          <span id="t-top-journal" data-en="Journal" data-kh="កំណត់ត្រា">Journal</span>
         </button>
         <button class="top-action-btn btn-top-alert" onclick="armCurrentAlert()" title="Arm Price Alert">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -2824,7 +2824,7 @@
                 <line x1="16" y1="16" x2="16" y2="20"/>
               </svg>
             </button>
-            <div class="zyrox-profile-topbar-title">Profile</div>
+            <div class="zyrox-profile-topbar-title" data-en="Profile" data-kh="គណនី និងប្រវត្តិរូប">Profile</div>
             <div class="zyrox-profile-topbar-actions">
               <a href="javascript:void(0)" onclick="switchNavPane('support')" class="zyrox-profile-help-link" title="Help & Support">?</a>
               <div class="zyrox-profile-bell-btn" onclick="switchNavPane('signals')" title="Notifications & Signals">
@@ -2840,14 +2840,14 @@
 
           <!-- Card 1: YOUR PLAN -->
           <div class="zyrox-profile-card">
-            <div class="zyrox-plan-kicker">YOUR PLAN</div>
+            <div class="zyrox-plan-kicker" data-en="YOUR PLAN" data-kh="គម្រោងជាវរបស់អ្នក">YOUR PLAN</div>
             <div class="zyrox-plan-title" id="prof-plan-title">Loading plan...</div>
             <div class="zyrox-plan-sub" id="prof-plan-sub">Checking server-side subscription entitlement...</div>
             <div class="zyrox-plan-badge-pill" id="prof-plan-badge">Checking</div>
             <p class="zyrox-plan-notice" id="prof-plan-notice">Upgrade via Bakong KHQR for higher daily scan quotas, agent debate, and live Telegram alerts.</p>
             <div class="zyrox-plan-actions">
-              <a href="/billing" class="zyrox-btn-upgrade-plan zyrox-plan-btn-link">Upgrade / Billing (KHQR)</a>
-              <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()">Compare Tiers</button>
+              <a href="/billing" class="zyrox-btn-upgrade-plan zyrox-plan-btn-link" data-en="Upgrade / Billing (KHQR)" data-kh="ដំឡើងគម្រោង / ទូទាត់ KHQR">Upgrade / Billing (KHQR)</a>
+              <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()" data-en="Compare Tiers" data-kh="ប្រៀបធៀបគម្រោង">Compare Tiers</button>
             </div>
           </div>
 
@@ -2865,11 +2865,11 @@
                 <circle cx="12" cy="12" r="3"/>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
               </svg>
-              Account settings
+              <span data-en="Account settings" data-kh="ការកំណត់គណនី">Account settings</span>
             </button>
             <div class="zyrox-profile-rows-list">
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Email</span>
+                <span class="zyrox-profile-row-label" data-en="Email" data-kh="អ៊ីមែល">Email</span>
                 <div class="zyrox-profile-row-val-group">
                   <span class="zyrox-profile-row-val" id="prof-row-email">--</span>
                   <span class="zyrox-verified-badge zyrox-badge-unloaded" id="prof-verified-badge">
@@ -2879,19 +2879,19 @@
                 </div>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Country</span>
+                <span class="zyrox-profile-row-label" data-en="Country" data-kh="ប្រទេស">Country</span>
                 <span class="zyrox-profile-row-val" id="prof-row-country">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Mobile phone</span>
+                <span class="zyrox-profile-row-label" data-en="Mobile phone" data-kh="លេខទូរស័ព្ទ">Mobile phone</span>
                 <span class="zyrox-profile-row-val" id="prof-row-phone">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Telegram</span>
+                <span class="zyrox-profile-row-label" data-en="Telegram" data-kh="តេឡេក្រាម">Telegram</span>
                 <span class="zyrox-profile-row-val" id="prof-row-telegram">--</span>
               </div>
               <div class="zyrox-profile-row">
-                <span class="zyrox-profile-row-label">Member since</span>
+                <span class="zyrox-profile-row-label" data-en="Member since" data-kh="សមាជិកតាំងពី">Member since</span>
                 <span class="zyrox-profile-row-val" id="prof-row-member-since">--</span>
               </div>
             </div>
@@ -2903,7 +2903,7 @@
               <svg class="zyrox-shield-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0ECB81" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
               </svg>
-              <span class="zyrox-card-title-text">Device history</span>
+              <span class="zyrox-card-title-text" data-en="Device history" data-kh="ប្រវត្តិឧបករណ៍ចូលគណនី">Device history</span>
             </div>
             <p class="zyrox-device-explainer">
               Recent sign-ins to your account. One device can be signed in at a time — a new login signs the previous device out.
@@ -3161,13 +3161,13 @@
   <div class="modal-backdrop modal-hidden" id="plans-spec-modal">
     <div class="modal-card modal-card-wide">
       <div class="modal-header">
-        <div class="modal-title">👑 <span id="t-vip-modal-title">ZYROX AI VIP Telegram Subscriptions & Access Manager</span></div>
+        <div class="modal-title">👑 <span id="t-vip-modal-title" data-en="ZYROX AI Subscription Plans &amp; Bakong KHQR Checkout" data-kh="គម្រោងជាវ ZYROX AI និងការទូទាត់ Bakong KHQR">ZYROX AI Subscription Plans &amp; Bakong KHQR Checkout</span></div>
         <button class="modal-close-btn" onclick="closePlansModal()">✕</button>
       </div>
 
       <div class="vip-tabs-bar">
-        <button class="vip-tab-btn active" id="tab-vip-plans" onclick="switchVipModalTab('plans')">👑 VIP Plans & Features</button>
-        <button class="vip-tab-btn" id="tab-vip-subscribers" onclick="switchVipModalTab('subscribers')">👥 Subscribers & Expiring Links</button>
+        <button class="vip-tab-btn active" id="tab-vip-plans" onclick="switchVipModalTab('plans')" data-en="👑 Plans &amp; Features" data-kh="👑 គម្រោង និងមុខងារ">👑 Plans &amp; Features</button>
+        <button class="vip-tab-btn" id="tab-vip-subscribers" onclick="switchVipModalTab('subscribers')" data-en="👥 Subscribers &amp; Expiring Links" data-kh="👥 សមាជិក VIP និងតំណអញ្ជើញ">👥 Subscribers &amp; Expiring Links</button>
       </div>
 
       <!-- Tab 1: Plans & Features -->

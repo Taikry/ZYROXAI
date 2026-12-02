@@ -76,7 +76,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     name_en: 'Pro Trader Tier',
     name_kh: 'កញ្ចប់ Pro Trader',
     description_en: 'Multi-agent adversarial debate, walk-forward backtester, and priority Telegram alerts.',
-    description_kh: 'ការវិភាគជជែកដេញដោលរបស់ភ្នាក់ងារ AI ទាំង ៧, Backtester និងសញ្ញា Telegram អាទិភាព។',
+    description_kh: 'ការវិភាគជជែកដេញដោលរបស់ពហុភ្នាក់ងារ AI, Backtester និងសញ្ញា Telegram អាទិភាព។',
     amount: 29,
     currency: 'USD',
     billing_interval: 'monthly',

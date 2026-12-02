@@ -180,11 +180,21 @@ def super_admin_page(request: Request):
 def billing_page(request: Request):
     user = get_authenticated_user_from_request(request)
     if not user:
-        return RedirectResponse(url="/?auth=signin&return_to=/billing", status_code=303)
+        from urllib.parse import quote
+        return_path = request.url.path or "/billing"
+        if request.url.query:
+            return_path = f"{return_path}?{request.url.query}"
+        return RedirectResponse(url=f"/?auth=signin&return_to={quote(return_path, safe='/')}", status_code=303)
     billing_file = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web", "billing.html")
     if os.path.exists(billing_file):
         return FileResponse(billing_file)
     return RedirectResponse(url="/dashboard/billing.html", status_code=303)
+
+
+@app.get("/plans", include_in_schema=False)
+def plans_redirect_page(request: Request):
+    target = f"/billing?{request.url.query}" if request.url.query else "/billing"
+    return RedirectResponse(url=target, status_code=307)
 
 
 # Fast keep-alive ping for cloud free tier monitors (e.g. UptimeRobot, Cron-Job)

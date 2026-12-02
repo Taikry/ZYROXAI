@@ -35,7 +35,8 @@ from taikry.database.models import (
     SubscriptionPlan,
     PaymentInvoice,
     PaymentTransaction,
-    PaymentWebhookEvent
+    PaymentWebhookEvent,
+    TelegramLink
 )
 
 logger = logging.getLogger("taikry.saas.bakong_service")
@@ -217,7 +218,7 @@ class BakongService:
             qr.make(fit=True)
             img = qr.make_image(fill_color="#000000", back_color="#ffffff")
             buf = io.BytesIO()
-            img.save(buf, format="PNG")
+            img.save(buf)
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
             return f"data:image/png;base64,{b64}"
         except Exception as e:
@@ -455,19 +456,101 @@ class BakongService:
 
         db.commit()
 
+        receipt_sent = cls._send_bakong_payment_receipt(
+            db=db,
+            user=user,
+            invoice=invoice,
+            plan=plan,
+            expires_utc=expires_utc,
+            tx_hash=tx_hash,
+            paid_amount=paid_amount,
+            paid_currency=paid_currency,
+        )
+
         logger.info(
             f"Successfully activated subscription for user {invoice.user_id} on plan {invoice.plan_id} via Bakong"
         )
 
         return True, "Payment verified successfully! Your subscription is now ACTIVE.", {
             "invoice_id": invoice.id,
+            "invoice_number": invoice.invoice_number,
             "status": "PAID",
             "paid_at": invoice.paid_at.isoformat(),
             "plan_id": invoice.plan_id,
             "subscription_status": "active_paid",
             "expires_at": expires_utc.isoformat(),
-            "transaction_hash": tx_hash
+            "transaction_hash": tx_hash,
+            "telegram_receipt_sent": receipt_sent,
         }
+
+    @staticmethod
+    def _send_bakong_payment_receipt(
+        db: Session,
+        user: Optional[User],
+        invoice: PaymentInvoice,
+        plan: Optional[SubscriptionPlan],
+        expires_utc: datetime.datetime,
+        tx_hash: str,
+        paid_amount: float,
+        paid_currency: str,
+    ) -> bool:
+        """Best-effort bilingual EN+KH Telegram payment receipt after verified Bakong checkout."""
+        if not user:
+            return False
+        try:
+            chat_id: Optional[str] = None
+            tg_link = (
+                db.query(TelegramLink)
+                .filter(
+                    TelegramLink.user_id == user.id,
+                    TelegramLink.is_linked.is_(True),
+                    TelegramLink.telegram_chat_id.isnot(None),
+                )
+                .first()
+            )
+            if tg_link and tg_link.telegram_chat_id:
+                raw_cid = str(tg_link.telegram_chat_id).strip()
+                if raw_cid.isdigit() and int(raw_cid) > 0:
+                    chat_id = raw_cid
+            if not chat_id and user.telegram_user_id:
+                raw_uid = str(user.telegram_user_id).strip()
+                if raw_uid.isdigit() and int(raw_uid) > 0:
+                    chat_id = raw_uid
+            if not chat_id:
+                return False
+
+            from taikry.notifications.telegram_service import telegram_service
+            if not getattr(telegram_service, "enabled", False) or not getattr(telegram_service, "token", None):
+                return False
+
+            cambodia_tz = datetime.timezone(datetime.timedelta(hours=7))
+            paid_at_kh = (
+                _normalize_utc(invoice.paid_at) or _utc_now()
+            ).astimezone(cambodia_tz).strftime("%Y-%m-%d %H:%M UTC+7")
+            exp_kh = _normalize_utc(expires_utc).astimezone(cambodia_tz).strftime("%Y-%m-%d %H:%M UTC+7")
+            plan_en = (plan.name_en if plan else invoice.plan_id) or invoice.plan_id
+            plan_kh = (plan.name_kh if plan else plan_en) or plan_en
+            app_url = os.getenv("PUBLIC_APP_URL", "https://taikry-ai-trading.onrender.com").strip().rstrip("/")
+            short_hash = f"{tx_hash[:16]}...{tx_hash[-6:]}" if len(tx_hash) > 24 else tx_hash
+
+            receipt_text = (
+                "🧾 <b>ZYROX AI — BAKONG KHQR RECEIPT</b>\n"
+                "🇰🇭 <b>វិក្កយបត្របញ្ជាក់ការទូទាត់ Bakong KHQR</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"✅ <b>Status / ស្ថានភាព:</b> PAID · សមាជិកភាពសកម្ម\n"
+                f"💎 <b>Plan / គម្រោង:</b> {plan_en} ({plan_kh})\n"
+                f"💵 <b>Amount / ចំនួនទឹកប្រាក់:</b> ${paid_amount:.2f} {paid_currency}\n"
+                f"🧾 <b>Invoice / វិក្កយបត្រ:</b> <code>{invoice.invoice_number}</code>\n"
+                f"🔐 <b>Bakong Ref:</b> <code>{short_hash}</code>\n"
+                f"🕒 <b>Paid At / ម៉ោងទូទាត់:</b> {paid_at_kh}\n"
+                f"📅 <b>Valid Until / សុពលភាពដល់:</b> {exp_kh}\n"
+                "━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"🚀 Open Terminal / បើកផ្ទាំងវិភាគ:\n{app_url}/dashboard/"
+            )
+            return bool(telegram_service.send_message(receipt_text, chat_id=chat_id, parse_mode="HTML"))
+        except Exception as exc:
+            logger.warning(f"Non-fatal error sending Bakong Telegram receipt for invoice {invoice.id}: {exc}")
+            return False
 
 
 bakong_service = BakongService()

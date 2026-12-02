@@ -414,7 +414,13 @@ function initLLMPillClickHandlers() {
 
 function toggleLanguage() {
   isKhmer = !isKhmer;
+  try { localStorage.setItem("zyrox_lang", isKhmer ? "kh" : "en"); } catch {}
   document.body.classList.toggle("khmer-mode", isKhmer);
+
+  document.querySelectorAll("[data-en][data-kh]").forEach((el) => {
+    const val = isKhmer ? el.getAttribute("data-kh") : el.getAttribute("data-en");
+    if (val) el.textContent = val;
+  });
 
   if (window.taikryChart) {
     window.taikryChart.setLanguage(isKhmer ? "kh" : "en");
@@ -522,6 +528,14 @@ function toggleLanguage() {
     window.renderTutorialStep(activeIdx);
   }
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (localStorage.getItem("zyrox_lang") === "kh" && !isKhmer && typeof toggleLanguage === "function") {
+      toggleLanguage();
+    }
+  } catch {}
+});
 
 let currentWatchlistSearch = "";
 

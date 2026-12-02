@@ -1928,14 +1928,22 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
             .limit(10)
             .all()
         )
+        plan_lookup = {
+            p.id: p for p in db.query(SubscriptionPlan).all()
+        }
         inv_list = [
             {
                 "id": inv.id,
+                "plan_id": inv.plan_id,
+                "plan_name_en": plan_lookup[inv.plan_id].name_en if inv.plan_id in plan_lookup else inv.plan_id,
+                "plan_name_kh": plan_lookup[inv.plan_id].name_kh if inv.plan_id in plan_lookup else inv.plan_id,
                 "invoice_number": inv.invoice_number,
                 "checkout_reference": inv.checkout_reference,
+                "provider_transaction_id": inv.provider_transaction_id,
                 "amount": float(inv.amount),
                 "currency": inv.currency,
                 "status": inv.status,
+                "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
                 "created_at": inv.created_at.isoformat() if inv.created_at else None
             }
             for inv in invoices
@@ -1947,6 +1955,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                     "status": "unsubscribed",
                     "plan_id": "free_trial",
                     "plan_name_en": "No Active Subscription",
+                    "plan_name_kh": "មិនទាន់មានគម្រោងជាវ",
                     "expires_at": None,
                     "days_remaining": 0,
                     "auto_renew": False
@@ -1954,7 +1963,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "invoices": inv_list
             }
 
-        plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.id == sub.plan_id).first()
+        plan = plan_lookup.get(sub.plan_id) or db.query(SubscriptionPlan).filter(SubscriptionPlan.id == sub.plan_id).first()
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         exp = sub.current_period_expires_at or sub.trial_expires_at
         days_remaining = 0
@@ -1968,6 +1977,7 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "status": sub.status,
                 "plan_id": sub.plan_id,
                 "plan_name_en": plan.name_en if plan else sub.plan_id,
+                "plan_name_kh": plan.name_kh if plan else sub.plan_id,
                 "expires_at": exp.isoformat() if exp else None,
                 "days_remaining": max(0, days_remaining),
                 "auto_renew": sub.auto_renew
