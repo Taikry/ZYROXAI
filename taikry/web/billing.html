@@ -1105,14 +1105,14 @@
             Bakong Open API…</span> <span class="small" id="plan-load-state"></span></div>
       </div>
       <div class="billing-cycle-bar">
-        <div class="billing-cycle-pills" role="tablist" aria-label="Billing Cycle Filter">
-          <button type="button" class="billing-cycle-pill is-active" data-cycle-filter="all" onclick="setBillingCycleFilter('all', this)">
+        <div class="billing-cycle-pills" role="group" aria-label="Billing Cycle Filter">
+          <button type="button" class="billing-cycle-pill is-active" aria-pressed="true" data-cycle-filter="all" onclick="setBillingCycleFilter('all', this)">
             <span data-i18n="cycle_all">All Plans</span>
           </button>
-          <button type="button" class="billing-cycle-pill" data-cycle-filter="monthly" onclick="setBillingCycleFilter('monthly', this)">
+          <button type="button" class="billing-cycle-pill" aria-pressed="false" data-cycle-filter="monthly" onclick="setBillingCycleFilter('monthly', this)">
             <span data-i18n="cycle_monthly">Monthly</span>
           </button>
-          <button type="button" class="billing-cycle-pill" data-cycle-filter="annual" onclick="setBillingCycleFilter('annual', this)">
+          <button type="button" class="billing-cycle-pill" aria-pressed="false" data-cycle-filter="annual" onclick="setBillingCycleFilter('annual', this)">
             <span data-i18n="cycle_annual">Annual</span>
             <span class="billing-save-badge" data-i18n="save_20">Save 20%</span>
           </button>
@@ -1343,7 +1343,9 @@
     function setBillingCycleFilter(filter, btn) {
       activeCycleFilter = ["monthly", "annual"].includes(filter) ? filter : "all";
       document.querySelectorAll(".billing-cycle-pill").forEach((b) => {
-        b.classList.toggle("is-active", b === btn || b.getAttribute("data-cycle-filter") === activeCycleFilter);
+        const isActive = b === btn || b.getAttribute("data-cycle-filter") === activeCycleFilter;
+        b.classList.toggle("is-active", isActive);
+        b.setAttribute("aria-pressed", isActive ? "true" : "false");
       });
       if (lastRenderedPlans.length) renderPlans(lastRenderedPlans);
     }
@@ -1360,7 +1362,7 @@
       lastRenderedPlans = Array.isArray(plans) ? plans : [];
       const filtered = lastRenderedPlans.filter((plan) => {
         if (activeCycleFilter === "all") return true;
-        const interval = String(plan.interval || plan.billing_cycle || "").toLowerCase();
+        const interval = String(plan.billing_interval || plan.interval || plan.billing_cycle || "").toLowerCase();
         const isAnnual = interval.includes("year") || interval.includes("annual") || String(plan.id || "").includes("annual") || String(plan.id || "").includes("year");
         return activeCycleFilter === "annual" ? isAnnual : !isAnnual;
       });
