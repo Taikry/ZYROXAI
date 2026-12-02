@@ -270,6 +270,7 @@
     .bias-bullish { color: var(--brand-green); }
     .bias-bearish { color: var(--danger); }
     .payment-kpis-grid { margin-bottom: 20px; }
+    .promo-table-card { margin-top: 16px; }
     .nav-link-clean { text-decoration: none; }
     @media (max-width: 768px) {
       .admin-nav { height: auto; min-height: 60px; padding: 12px 16px; flex-wrap: wrap; gap: 10px; }
@@ -402,11 +403,23 @@
           <div class="metric-title" data-i18n="pay_expiring">Expiring Within 7d</div>
           <div class="metric-value" id="pay-kpi-expiring">—</div>
         </div>
+        <div class="metric-card">
+          <div class="metric-title" data-i18n="pay_grace">Grace Period Subs</div>
+          <div class="metric-value" id="pay-kpi-grace">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-title" data-i18n="pay_promos">Promo Uses</div>
+          <div class="metric-value" id="pay-kpi-promos">—</div>
+        </div>
       </div>
       <div class="data-table-card">
         <div class="table-toolbar">
           <span class="table-toolbar-title" data-i18n="pay_table_title">Recent Bakong KHQR Transactions</span>
           <div>
+            <button class="btn-action" onclick="sweepSubscriptionsNow()">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bell"></use></svg>
+              <span data-i18n="pay_sweep">Run Renewal Sweep</span>
+            </button>
             <a href="/billing" class="btn-action nav-link-clean">
               <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-credit-card"></use></svg>
               <span data-i18n="pay_open_billing">Billing &amp; Plans</span>
@@ -432,6 +445,30 @@
           </thead>
           <tbody id="payments-table-body">
             <tr><td colspan="8" class="table-empty-row">Loading Bakong transactions...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="data-table-card promo-table-card">
+        <div class="table-toolbar">
+          <span class="table-toolbar-title" data-i18n="promo_table_title">Promo Codes &amp; Campaign Discounts</span>
+          <button class="btn-action" onclick="promptCreatePromo()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-plus"></use></svg>
+            <span data-i18n="promo_new">New Promo Code</span>
+          </button>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Discount</th>
+              <th>Uses / Max</th>
+              <th>Expires</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="promos-table-body">
+            <tr><td colspan="6" class="table-empty-row">No promo codes loaded yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -717,16 +754,22 @@
 
     async function loadAdminPayments() {
       try {
-        const [sumRes, txRes] = await Promise.all([
+        const [sumRes, txRes, promoRes] = await Promise.all([
           fetch('/api/v1/admin/payments/summary', { credentials: 'include' }),
-          fetch('/api/v1/admin/payments/transactions?limit=30', { credentials: 'include' })
+          fetch('/api/v1/admin/payments/transactions?limit=30', { credentials: 'include' }),
+          fetch('/api/v1/admin/promos', { credentials: 'include' }),
         ]);
         if (sumRes.ok) {
           const s = await sumRes.json();
-          document.getElementById('pay-kpi-rev').textContent = `$${s.verified_revenue || '0.00'} ${s.currency || 'USD'}`;
+          const khrNote = Number(s.verified_revenue_khr || 0) > 0 ? ` (${Number(s.verified_revenue_khr).toLocaleString()} ៛)` : '';
+          document.getElementById('pay-kpi-rev').textContent = `$${s.verified_revenue || '0.00'} ${s.currency || 'USD'}${khrNote}`;
           document.getElementById('pay-kpi-paid').textContent = s.successful_payments ?? '0';
           document.getElementById('pay-kpi-pending').textContent = s.pending_invoices ?? '0';
           document.getElementById('pay-kpi-expiring').textContent = s.expiring_within_7_days ?? '0';
+          const gEl = document.getElementById('pay-kpi-grace');
+          if (gEl) gEl.textContent = s.grace_period_subscriptions ?? '0';
+          const pEl = document.getElementById('pay-kpi-promos');
+          if (pEl) pEl.textContent = s.promo_redemptions_count ?? '0';
         }
         if (txRes.ok) {
           const data = await txRes.json();
@@ -734,23 +777,115 @@
           const txs = data.transactions || [];
           if (!txs.length) {
             tbody.innerHTML = '<tr><td colspan="8" class="table-empty-row">No Bakong transactions recorded yet.</td></tr>';
-            return;
+          } else {
+            tbody.innerHTML = txs.map(tx => {
+              const cur = String(tx.currency || 'USD').toUpperCase();
+              const fmtAmt = cur === 'KHR' ? `${Math.round(Number(tx.amount || 0)).toLocaleString()} ៛ KHR` : `$${Number(tx.amount || 0).toFixed(2)} USD`;
+              return `
+                <tr>
+                  <td>#${tx.id}</td>
+                  <td>#${tx.invoice_id}</td>
+                  <td>${tx.provider || 'bakong_khqr'}</td>
+                  <td><code>${tx.provider_transaction_id || '—'}</code></td>
+                  <td><strong>${fmtAmt}</strong></td>
+                  <td><span class="badge-status ${tx.status === 'PAID' ? 'badge-active' : 'badge-suspended'}">${tx.status}</span></td>
+                  <td>${tx.verification_status || 'PENDING'}</td>
+                  <td>${tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}</td>
+                </tr>
+              `;
+            }).join('');
           }
-          tbody.innerHTML = txs.map(tx => `
-            <tr>
-              <td>#${tx.id}</td>
-              <td>#${tx.invoice_id}</td>
-              <td>${tx.provider || 'bakong_khqr'}</td>
-              <td><code>${tx.provider_transaction_id || '—'}</code></td>
-              <td><strong>$${Number(tx.amount || 0).toFixed(2)} ${tx.currency || 'USD'}</strong></td>
-              <td><span class="badge-status ${tx.status === 'PAID' ? 'badge-active' : 'badge-suspended'}">${tx.status}</span></td>
-              <td>${tx.verification_status || 'PENDING'}</td>
-              <td>${tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}</td>
-            </tr>
-          `).join('');
+        }
+        if (promoRes.ok) {
+          const pData = await promoRes.json();
+          const pBody = document.getElementById('promos-table-body');
+          const promos = pData.promos || [];
+          if (!promos.length) {
+            pBody.innerHTML = '<tr><td colspan="6" class="table-empty-row">No promo codes created yet.</td></tr>';
+          } else {
+            pBody.innerHTML = promos.map(p => `
+              <tr>
+                <td><code>${p.code}</code></td>
+                <td>${p.discount_type === 'fixed_usd' ? `$${Number(p.discount_value).toFixed(2)} OFF` : `${Number(p.discount_value)}% OFF`}</td>
+                <td>${p.redemptions_count || 0} / ${p.max_redemptions || '∞'}</td>
+                <td>${p.expires_at ? new Date(p.expires_at).toLocaleDateString() : 'Never'}</td>
+                <td><span class="badge-status ${p.is_active ? 'badge-active' : 'badge-suspended'}">${p.is_active ? 'ACTIVE' : 'PAUSED'}</span></td>
+                <td><button class="btn-action" onclick="togglePromoStatus(${p.id})">${p.is_active ? 'Pause' : 'Activate'}</button></td>
+              </tr>
+            `).join('');
+          }
         }
       } catch (err) {
         console.error('Error loading payments', err);
+      }
+    }
+
+    async function promptCreatePromo() {
+      const vals = await window.ZyroxUI.promptForm({
+        title: adminLang === 'kh' ? 'បង្កើតកូដបញ្ចុះតម្លៃ Promo' : 'Create Promotional Discount Code',
+        confirmLabel: adminLang === 'kh' ? 'បង្កើត' : 'Create Promo',
+        icon: 'zap',
+        language: adminLang,
+        fields: [
+          { name: 'code', label: 'Promo Code', value: 'LAUNCH20', required: true },
+          {
+            name: 'discount_type',
+            label: 'Discount Type',
+            type: 'select',
+            value: 'percent',
+            options: [
+              { value: 'percent', label: 'Percentage (%)' },
+              { value: 'fixed_usd', label: 'Fixed USD ($)' }
+            ]
+          },
+          { name: 'discount_value', label: 'Value (% or $)', type: 'number', value: 20, min: 1, max: 95, required: true },
+          { name: 'max_redemptions', label: 'Max Redemptions (optional)', type: 'number', value: 100, min: 1 },
+          { name: 'expires_days', label: 'Valid Days', type: 'number', value: 30, min: 1, max: 3650 }
+        ]
+      });
+      if (!vals) return;
+      try {
+        const res = await fetch('/api/v1/admin/promos', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: String(vals.code || '').trim().toUpperCase(),
+            discount_type: vals.discount_type || 'percent',
+            discount_value: Number(vals.discount_value || 10),
+            max_redemptions: vals.max_redemptions ? Number(vals.max_redemptions) : null,
+            expires_days: vals.expires_days ? Number(vals.expires_days) : 30
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not create promo code');
+        window.ZyroxToast?.success('Promo Created', `${data.promo?.code} is now active.`);
+        loadAdminPayments();
+      } catch (err) {
+        window.ZyroxToast?.error('Promo Error', err.message);
+      }
+    }
+
+    async function togglePromoStatus(promoId) {
+      try {
+        const res = await fetch(`/api/v1/admin/promos/${promoId}/toggle`, { method: 'POST', credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to toggle promo status');
+        loadAdminPayments();
+      } catch (err) {
+        window.ZyroxToast?.error('Promo Error', err.message);
+      }
+    }
+
+    async function sweepSubscriptionsNow() {
+      try {
+        const res = await fetch('/api/v1/admin/subscriptions/sweep-reminders', { method: 'POST', credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Sweep failed');
+        const st = data.stats || {};
+        window.ZyroxToast?.success('Renewal Sweep Completed', `Trials expired: ${st.trials_expired || 0} · Grace: ${st.entered_grace || 0} · Reminders sent: ${st.reminders_sent || 0}`);
+        loadAdminPayments();
+      } catch (err) {
+        window.ZyroxToast?.error('Sweep Error', err.message);
       }
     }
 
@@ -889,9 +1024,14 @@
         pay_paid: "Paid Invoices",
         pay_pending: "Pending Invoices",
         pay_expiring: "Expiring Within 7d",
+        pay_grace: "Grace Period Subs",
+        pay_promos: "Promo Uses",
+        pay_sweep: "Run Renewal Sweep",
         pay_table_title: "Recent Bakong KHQR Transactions",
         pay_open_billing: "Billing & Plans",
-        pay_refresh: "Refresh Payments"
+        pay_refresh: "Refresh Payments",
+        promo_table_title: "Promo Codes & Campaign Discounts",
+        promo_new: "New Promo Code"
       },
       kh: {
         verifying_session: "កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ...",
@@ -911,9 +1051,14 @@
         pay_paid: "វិក្កយបត្របានទូទាត់",
         pay_pending: "វិក្កយបត្រកំពុងរង់ចាំ",
         pay_expiring: "ជិតផុតកំណត់ក្នុង ៧ ថ្ងៃ",
+        pay_grace: "កំពុងអនុគ្រោះ (Grace)",
+        pay_promos: "ការប្រើកូដ Promo",
+        pay_sweep: "ផ្ញើការរំលឹកបន្តគម្រោង",
         pay_table_title: "ប្រតិបត្តិការ Bakong KHQR ថ្មីៗ",
         pay_open_billing: "វិក្កយបត្រ និងគម្រោង",
-        pay_refresh: "ផ្ទុកទិន្នន័យឡើងវិញ"
+        pay_refresh: "ផ្ទុកទិន្នន័យឡើងវិញ",
+        promo_table_title: "កូដបញ្ចុះតម្លៃ Promo",
+        promo_new: "បង្កើតកូដ Promo"
       }
     };
     let adminLang = localStorage.getItem("zyrox_lang") || "en";

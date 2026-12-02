@@ -42,8 +42,16 @@ from taikry.saas.entitlement_service import (
     get_all_plans,
     get_user_entitlement,
     check_and_consume_quota,
+    check_feature_access,
     init_default_plans
 )
+from taikry.saas.plan_service import (
+    calculate_checkout_quote,
+    generate_referral_code_for_user,
+    record_referral_on_signup,
+    validate_promo_code,
+)
+from taikry.saas.renewal_service import run_subscription_lifecycle_sweep
 from taikry.saas.telegram_link_service import (
     generate_telegram_linking_token,
     process_telegram_webhook_linking,

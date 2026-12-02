@@ -48,7 +48,8 @@ def sign_up_user(
     language: str = "en",
     timezone: str = "Asia/Phnom_Penh",
     terms_accepted: bool = True,
-    ip_address: Optional[str] = None
+    ip_address: Optional[str] = None,
+    referral_code: Optional[str] = None,
 ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
     """
     Registers a new user, hashes password, grants 14-day trial, and initializes preferences.
@@ -102,8 +103,11 @@ def sign_up_user(
         except Exception:
             db.rollback()
 
-    # 1. Grant 14-Day Free Trial
+    # 1. Grant 14-Day Free Trial & Generate Member Referral Code
     grant_ok, grant_msg, grant_rec = grant_14_day_trial(db, user)
+    from taikry.saas.plan_service import generate_referral_code_for_user, record_referral_on_signup
+    user_ref_code = generate_referral_code_for_user(db, user)
+    ref_ok, _ref_msg, bonus_days = record_referral_on_signup(db, user, referral_code)
 
     # 2. Create Email Verification Token
     raw_verify_token = secrets.token_urlsafe(32)
@@ -148,6 +152,9 @@ def sign_up_user(
         "user_id": user.id,
         "email": user.email,
         "full_name": user.full_name,
+        "referral_code": user_ref_code,
+        "referral_applied": ref_ok,
+        "bonus_trial_days": bonus_days,
         "verification_token": raw_verify_token,  # Can be sent via email or verified directly
         "trial_granted": grant_ok,
         "trial_message": grant_msg

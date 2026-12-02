@@ -23,11 +23,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setMode(initialMode);
       setErrorMsg(null);
       setSuccessMsg(null);
+      try {
+        const refParam = new URLSearchParams(window.location.search).get('ref');
+        if (refParam) setReferralCode(refParam.trim().toUpperCase());
+      } catch { /* ignore */ }
     }
   }, [initialMode, isOpen]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [loading, setLoading] = useState(false);
   const [telegramLoading, setTelegramLoading] = useState(false);
@@ -173,7 +178,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             email,
             password,
             terms_accepted: termsAccepted,
-            language: isKhmer ? 'kh' : 'en'
+            language: isKhmer ? 'kh' : 'en',
+            referral_code: referralCode.trim() ? referralCode.trim().toUpperCase() : undefined,
           })
         });
         const data = await res.json();
@@ -421,6 +427,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               />
             </div>
           </div>
+
+          {mode === 'signup' && (
+            <div>
+              <label className="block text-xs font-medium text-[#87938D] mb-1">
+                {isKhmer ? 'កូដណែនាំមិត្តភក្តិ (បន្ថែម ៣ ថ្ងៃ — បើមាន)' : 'Referral Code (+3 Trial Days, Optional)'}
+              </label>
+              <input
+                type="text"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                placeholder="e.g. ZYX-10A2F"
+                maxLength={32}
+                className="w-full px-3 py-2 rounded-xl bg-[#050807] border border-white/10 focus:border-[#00E59B] text-xs text-[#F5F8F6] font-mono placeholder-[#87938D]/40 outline-none transition-colors"
+              />
+            </div>
+          )}
 
           {mode === 'signup' && (
             <div className="flex items-start gap-2 pt-1">

@@ -24,6 +24,7 @@ from taikry.database.models import (
     TelegramSignalDailyQuotaModel,
 )
 from taikry.saas.trial_service import get_user_trial_status
+from taikry.saas.plan_service import get_plan_rank, _normalize_utc
 
 # Default Standard Plans Specification
 DEFAULT_PLANS = [
@@ -57,6 +58,23 @@ DEFAULT_PLANS = [
         "signal_alerts_target_min_per_day": 3,
         "max_signal_alerts_per_day": 6,
         "max_watchlists": 12,
+        "backtesting_enabled": True,
+        "telegram_alerts_enabled": True,
+        "agent_debate_enabled": False,
+        "is_active": True
+    },
+    {
+        "id": "starter_yearly",
+        "name_en": "Starter Annual",
+        "name_kh": "កញ្ចប់ Starter ប្រចាំឆ្នាំ",
+        "price_usd": 86.0,
+        "billing_interval": "yearly",
+        "description": "Essential AI confluence suite billed annually (Save 20%) with expanded daily scans.",
+        "max_ai_scans_per_day": 30,
+        "max_deep_analysis_per_day": 10,
+        "signal_alerts_target_min_per_day": 3,
+        "max_signal_alerts_per_day": 6,
+        "max_watchlists": 15,
         "backtesting_enabled": True,
         "telegram_alerts_enabled": True,
         "agent_debate_enabled": False,
@@ -230,7 +248,9 @@ def get_telegram_signal_recipients(
         if private_chat_id <= 0 or selected_preference is False or daily_limit <= 0:
             continue
         entitlement = get_user_trial_status(db, user_id)
-        if not entitlement.get("is_active"):
+        if not entitlement.get("is_active") or entitlement.get("in_grace_period"):
+            continue
+        if entitlement.get("status") not in ("trial_active", "active_paid"):
             continue
         recipients.append({
             "user_id": int(user_id),
@@ -280,6 +300,15 @@ def get_user_entitlement(db: Session, user_id: int) -> Dict[str, Any]:
     signal_alerts_used = daily_signal_quota.reserved_count if daily_signal_quota else 0
     signal_alerts_cap = max(0, int(plan.max_signal_alerts_per_day or 0))
 
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    next_utc_midnight = (now_utc + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    cambodia_now = now_utc + datetime.timedelta(hours=7)
+    next_kh_midnight_utc = (
+        (cambodia_now + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        - datetime.timedelta(hours=7)
+    )
+    resets_in_seconds = max(0, int((next_utc_midnight - now_utc).total_seconds()))
+
     return {
         "user_id": user_id,
         "subscription_status": trial_status.get("status"),
@@ -287,12 +316,18 @@ def get_user_entitlement(db: Session, user_id: int) -> Dict[str, Any]:
         "days_remaining": trial_status.get("days_remaining", 0),
         "hours_remaining": trial_status.get("hours_remaining", 0),
         "trial_progress_percent": trial_status.get("progress_percent", 100.0),
+        "in_grace_period": trial_status.get("in_grace_period", False),
+        "grace_expires_at_utc": trial_status.get("grace_expires_at_utc"),
+        "cancel_at_period_end": trial_status.get("cancel_at_period_end", False),
+        "scheduled_plan_id": trial_status.get("scheduled_plan_id"),
+        "scheduled_change_at_utc": trial_status.get("scheduled_change_at_utc"),
         "plan": {
             "id": plan.id,
             "name_en": plan.name_en,
             "name_kh": plan.name_kh,
             "price_usd": float(plan.amount or 0),
-            "billing_interval": plan.billing_interval
+            "billing_interval": plan.billing_interval,
+            "tier_rank": get_plan_rank(plan.id),
         },
         "quotas": {
             "max_ai_scans_per_day": plan.max_ai_scans_per_day,
@@ -308,9 +343,39 @@ def get_user_entitlement(db: Session, user_id: int) -> Dict[str, Any]:
             "max_watchlists": plan.max_watchlists,
             "backtesting_enabled": plan.backtesting_enabled,
             "telegram_alerts_enabled": plan.telegram_alerts_enabled,
-            "agent_debate_enabled": plan.agent_debate_enabled
+            "agent_debate_enabled": plan.agent_debate_enabled,
+            "quota_resets_at_utc": next_utc_midnight.isoformat(),
+            "signal_quota_resets_at_utc": next_kh_midnight_utc.isoformat(),
+            "resets_in_seconds": resets_in_seconds,
         }
     }
+
+
+def check_feature_access(
+    db: Session,
+    user_id: int,
+    feature_name: str,
+) -> Tuple[bool, str, Dict[str, Any]]:
+    """
+    Checks whether a user's active subscription plan permits a gated platform feature.
+    Admins and super_admins bypass tier gating.
+    """
+    entitlements = get_user_entitlement(db, user_id)
+    from taikry.saas.security import has_role
+    if has_role(db, user_id, ["super_admin", "admin"]):
+        return True, "Administrator operational bypass.", entitlements
+
+    if not entitlements.get("is_active"):
+        status = entitlements.get("subscription_status", "inactive")
+        return False, f"Access denied: Subscription or trial is {status}. Please upgrade via Bakong KHQR.", entitlements
+
+    quotas = entitlements.get("quotas", {})
+    if not quotas.get(feature_name):
+        min_tier = "Starter Trader" if feature_name == "backtesting_enabled" else "Pro Trader"
+        label = "Strategy Backtesting" if feature_name == "backtesting_enabled" else "Multi-Agent Debate"
+        return False, f"{label} requires {min_tier} tier or higher. Upgrade via Bakong KHQR to unlock.", entitlements
+
+    return True, "Feature access granted.", entitlements
 
 
 def check_and_consume_quota(
@@ -320,7 +385,8 @@ def check_and_consume_quota(
     symbol: str = "XAUUSD",
     tokens_used: int = 0,
     cost_usd: float = 0.0,
-    model_used: Optional[str] = None
+    model_used: Optional[str] = None,
+    require_feature: Optional[str] = None,
 ) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Server-side gatekeeper verifying that user has an active entitlement and
@@ -338,6 +404,10 @@ def check_and_consume_quota(
         return False, f"Access denied: Subscription or trial is {status}. Please upgrade to continue.", entitlements
 
     quotas = entitlements.get("quotas", {})
+    if require_feature and not quotas.get(require_feature):
+        min_tier = "Starter Trader" if require_feature == "backtesting_enabled" else "Pro Trader"
+        return False, f"Feature requires {min_tier} tier or higher. Upgrade via Bakong KHQR to unlock.", entitlements
+
     today_str = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 
     if request_type == "deep_analysis":

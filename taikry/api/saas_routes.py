@@ -39,7 +39,10 @@ from taikry.database.models import (
     PaymentInvoice,
     PaymentTransaction,
     UserSubscription,
-    SubscriptionPlan
+    SubscriptionPlan,
+    PromoCode,
+    PromoRedemption,
+    ReferralAttribution,
 )
 from taikry.config import MAX_RISK_PER_TRADE_PERCENT, INITIAL_PAPER_BALANCE, get_symbol_config
 from taikry.saas import (
@@ -56,6 +59,9 @@ from taikry.saas import (
     get_user_trial_status,
     get_all_plans,
     get_user_entitlement,
+    calculate_checkout_quote,
+    generate_referral_code_for_user,
+    run_subscription_lifecycle_sweep,
     generate_telegram_linking_token,
     process_telegram_webhook_linking,
     unlink_telegram_account,
@@ -137,6 +143,7 @@ class SignUpRequest(BaseModel):
     language: Optional[str] = Field(default="en", description="Interface language: en or kh")
     timezone: Optional[str] = Field(default="Asia/Phnom_Penh", description="User local timezone")
     terms_accepted: bool = Field(default=True, description="Acceptance of Terms of Service & Privacy Policy")
+    referral_code: Optional[str] = Field(default=None, max_length=32, description="Optional partner or friend referral code")
 
 
 class LoginRequest(BaseModel):
@@ -225,6 +232,23 @@ class AdminSubscriptionOverrideRequest(BaseModel):
 class CheckoutRequest(BaseModel):
     plan_id: str
     return_url: Optional[str] = "/dashboard/"
+    currency: str = Field(default="USD", description="Checkout currency: USD or KHR")
+    promo_code: Optional[str] = Field(default=None, max_length=40, description="Optional promo/discount code")
+
+
+class SchedulePlanChangeRequest(BaseModel):
+    plan_id: Optional[str] = Field(default=None, description="Target plan ID to switch to at period end, or null to cancel scheduled switch")
+
+
+class AdminPromoCreateRequest(BaseModel):
+    code: str = Field(..., min_length=2, max_length=40)
+    discount_type: str = Field(default="percent", pattern="^(percent|fixed_usd)$")
+    discount_value: float = Field(..., gt=0)
+    bonus_trial_days: int = Field(default=0, ge=0, le=90)
+    max_redemptions: Optional[int] = Field(default=None, ge=1)
+    applicable_plan_ids: Optional[List[str]] = None
+    expires_days: Optional[int] = Field(default=30, ge=1, le=3650)
+    description: Optional[str] = Field(default=None, max_length=255)
 
 
 class UserPaperTradeCreateRequest(BaseModel):
@@ -622,7 +646,8 @@ def signup_endpoint(payload: SignUpRequest, request: Request, response: Response
             language=payload.language or "en",
             timezone=payload.timezone or "Asia/Phnom_Penh",
             terms_accepted=payload.terms_accepted,
-            ip_address=ip
+            ip_address=ip,
+            referral_code=payload.referral_code,
         )
         if not success:
             raise HTTPException(status_code=400, detail=msg)
@@ -799,23 +824,35 @@ def get_current_user_profile(
         entitlements = get_user_entitlement(db, user.id)
         tg_status = get_telegram_link_status(db, user.id)
 
-        # Build plan presentation data
+        # Build plan presentation data cleanly from authoritative entitlement plan
+        plan_info = entitlements.get("plan", {}) if isinstance(entitlements, dict) else {}
+        ent_plan_id = str(plan_info.get("id") or trial_status.get("plan_id") or "free_trial")
+        ent_plan_name = plan_info.get("name_en") or "Free"
+
         plan_name = "Free"
         plan_badge = "Free plan"
-        plan_subtitle = "Free daily curated signal · private AI generation requires Pro"
-        plan_notice = "You're on the free plan — upgrade for more daily signals and full levels."
+        plan_subtitle = "Free daily curated signal · upgrade via Bakong KHQR for expanded quotas"
+        plan_notice = "You're on the free plan — upgrade for higher daily quotas, backtesting, and debate."
 
-        if trial_status.get("is_active") and trial_status.get("status") == "trial_active":
+        if trial_status.get("status") == "grace_period":
+            g_hours = trial_status.get("grace_hours_remaining", 24)
+            plan_name = ent_plan_name
+            plan_badge = "Grace Period"
+            plan_subtitle = f"Grace window active ({g_hours}h remaining) · renew via Bakong KHQR"
+            plan_notice = "Your paid period recently ended. Scan a renewal KHQR before grace access ends."
+        elif trial_status.get("is_active") and trial_status.get("status") == "trial_active":
             days_left = trial_status.get("days_remaining", 14)
-            plan_name = "14-Day Pro Trial"
-            plan_badge = "Pro Trial"
-            plan_subtitle = f"{days_left} days remaining · private AI generation unlocked"
-            plan_notice = "You're on the 14-day Pro trial. Upgrade before expiry to maintain continuous execution."
-        elif trial_status.get("status") == "active_paid" or entitlements.get("plan_id") in ("pro", "premium"):
-            plan_name = "Pro" if entitlements.get("plan_id") == "pro" else "Institutional Premium"
-            plan_badge = "Pro plan"
-            plan_subtitle = "Full institutional AI signal suite & live execution enabled"
-            plan_notice = "Your subscription is active. Thank you for trading with ZYROX AI."
+            plan_name = "14-Day Free Trial"
+            plan_badge = "Free Trial"
+            plan_subtitle = f"{days_left} days remaining · AI scans & paper trading active"
+            plan_notice = "You're on the 14-day free trial. Upgrade anytime via Bakong KHQR for backtesting & multi-agent debate."
+        elif trial_status.get("status") == "active_paid" or (ent_plan_id != "free_trial" and trial_status.get("is_active")):
+            plan_name = ent_plan_name
+            plan_badge = f"{ent_plan_name} · Active"
+            plan_subtitle = "Verified Bakong KHQR entitlement & priority institutional quotas active"
+            plan_notice = "Your subscription is active. Zero auto-recurring card charges."
+
+        ref_code = user.referral_code or generate_referral_code_for_user(db, user)
 
         # Compute user display metadata
         full_name = user.full_name or None
@@ -886,6 +923,7 @@ def get_current_user_profile(
                 "telegram": telegram_handle,
                 "member_since": member_since,
                 "role": user.role,
+                "referral_code": ref_code,
                 "is_verified": bool(user.is_verified),
                 "is_active": user.is_active,
                 "language": user.language,
@@ -1836,25 +1874,32 @@ def billing_status_endpoint():
 @saas_router.get("/api/v1/billing/plans")
 @saas_router.get("/api/v1/payments/plans")
 def billing_plans_endpoint():
-    """Returns active subscription plans formatted for billing UI."""
+    """Returns active subscription plans formatted for billing UI with USD and KHR estimates."""
     db = SessionLocal()
     try:
+        from decimal import Decimal
         from taikry.saas.entitlement_service import get_all_plans
+        from taikry.saas.plan_service import convert_usd_to_currency, get_khr_exchange_rate, get_plan_rank
         plans = get_all_plans(db)
+        khr_rate = get_khr_exchange_rate()
         formatted = []
         for p in plans:
             plan_id = p.get("id")
             name_en = p.get("name_en")
             name_kh = p.get("name_kh")
-            price = p.get("price_usd", 0.0)
+            price = float(p.get("price_usd", 0.0) or 0.0)
             interval = p.get("billing_interval", "monthly")
+            khr_val = float(convert_usd_to_currency(Decimal(str(price)), "KHR")) if price > 0 else 0.0
             formatted.append({
                 "id": plan_id,
                 "name_en": name_en,
                 "name_kh": name_kh,
-                "amount": float(price),
+                "amount": price,
+                "khr_amount": khr_val,
+                "khr_rate": khr_rate,
                 "currency": "USD",
                 "billing_interval": interval,
+                "tier_rank": get_plan_rank(plan_id),
                 "description": p.get("description") or name_en,
                 "features": {
                     "max_ai_scans_per_day": p.get("max_ai_scans_per_day", 10),
@@ -1867,7 +1912,32 @@ def billing_plans_endpoint():
                     "agent_debate_enabled": p.get("agent_debate_enabled", False)
                 }
             })
-        return {"plans": formatted}
+        return {"plans": formatted, "khr_rate": khr_rate}
+    finally:
+        db.close()
+
+
+@saas_router.get("/api/v1/billing/preview-change")
+@saas_router.get("/api/v1/payments/preview-change")
+def billing_preview_change_endpoint(
+    plan_id: str,
+    currency: str = "USD",
+    promo_code: Optional[str] = None,
+    user: User = Depends(get_current_user),
+):
+    """Calculates proration credit, promo discount, downgrade scheduling, and USD/KHR total before checkout."""
+    db = SessionLocal()
+    try:
+        ok, msg, quote = calculate_checkout_quote(
+            db=db,
+            user_id=user.id,
+            plan_id=plan_id,
+            currency=currency,
+            promo_code=promo_code,
+        )
+        if not ok:
+            raise HTTPException(status_code=400, detail=msg)
+        return {"success": True, "message": msg, "quote": quote}
     finally:
         db.close()
 
@@ -1882,13 +1952,17 @@ def billing_checkout_endpoint(payload: CheckoutRequest, user: User = Depends(get
             db=db,
             user_id=user.id,
             plan_id=payload.plan_id,
-            return_url=payload.return_url or "/dashboard/billing.html"
+            return_url=payload.return_url or "/dashboard/billing.html",
+            currency=payload.currency or "USD",
+            promo_code=payload.promo_code,
         )
-        if not ok and not data.get("configured"):
-            raise HTTPException(status_code=400, detail=msg)
+        if not ok:
+            if not data.get("configured") or data.get("promo_error") or "Unsupported" in msg or "free plan" in msg.lower():
+                raise HTTPException(status_code=400, detail=msg)
         return {
             "success": ok,
             "message": msg,
+            "quote": data.get("quote", {}),
             "invoice": data.get("invoice", {}),
             "checkout": data.get("checkout", {}),
             "data": data
@@ -1917,15 +1991,18 @@ def verify_payment_endpoint(invoice_id: int, user: User = Depends(get_current_us
 
 @saas_router.get("/api/v1/subscriptions/me")
 def my_subscription_endpoint(user: User = Depends(get_current_user)):
-    """Returns current user's active subscription, days remaining, and invoice history."""
+    """Returns current user's active subscription, grace status, quotas with reset timer, referral stats, and invoices."""
     db = SessionLocal()
     try:
+        from taikry.saas.plan_service import get_plan_rank
+        trial_state = get_user_trial_status(db, user.id)
+        entitlements = get_user_entitlement(db, user.id)
         sub = db.query(UserSubscription).filter(UserSubscription.user_id == user.id).first()
         invoices = (
             db.query(PaymentInvoice)
             .filter(PaymentInvoice.user_id == user.id)
             .order_by(PaymentInvoice.created_at.desc())
-            .limit(10)
+            .limit(15)
             .all()
         )
         plan_lookup = {
@@ -1941,6 +2018,11 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "checkout_reference": inv.checkout_reference,
                 "provider_transaction_id": inv.provider_transaction_id,
                 "amount": float(inv.amount),
+                "original_amount": float(inv.original_amount) if getattr(inv, "original_amount", None) is not None else float(inv.amount),
+                "discount_amount": float(getattr(inv, "discount_amount", 0) or 0),
+                "proration_credit_amount": float(getattr(inv, "proration_credit_amount", 0) or 0),
+                "promo_code": getattr(inv, "promo_code", None),
+                "billing_action": getattr(inv, "billing_action", "NEW"),
                 "currency": inv.currency,
                 "status": inv.status,
                 "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
@@ -1949,6 +2031,15 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
             for inv in invoices
         ]
 
+        ref_code = user.referral_code or generate_referral_code_for_user(db, user)
+        referral_rows = db.query(ReferralAttribution).filter(ReferralAttribution.referrer_user_id == user.id).all()
+        referral_summary = {
+            "referral_code": ref_code,
+            "referred_count": len(referral_rows),
+            "converted_count": sum(1 for r in referral_rows if r.converted_invoice_id is not None),
+            "bonus_days_earned": sum(int(r.reward_days_granted or 0) for r in referral_rows),
+        }
+
         if not sub:
             return {
                 "subscription": {
@@ -1956,32 +2047,48 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                     "plan_id": "free_trial",
                     "plan_name_en": "No Active Subscription",
                     "plan_name_kh": "មិនទាន់មានគម្រោងជាវ",
+                    "tier_rank": 0,
                     "expires_at": None,
                     "days_remaining": 0,
+                    "in_grace_period": False,
+                    "grace_expires_at_utc": None,
+                    "grace_hours_remaining": 0,
+                    "scheduled_plan_id": None,
+                    "scheduled_change_at_utc": None,
+                    "cancel_at_period_end": False,
                     "auto_renew": False
                 },
+                "quotas": entitlements.get("quotas", {}),
+                "referral": referral_summary,
                 "invoices": inv_list
             }
 
         plan = plan_lookup.get(sub.plan_id) or db.query(SubscriptionPlan).filter(SubscriptionPlan.id == sub.plan_id).first()
-        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        sched_plan = plan_lookup.get(sub.scheduled_plan_id) if getattr(sub, "scheduled_plan_id", None) else None
         exp = sub.current_period_expires_at or sub.trial_expires_at
-        days_remaining = 0
-        if exp:
-            exp_aware = exp.replace(tzinfo=datetime.timezone.utc) if exp.tzinfo is None else exp
-            if exp_aware > now_utc:
-                days_remaining = (exp_aware - now_utc).days
 
         return {
             "subscription": {
-                "status": sub.status,
+                "status": trial_state.get("status", sub.status),
                 "plan_id": sub.plan_id,
                 "plan_name_en": plan.name_en if plan else sub.plan_id,
                 "plan_name_kh": plan.name_kh if plan else sub.plan_id,
+                "tier_rank": get_plan_rank(sub.plan_id),
                 "expires_at": exp.isoformat() if exp else None,
-                "days_remaining": max(0, days_remaining),
-                "auto_renew": sub.auto_renew
+                "days_remaining": max(0, int(trial_state.get("days_remaining", 0) or 0)),
+                "hours_remaining": max(0, int(trial_state.get("hours_remaining", 0) or 0)),
+                "in_grace_period": bool(trial_state.get("in_grace_period")),
+                "grace_expires_at_utc": trial_state.get("grace_expires_at_utc"),
+                "grace_hours_remaining": int(trial_state.get("grace_hours_remaining", 0) or 0),
+                "scheduled_plan_id": getattr(sub, "scheduled_plan_id", None),
+                "scheduled_plan_name_en": sched_plan.name_en if sched_plan else None,
+                "scheduled_plan_name_kh": sched_plan.name_kh if sched_plan else None,
+                "scheduled_change_at_utc": trial_state.get("scheduled_change_at_utc"),
+                "cancel_at_period_end": bool(sub.cancel_at_period_end),
+                "auto_renew": bool(sub.auto_renew)
             },
+            "quotas": entitlements.get("quotas", {}),
+            "referral": referral_summary,
             "invoices": inv_list
         }
     finally:
@@ -1998,8 +2105,116 @@ def cancel_subscription_endpoint(user: User = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="No active subscription found.")
         sub.cancel_at_period_end = True
         sub.auto_renew = False
+        sub.updated_at = datetime.datetime.now(datetime.timezone.utc)
+        db.add(AuditLog(
+            actor_user_id=user.id,
+            action="SUBSCRIPTION_CANCEL_SCHEDULED",
+            target_type="user_subscription",
+            target_id=str(sub.id),
+            details={"plan_id": sub.plan_id},
+        ))
         db.commit()
         return {"success": True, "message": "Subscription set to cancel at end of current period."}
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/subscriptions/resume")
+def resume_subscription_endpoint(user: User = Depends(get_current_user)):
+    """Undoes a scheduled end-of-period cancellation while period or grace window remains open."""
+    db = SessionLocal()
+    try:
+        from taikry.saas.plan_service import _normalize_utc
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        sub = db.query(UserSubscription).filter(UserSubscription.user_id == user.id).first()
+        if not sub or sub.plan_id == "free_trial":
+            raise HTTPException(status_code=400, detail="Only active or grace-period paid subscriptions can be resumed.")
+
+        exp_utc = _normalize_utc(sub.current_period_expires_at)
+        grace_utc = _normalize_utc(getattr(sub, "grace_until", None))
+        in_paid_window = bool(exp_utc and exp_utc > now_utc and sub.status in ("active_paid", "canceled"))
+        in_grace_window = bool(grace_utc and grace_utc > now_utc and sub.status in ("active_paid", "grace_period", "canceled"))
+        if not (in_paid_window or in_grace_window):
+            raise HTTPException(status_code=400, detail="Only active or grace-period paid subscriptions can be resumed.")
+
+        sub.cancel_at_period_end = False
+        sub.status = "active_paid" if (exp_utc and exp_utc > now_utc) else "grace_period"
+        sub.updated_at = now_utc
+        db.add(AuditLog(
+            actor_user_id=user.id,
+            action="SUBSCRIPTION_RESUMED",
+            target_type="user_subscription",
+            target_id=str(sub.id),
+            details={"plan_id": sub.plan_id, "restored_status": sub.status},
+        ))
+        db.commit()
+        return {"success": True, "status": sub.status, "message": "Scheduled cancellation removed. Your current access stays intact."}
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/subscriptions/schedule-change")
+def schedule_plan_change_endpoint(
+    payload: SchedulePlanChangeRequest,
+    user: User = Depends(get_current_user),
+):
+    """Schedules (or clears) a renewal tier switch at current_period_expires_at without stripping remaining paid days."""
+    db = SessionLocal()
+    try:
+        trial_state = get_user_trial_status(db, user.id)
+        sub = db.query(UserSubscription).filter(UserSubscription.user_id == user.id).first()
+        if not sub or trial_state.get("status") not in ("active_paid", "grace_period"):
+            raise HTTPException(status_code=400, detail="An active paid subscription is required to schedule a tier switch.")
+
+        if not payload.plan_id:
+            sub.scheduled_plan_id = None
+            sub.scheduled_change_at = None
+            sub.updated_at = datetime.datetime.now(datetime.timezone.utc)
+            db.commit()
+            return {"success": True, "message": "Scheduled plan switch cleared.", "scheduled_plan_id": None}
+
+        target = db.query(SubscriptionPlan).filter(SubscriptionPlan.id == payload.plan_id, SubscriptionPlan.is_active.is_(True)).first()
+        if not target or float(target.amount or 0) <= 0:
+            raise HTTPException(status_code=400, detail="Invalid target paid plan for scheduled switch.")
+
+        sub.scheduled_plan_id = target.id
+        sub.scheduled_change_at = sub.current_period_expires_at or datetime.datetime.now(datetime.timezone.utc)
+        sub.updated_at = datetime.datetime.now(datetime.timezone.utc)
+        db.add(AuditLog(
+            actor_user_id=user.id,
+            action="SUBSCRIPTION_CHANGE_SCHEDULED",
+            target_type="user_subscription",
+            target_id=str(sub.id),
+            details={"from_plan": sub.plan_id, "scheduled_plan_id": target.id},
+        ))
+        db.commit()
+        return {
+            "success": True,
+            "message": f"Scheduled switch to {target.name_en} when your current period ends.",
+            "scheduled_plan_id": target.id,
+            "scheduled_change_at_utc": sub.scheduled_change_at.isoformat() if sub.scheduled_change_at else None,
+        }
+    finally:
+        db.close()
+
+
+@saas_router.get("/api/v1/referrals/me")
+def my_referrals_endpoint(user: User = Depends(get_current_user)):
+    """Returns member's shareable referral code, link, and bonus day rewards."""
+    db = SessionLocal()
+    try:
+        from taikry.config import PUBLIC_APP_URL
+        db_user = db.query(User).filter(User.id == user.id).first() or user
+        code = generate_referral_code_for_user(db, db_user)
+        rows = db.query(ReferralAttribution).filter(ReferralAttribution.referrer_user_id == user.id).all()
+        base_url = PUBLIC_APP_URL.rstrip("/")
+        return {
+            "referral_code": code,
+            "share_url": f"{base_url}/?auth=signup&ref={code}",
+            "total_referred": len(rows),
+            "converted_paid": sum(1 for r in rows if r.converted_invoice_id is not None),
+            "total_bonus_days_earned": sum(int(r.reward_days_granted or 0) for r in rows),
+        }
     finally:
         db.close()
 
@@ -2009,12 +2224,25 @@ def admin_payments_summary_endpoint(admin: User = Depends(get_current_admin)):
     """Returns payment KPIs and transaction summary for administrators."""
     db = SessionLocal()
     try:
+        from taikry.saas.plan_service import get_khr_exchange_rate
+        khr_rate = get_khr_exchange_rate()
         paid_invoices = db.query(PaymentInvoice).filter(PaymentInvoice.status == "PAID").all()
-        total_revenue = sum([float(i.amount or 0) for i in paid_invoices])
+        usd_total = 0.0
+        khr_total = 0.0
+        for inv in paid_invoices:
+            amt = float(inv.amount or 0)
+            if str(inv.currency or "USD").upper() == "KHR":
+                khr_total += amt
+                usd_total += amt / khr_rate
+            else:
+                usd_total += amt
+
         pending_count = db.query(PaymentInvoice).filter(PaymentInvoice.status == "PENDING").count()
         paid_count = len(paid_invoices)
         failed_count = db.query(PaymentInvoice).filter(PaymentInvoice.status == "FAILED").count()
         active_subs = db.query(UserSubscription).filter(UserSubscription.status == "active_paid").count()
+        grace_subs = db.query(UserSubscription).filter(UserSubscription.status == "grace_period").count()
+        promo_uses = db.query(PromoRedemption).count()
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         soon_utc = now_utc + datetime.timedelta(days=7)
@@ -2029,16 +2257,111 @@ def admin_payments_summary_endpoint(admin: User = Depends(get_current_admin)):
         )
 
         return {
-            "verified_revenue": f"{total_revenue:.2f}",
+            "verified_revenue": f"{usd_total:.2f}",
+            "verified_revenue_khr": int(round(khr_total)),
             "currency": "USD",
             "pending_invoices": pending_count,
             "successful_payments": paid_count,
             "failed_payments": failed_count,
             "active_subscriptions": active_subs,
+            "grace_period_subscriptions": grace_subs,
+            "promo_redemptions_count": promo_uses,
             "expiring_within_7_days": expiring_soon
         }
     finally:
         db.close()
+
+
+@saas_router.get("/api/v1/admin/promos")
+def admin_list_promos_endpoint(admin: User = Depends(get_current_admin)):
+    """Lists all promotional discount codes and redemption counts."""
+    db = SessionLocal()
+    try:
+        promos = db.query(PromoCode).order_by(PromoCode.created_at.desc()).all()
+        return {
+            "promos": [
+                {
+                    "id": p.id,
+                    "code": p.code,
+                    "discount_type": p.discount_type,
+                    "discount_value": float(p.discount_value or 0),
+                    "bonus_trial_days": int(p.bonus_trial_days or 0),
+                    "max_redemptions": p.max_redemptions,
+                    "redemptions_count": int(p.redemptions_count or 0),
+                    "applicable_plan_ids": p.applicable_plan_ids or [],
+                    "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+                    "is_active": bool(p.is_active),
+                    "description": p.description,
+                }
+                for p in promos
+            ]
+        }
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/admin/promos")
+def admin_create_promo_endpoint(
+    payload: AdminPromoCreateRequest,
+    admin: User = Depends(get_current_admin),
+):
+    """Creates a new promotional discount code (percent or fixed USD)."""
+    db = SessionLocal()
+    try:
+        from decimal import Decimal
+        code = payload.code.strip().upper()
+        if db.query(PromoCode).filter(PromoCode.code == code).first():
+            raise HTTPException(status_code=400, detail=f"Promo code '{code}' already exists.")
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        expires_at = now_utc + datetime.timedelta(days=payload.expires_days) if payload.expires_days else None
+        promo = PromoCode(
+            code=code,
+            discount_type=payload.discount_type,
+            discount_value=Decimal(str(payload.discount_value)).quantize(Decimal("0.01")),
+            bonus_trial_days=payload.bonus_trial_days,
+            max_redemptions=payload.max_redemptions,
+            applicable_plan_ids=payload.applicable_plan_ids or None,
+            starts_at=now_utc,
+            expires_at=expires_at,
+            is_active=True,
+            description=payload.description,
+            created_by_user_id=admin.id,
+        )
+        db.add(promo)
+        db.add(AuditLog(
+            actor_user_id=admin.id,
+            action="PROMO_CODE_CREATED",
+            target_type="promo_code",
+            target_id=code,
+            details={"discount_type": payload.discount_type, "discount_value": payload.discount_value},
+        ))
+        db.commit()
+        db.refresh(promo)
+        return {"success": True, "promo": {"id": promo.id, "code": promo.code, "is_active": promo.is_active}}
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/admin/promos/{promo_id}/toggle")
+def admin_toggle_promo_endpoint(promo_id: int, admin: User = Depends(get_current_admin)):
+    """Activates or deactivates an existing promo code."""
+    db = SessionLocal()
+    try:
+        promo = db.query(PromoCode).filter(PromoCode.id == promo_id).first()
+        if not promo:
+            raise HTTPException(status_code=404, detail="Promo code not found.")
+        promo.is_active = not bool(promo.is_active)
+        db.commit()
+        return {"success": True, "id": promo.id, "code": promo.code, "is_active": promo.is_active}
+    finally:
+        db.close()
+
+
+@saas_router.post("/api/v1/admin/subscriptions/sweep-reminders")
+def admin_sweep_subscription_reminders_endpoint(admin: User = Depends(get_current_admin)):
+    """Triggers subscription expiry, grace transitions, and Telegram renewal reminders."""
+    stats = run_subscription_lifecycle_sweep()
+    return {"success": True, "stats": stats}
 
 
 @saas_router.get("/api/v1/admin/payments/transactions")

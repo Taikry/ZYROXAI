@@ -31,6 +31,7 @@ def _migration_steps(database_engine) -> List[Migration]:
     from taikry.database.migrate_telegram_oidc import run_migration as telegram_oidc_login
     from taikry.database.migrate_v61_auth import run_migration as v61_auth_credentials
     from taikry.database.migrate_v62_onboarding import run_migration as v62_onboarding
+    from taikry.database.migrate_plan_system_v7 import run_migration as plan_system_v7
 
     return [
         ("0001_telegram_system", "Telegram delivery and signal provenance schema", lambda: telegram_system(database_engine)),
@@ -48,6 +49,7 @@ def _migration_steps(database_engine) -> List[Migration]:
         ("0013_telegram_oidc_login", "Telegram Login OIDC stable subject schema and index", lambda: telegram_oidc_login(database_engine)),
         ("0014_v61_auth_credentials", "V6.1 Google OAuth and Phone OTP credentials and challenge schema", lambda: v61_auth_credentials(database_engine)),
         ("0015_v62_onboarding", "V6.2 Onboarding progress, completion state, and dashboard preferences", lambda: v62_onboarding(database_engine)),
+        ("0016_v7_plan_system_upgrades", "V7 Plan proration, dual currency, promo codes, grace period, and referrals", lambda: plan_system_v7(database_engine)),
     ]
 
 

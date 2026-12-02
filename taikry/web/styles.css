@@ -14192,3 +14192,65 @@ button:focus-visible,
     display: none !important;
   }
 }
+
+
+/* ============================================================================
+   ZYROX V7 — ACCOUNT QUOTA & REFERRAL SUMMARY WIDGET
+   ============================================================================ */
+.zyrox-quota-summary {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(8, 16, 13, 0.85);
+  border: 1px solid rgba(0, 217, 154, 0.16);
+}
+
+.zyrox-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.zyrox-quota-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #9bb8aa;
+  margin-bottom: 5px;
+}
+
+.zyrox-quota-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.zyrox-quota-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00d99a, #38bdf8);
+}
+
+.zyrox-quota-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 11px;
+  color: #87a99a;
+}
+
+.zyrox-ref-pill code {
+  color: #39ffc0;
+  font-weight: 700;
+}
+
+@media (max-width: 520px) {
+  .zyrox-quota-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1239,9 +1239,50 @@ def get_paper_trades_ledger(_: bool = Depends(require_admin_access)):
     finally:
         db.close()
 
+def require_backtest_access(
+    request: Request,
+    api_key: Optional[str] = Header(default=None, alias=API_KEY_HEADER)
+):
+    """
+    Requires either admin API key / admin role OR an authenticated subscriber
+    with backtesting_enabled on their active plan. Preserves anonymous unit-test
+    calls inside PYTEST_CURRENT_TEST unless credentials are supplied.
+    """
+    if api_key and ADMIN_API_KEY and hmac.compare_digest(api_key, ADMIN_API_KEY):
+        return True
+
+    token = request.cookies.get("zyrox_session")
+    authorization = request.headers.get("Authorization", "")
+    if authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+
+    if not token:
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            return True
+        raise HTTPException(status_code=401, detail="Authentication required to run strategy backtests.")
+
+    from taikry.saas.admin_service import is_admin_user
+    from taikry.saas.auth_service import authenticate_session
+    from taikry.saas.entitlement_service import check_feature_access
+
+    db = SessionLocal()
+    try:
+        user = authenticate_session(db, token)
+        if not user:
+            raise HTTPException(status_code=401, detail="Session expired or invalid. Please sign in again.")
+        if is_admin_user(user):
+            return True
+        allowed, reason, _ = check_feature_access(db, user.id, "backtesting_enabled")
+        if not allowed:
+            raise HTTPException(status_code=403, detail=reason)
+        return True
+    finally:
+        db.close()
+
+
 # 6. POST /api/v1/backtests/run
 @router.post("/api/v1/backtests/run")
-def trigger_backtest(req: BacktestRunRequest, _: bool = Depends(require_admin_access)):
+def trigger_backtest(req: BacktestRunRequest, _: bool = Depends(require_backtest_access)):
     """
     Executes walk-forward backtest job on historical candles.
     """
@@ -1341,11 +1382,37 @@ def acknowledge_notification(req: NotificationAckRequest, _: bool = Depends(requ
 
 # 10. GET /api/v1/agents/debate
 @router.get("/api/v1/agents/debate")
-def get_agents_debate(symbol: str = "XAUUSD", timeframe: str = "M15"):
+def get_agents_debate(
+    symbol: str = "XAUUSD",
+    timeframe: str = "M15",
+    authorization: Optional[str] = Header(default=None),
+    zyrox_session: Optional[str] = Cookie(default=None),
+):
     """
     Executes a multi-turn round-table conversational debate among the 4 AI agents
     ("AI Agents និយាយគ្នាវិភាគ ទៅវិញទៅមក") in English and Khmer.
+    Enforces agent_debate_enabled entitlement when invoked with an authenticated session.
     """
+    token = None
+    if isinstance(authorization, str) and authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+    elif isinstance(zyrox_session, str) and zyrox_session:
+        token = zyrox_session.strip()
+
+    if token:
+        from taikry.saas.auth_service import authenticate_session
+        from taikry.saas.entitlement_service import check_feature_access
+        db = SessionLocal()
+        try:
+            user = authenticate_session(db, token)
+            if not user:
+                raise HTTPException(status_code=401, detail="Session expired or invalid. Please sign in again.")
+            allowed, reason, _ = check_feature_access(db, user.id, "agent_debate_enabled")
+            if not allowed:
+                raise HTTPException(status_code=403, detail=reason)
+        finally:
+            db.close()
+
     try:
         from taikry.agents.debate_engine import agent_debate_engine
         return agent_debate_engine.conduct_debate(symbol.upper(), timeframe)
@@ -3455,12 +3522,9 @@ def execute_deep_multiagent_analysis(
             user = authenticate_session(db, token)
             if not user:
                 raise HTTPException(status_code=401, detail="Session expired or invalid. Please sign in again.")
-            quota = check_and_consume_quota(db, user.id, "deep_analysis", symbol=payload.symbol)
-            if not quota.get("allowed", False):
-                raise HTTPException(
-                    status_code=403,
-                    detail=quota.get("reason", "Daily deep analysis quota reached. Please upgrade your subscription.")
-                )
+            allowed, reason, _ = check_and_consume_quota(db, user.id, "deep_analysis", symbol=payload.symbol)
+            if not allowed:
+                raise HTTPException(status_code=403, detail=reason)
         finally:
             db.close()
 

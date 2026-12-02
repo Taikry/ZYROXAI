@@ -320,9 +320,10 @@ class MarketMonitor247:
                 self.stats["errors_handled"] += 1
                 self.last_error = "VIP subscription expiration sweep failed"
                 logger.exception("VIP subscription expiration sweep failed")
-            # SaaS 14-Day Free Trial expiration sweep
+            # SaaS Trial, Grace Period & Renewal Reminder lifecycle sweep
             try:
-                _expire_trial_subscriptions()
+                from taikry.saas.renewal_service import run_subscription_lifecycle_sweep
+                run_subscription_lifecycle_sweep()
             except Exception:
                 self.stats["errors_handled"] += 1
                 self.last_error = "trial expiration sweep failed"

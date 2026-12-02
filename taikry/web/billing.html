@@ -338,7 +338,10 @@
     }
 
     .table-wrap {
-      overflow: auto;
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
       border: 1px solid var(--line);
       border-radius: 13px;
     }
@@ -377,6 +380,12 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
       gap: 15px;
+    }
+
+    .account-grid > .card {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
 
     .kv {
@@ -543,7 +552,7 @@
       }
 
       .account-grid {
-        grid-template-columns: 1fr
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .section-head {
@@ -915,8 +924,13 @@
       }
 
       .khqr-modal-card {
-        padding: 18px;
-        gap: 12px;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 16px;
+        gap: 10px;
       }
 
       .khqr-btn-row {
@@ -1051,6 +1065,19 @@
       .billing-cycle-pill { flex: 1 1 auto; justify-content: center; padding: 8px 10px; font-size: 12px; }
       .bar-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
     }
+    .billing-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .promo-input-group { display: inline-flex; align-items: center; gap: 6px; padding: 3px; border-radius: 11px; background: rgba(7, 13, 10, 0.9); border: 1px solid rgba(36, 68, 52, 0.9); max-width: 100%; }
+    .promo-input { background: transparent; border: none; color: #EAFFF5; font-size: 12.5px; font-weight: 700; padding: 6px 10px; width: 136px; outline: none; font-family: inherit; text-transform: uppercase; }
+    .promo-input::placeholder { color: #6E9181; text-transform: none; font-weight: 500; }
+    .promo-feedback { font-size: 12px; color: #34D399; font-weight: 600; }
+    .promo-feedback.is-error { color: #FB7185; }
+    .khqr-quote-box { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 217, 154, 0.06); border: 1px solid rgba(0, 217, 154, 0.18); font-size: 12px; color: #A6C8B8; display: grid; gap: 4px; text-align: left; }
+    .khqr-quote-row { display: flex; justify-content: space-between; gap: 8px; }
+    .khqr-quote-credit { color: #34D399; font-weight: 700; }
+    .sub-quota-strip { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(7, 14, 11, 0.85); border: 1px solid rgba(36, 68, 52, 0.7); font-size: 12px; color: #A6C8B8; display: grid; gap: 6px; }
+    .referral-box { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.2); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .sub-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .plan-alt-price { font-size: 12px; color: #87A99A; margin-top: -6px; margin-bottom: 10px; }
   </style>
 </head>
 
@@ -1118,6 +1145,27 @@
             <span class="billing-save-badge" data-i18n="save_20">Save 20%</span>
           </button>
         </div>
+        <div class="billing-tools-row">
+          <div class="billing-cycle-pills" role="group" aria-label="Checkout Currency">
+            <button type="button" class="billing-cycle-pill is-active" aria-pressed="true" data-currency-opt="USD" onclick="setCheckoutCurrency('USD', this)">
+              <span>USD ($)</span>
+            </button>
+            <button type="button" class="billing-cycle-pill" aria-pressed="false" data-currency-opt="KHR" onclick="setCheckoutCurrency('KHR', this)">
+              <span>KHR (៛)</span>
+            </button>
+          </div>
+          <div class="promo-input-group">
+            <input type="text" id="promo-code-input" class="promo-input" placeholder="Promo code" aria-label="Promo code" maxlength="40" />
+            <button type="button" class="button" id="apply-promo-btn">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg>
+              <span data-i18n="apply_promo">Apply</span>
+            </button>
+            <button type="button" class="button" id="clear-promo-btn" hidden aria-label="Clear promo">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+            </button>
+          </div>
+          <span id="promo-feedback" class="promo-feedback" hidden></span>
+        </div>
       </div>
       <div class="grid" id="plan-grid">
         <div class="empty" data-i18n="loading">Loading plans…</div>
@@ -1157,11 +1205,23 @@
           <h3 data-i18n="current_access">Current access</h3>
           <div id="subscription-summary" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and
             invoices.</div>
+          <div id="subscription-quotas" class="sub-quota-strip" hidden></div>
+          <div id="referral-share-box" class="referral-box" hidden></div>
           <div id="subscription-controls" hidden>
-            <button class="button" id="cancel-subscription" type="button">
-              <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
-              <span data-i18n="cancel">Cancel at period end</span>
-            </button>
+            <div class="sub-action-row">
+              <button class="button" id="cancel-subscription" type="button">
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+                <span data-i18n="cancel">Cancel at period end</span>
+              </button>
+              <button class="button primary" id="resume-subscription" type="button" hidden>
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-refresh"></use></svg>
+                <span data-i18n="resume">Resume Subscription</span>
+              </button>
+              <button class="button" id="clear-scheduled-btn" type="button" hidden>
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+                <span data-i18n="clear_scheduled">Cancel Scheduled Switch</span>
+              </button>
+            </div>
             <p class="small" data-i18n="cancel_note">Access remains available until the current paid period expires. No
               payment provider cancellation is reported.</p>
           </div>
@@ -1216,6 +1276,7 @@
       <div class="khqr-amount-box">
         <span class="khqr-plan-title" data-i18n="amount_to_pay">Total Amount</span>
         <div class="khqr-amount" id="khqr-modal-amount">$0.00 USD</div>
+        <div id="khqr-quote-breakdown" class="khqr-quote-box" hidden></div>
       </div>
       <div class="khqr-details">
         <div><span data-i18n="bill_number">Bill Ref:</span> <strong id="khqr-modal-bill">ZYROX-INV</strong></div>
@@ -1251,7 +1312,7 @@
   </div>
 
   <!-- Printable Bakong Invoice Receipt Modal -->
-  <div id="receipt-modal" class="khqr-modal-overlay" hidden>
+  <div id="receipt-modal" class="khqr-modal-overlay" role="dialog" aria-modal="true" aria-label="Official Payment Receipt" hidden>
     <div class="khqr-modal-card">
       <div class="khqr-header">
         <span class="khqr-brand-tag"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-receipt"></use></svg> ZYROX AI · RECEIPT</span>
@@ -1287,8 +1348,8 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <script>
     const copy = {
-      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "Open App", verify_now: "Verify Now", cycle_all: "All Plans", cycle_monthly: "Monthly", cycle_annual: "Annual", save_20: "Save 20%", step_qr: "QR Ready", step_scan: "Scan & Pay", step_verify: "Verify", step_active: "Active" },
-      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "បើកកម្មវិធី", verify_now: "ពិនិត្យឥឡូវនេះ", cycle_all: "គ្រប់គម្រោង", cycle_monthly: "ប្រចាំខែ", cycle_annual: "ប្រចាំឆ្នាំ", save_20: "សន្សំ 20%", step_qr: "កូដ QR រួចរាល់", step_scan: "ស្កេនបង់ប្រាក់", step_verify: "ផ្ទៀងផ្ទាត់", step_active: "ដំណើរការ" }
+      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", resume: "Resume Subscription", clear_scheduled: "Cancel Scheduled Switch", apply_promo: "Apply", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "Open App", verify_now: "Verify Now", cycle_all: "All Plans", cycle_monthly: "Monthly", cycle_annual: "Annual", save_20: "Save 20%", step_qr: "QR Ready", step_scan: "Scan & Pay", step_verify: "Verify", step_active: "Active" },
+      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", resume: "បន្តសមាជិកភាពឡើងវិញ", clear_scheduled: "បោះបង់ការប្តូរគម្រោង", apply_promo: "ប្រើកូដ", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "បើកកម្មវិធី", verify_now: "ពិនិត្យឥឡូវនេះ", cycle_all: "គ្រប់គម្រោង", cycle_monthly: "ប្រចាំខែ", cycle_annual: "ប្រចាំឆ្នាំ", save_20: "សន្សំ 20%", step_qr: "កូដ QR រួចរាល់", step_scan: "ស្កេនបង់ប្រាក់", step_verify: "ផ្ទៀងផ្ទាត់", step_active: "ដំណើរការ" }
     };
     const providerCopy = {
       en: {
@@ -1339,7 +1400,80 @@
     function renderPlanCount() { const paidCount = currentPlans.filter(p => Number(p.amount || 0) > 0).length; document.getElementById("plan-load-state").textContent = language === "kh" ? `បានផ្ទុកគម្រោងបង់ប្រាក់ ${paidCount}` : `${paidCount} paid plans loaded`; }
     let didAutoScrollPlan = false;
     let activeCycleFilter = "all";
+    let selectedCurrency = localStorage.getItem("zyrox_checkout_currency") === "KHR" ? "KHR" : "USD";
+    let appliedPromoCode = "";
     let lastRenderedPlans = [];
+
+    function formatMoney(amount, currency) {
+      const curr = String(currency || "USD").toUpperCase();
+      if (curr === "KHR") return `${Math.round(Number(amount || 0)).toLocaleString()} ៛ KHR`;
+      return `$${Number(amount || 0).toFixed(2)} USD`;
+    }
+
+    function setCheckoutCurrency(curr, btn) {
+      selectedCurrency = curr === "KHR" ? "KHR" : "USD";
+      localStorage.setItem("zyrox_checkout_currency", selectedCurrency);
+      document.querySelectorAll("[data-currency-opt]").forEach((b) => {
+        const isActive = b === btn || b.getAttribute("data-currency-opt") === selectedCurrency;
+        b.classList.toggle("is-active", isActive);
+        b.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+      if (lastRenderedPlans.length) renderPlans(lastRenderedPlans);
+    }
+
+    async function applyPromoCodeUI() {
+      const input = document.getElementById("promo-code-input");
+      const fb = document.getElementById("promo-feedback");
+      const clearBtn = document.getElementById("clear-promo-btn");
+      const code = String(input?.value || "").trim().toUpperCase();
+      if (!code) {
+        appliedPromoCode = "";
+        if (fb) fb.hidden = true;
+        if (clearBtn) clearBtn.hidden = true;
+        return;
+      }
+      if (!isAuthenticated) {
+        appliedPromoCode = code;
+        if (fb) { fb.textContent = `${code} queued — sign in to apply`; fb.className = "promo-feedback"; fb.hidden = false; }
+        if (clearBtn) clearBtn.hidden = false;
+        return;
+      }
+      try {
+        const res = await fetch(`/api/v1/payments/preview-change?plan_id=pro&currency=${encodeURIComponent(selectedCurrency)}&promo_code=${encodeURIComponent(code)}`, { credentials: "include" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Invalid promo code");
+        appliedPromoCode = data.quote?.promo_code || code;
+        if (input) input.value = appliedPromoCode;
+        if (fb) {
+          fb.textContent = language === "kh"
+            ? `បានប្រើកូដ ${appliedPromoCode} (-$${Number(data.quote?.discount_amount_usd || 0).toFixed(2)})`
+            : `Code ${appliedPromoCode} ready (-$${Number(data.quote?.discount_amount_usd || 0).toFixed(2)} on Pro)`;
+          fb.className = "promo-feedback";
+          fb.hidden = false;
+        }
+        if (clearBtn) clearBtn.hidden = false;
+      } catch (err) {
+        appliedPromoCode = "";
+        if (fb) { fb.textContent = err.message || "Invalid promo code"; fb.className = "promo-feedback is-error"; fb.hidden = false; }
+        if (clearBtn) clearBtn.hidden = false;
+      }
+    }
+
+    document.getElementById("apply-promo-btn")?.addEventListener("click", applyPromoCodeUI);
+    document.getElementById("clear-promo-btn")?.addEventListener("click", () => {
+      appliedPromoCode = "";
+      const input = document.getElementById("promo-code-input");
+      const fb = document.getElementById("promo-feedback");
+      const clearBtn = document.getElementById("clear-promo-btn");
+      if (input) input.value = "";
+      if (fb) fb.hidden = true;
+      if (clearBtn) clearBtn.hidden = true;
+    });
+    document.querySelectorAll("[data-currency-opt]").forEach((b) => {
+      const active = b.getAttribute("data-currency-opt") === selectedCurrency;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    });
 
     function setBillingCycleFilter(filter, btn) {
       activeCycleFilter = ["monthly", "annual"].includes(filter) ? filter : "all";
@@ -1379,7 +1513,14 @@
         const title = node("div", "plan-title-row"); title.append(node("h3", "", language === "kh" ? plan.name_kh : plan.name_en));
         if (plan.id === "pro" || plan.id === "pro_yearly") title.append(node("span", "badge", plan.billing_interval === "yearly" ? "SAVE 20%" : "ZYROX PRO"));
         else if (plan.billing_interval === "yearly") title.append(node("span", "badge", "SAVE 20%"));
-        const price = node("div", "price", `${plan.amount} ${plan.currency}`); price.append(node("span", "", ` / ${intervalLabel(plan)}`));
+        const khrEstimate = Number(plan.khr_amount || (Number(plan.amount || 0) * Number(plan.khr_rate || 4050)));
+        const primaryPriceText = selectedCurrency === "KHR" && !isFree
+          ? `${Math.round(khrEstimate).toLocaleString()} ៛`
+          : `${plan.amount} ${plan.currency}`;
+        const price = node("div", "price", primaryPriceText); price.append(node("span", "", ` / ${intervalLabel(plan)}`));
+        const altPrice = !isFree
+          ? node("div", "plan-alt-price", selectedCurrency === "KHR" ? `≈ $${Number(plan.amount || 0).toFixed(2)} USD` : `≈ ${Math.round(khrEstimate).toLocaleString()} ៛ KHR`)
+          : null;
         const rawDesc = String(plan.description || "").trim();
         const descPrefix = rawDesc ? (rawDesc.endsWith(".") ? `${rawDesc} ` : `${rawDesc}. `) : "";
         const desc = node("p", "plan-desc", language === "kh" ? "ជួរចំនួនសញ្ញាជាគោលដៅប៉ុណ្ណោះ។ ផ្ញើតែពេលមាន setup ដែលបានផ្ទៀងផ្ទាត់ ដូច្នេះចំនួនអាចតិចជាងនេះ ឬសូន្យ។" : `${descPrefix}Signal range is a target only. Alerts are sent only for validated setups, so the daily count may be lower or zero.`);
@@ -1388,10 +1529,22 @@
         const featureRows = [["ai_scans", f.max_ai_scans_per_day], ["deep_analysis", f.max_deep_analysis_per_day], ["watchlists", f.max_watchlists], ["backtesting", f.backtesting_enabled ? t("yes") : t("no")], ["telegram", f.telegram_alerts_enabled ? t("yes") : t("no")], ["debate", f.agent_debate_enabled ? t("yes") : t("no")]];
         featureRows.forEach(([label, value]) => features.append(node("li", "", `${t(label)}: ${value}`)));
         features.append(node("li", "", `${language === "kh" ? "សញ្ញា Telegram ដែលបានអនុម័ត/ថ្ងៃ" : "Approved Telegram signals/day"}: ${signalRange}`));
-        const btnLabel = isFree ? (language === "kh" ? "រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ" : "Included with Free Trial") : (!checkoutAvailable ? t("unavailable") : isAuthenticated ? t("checkout") : checkoutCopy[language].signIn);
+        const activeSub = lastAccountData?.subscription;
+        const isCurrentPlan = Boolean(activeSub && activeSub.plan_id === plan.id && activeSub.status === "active_paid");
+        let dynamicCta = t("checkout");
+        if (isCurrentPlan) dynamicCta = language === "kh" ? "បន្តរយៈពេល (+KHQR)" : "Extend Plan (+KHQR)";
+        else if (activeSub && activeSub.status === "active_paid" && activeSub.plan_id !== "free_trial") {
+          const curRank = Number(activeSub.tier_rank || 0);
+          const tgtRank = Number(plan.tier_rank || 0);
+          if (tgtRank > curRank) dynamicCta = language === "kh" ? "ដំឡើងកម្រិត (កាត់ថ្ងៃសល់)" : "Upgrade Now (Prorated Credit)";
+          else if (tgtRank < curRank) dynamicCta = language === "kh" ? "ប្តូរគម្រោងនៅពេលបន្ត" : "Schedule / Switch Plan";
+        }
+        const btnLabel = isFree ? (language === "kh" ? "រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ" : "Included with Free Trial") : (!checkoutAvailable ? t("unavailable") : isAuthenticated ? dynamicCta : checkoutCopy[language].signIn);
         const btn = setBtnIcon(node("button", "button primary"), isFree ? "check" : (!checkoutAvailable ? "alert-octagon" : (isAuthenticated ? "qr-code" : "log-in")), btnLabel); btn.type = "button"; btn.disabled = isFree || !checkoutAvailable || !authChecked;
         if (!isFree) { btn.addEventListener("click", event => startCheckout(plan.id, event.currentTarget)); }
-        card.append(title, price, desc, features, btn); grid.append(card);
+        card.append(title, price);
+        if (altPrice) card.append(altPrice);
+        card.append(desc, features, btn); grid.append(card);
       });
       if (requestedPlan && !didAutoScrollPlan) {
         const targetCard = grid.querySelector(`.plan-card[data-plan-id="${CSS.escape(requestedPlan)}"]`);
@@ -1410,10 +1563,74 @@
     function renderSubscription(data) {
       lastAccountData = data;
       const sub = data.subscription || {}; const box = document.getElementById("subscription-summary"); box.className = ""; box.replaceChildren();
-      const title = node("div", "plan-title-row"); title.append(node("strong", "", sub.plan_name_en || sub.plan_id || t("none"))); title.append(node("span", `status ${sub.status || ""}`, sub.status || "unsubscribed")); box.append(title);
-      const kv = node("div", "kv");[[t("access_status"), sub.status || "unsubscribed"], [t("expires"), sub.expires_at ? new Date(sub.expires_at).toLocaleString() : t("none")], [t("auto_renew"), sub.auto_renew ? t("yes") : t("off")], ["Days remaining", String(sub.days_remaining || 0)]].forEach(([a, b]) => { kv.append(node("span", "", a), node("span", "", b)); }); box.append(kv);
-      const cancelBtn = document.getElementById("subscription-controls"); cancelBtn.hidden = sub.status !== "active_paid";
-      if (sub.days_remaining > 0 && sub.days_remaining <= 7) { const notice = document.getElementById("expiration-notice"); notice.hidden = false; document.getElementById("expiration-copy").textContent = ` ${sub.days_remaining} day(s) remain. Checkout is one-time; renew manually before access ends.`; }
+      const title = node("div", "plan-title-row"); title.append(node("strong", "", (language === "kh" ? sub.plan_name_kh : sub.plan_name_en) || sub.plan_id || t("none"))); title.append(node("span", `status ${sub.status || ""}`, sub.status || "unsubscribed")); box.append(title);
+      const kvRows = [
+        [t("access_status"), sub.status || "unsubscribed"],
+        [t("expires"), sub.expires_at ? new Date(sub.expires_at).toLocaleString() : t("none")],
+        [t("auto_renew"), sub.auto_renew ? t("yes") : t("off")],
+        ["Days remaining", String(sub.days_remaining || 0)]
+      ];
+      if (sub.in_grace_period && sub.grace_hours_remaining) {
+        kvRows.push(["Grace window", `${sub.grace_hours_remaining}h left`]);
+      }
+      if (sub.scheduled_plan_id) {
+        kvRows.push(["Scheduled switch", `${sub.scheduled_plan_name_en || sub.scheduled_plan_id}`]);
+      }
+      const kv = node("div", "kv"); kvRows.forEach(([a, b]) => { kv.append(node("span", "", a), node("span", "", b)); }); box.append(kv);
+
+      const quotaBox = document.getElementById("subscription-quotas");
+      const q = data.quotas || {};
+      if (quotaBox && q.max_ai_scans_per_day !== undefined) {
+        const resetsSec = Number(q.resets_in_seconds || 0);
+        const rH = Math.floor(resetsSec / 3600);
+        const rM = Math.floor((resetsSec % 3600) / 60);
+        quotaBox.replaceChildren();
+        quotaBox.append(
+          node("div", "", `${t("ai_scans")}: ${q.standard_scans_used_today || 0} / ${q.max_ai_scans_per_day}`),
+          node("div", "", `${t("deep_analysis")}: ${q.deep_analysis_used_today || 0} / ${q.max_deep_analysis_per_day}`),
+          node("div", "", `Quota reset: ${rH}h ${rM}m (00:00 UTC)`)
+        );
+        quotaBox.hidden = false;
+      }
+
+      const refBox = document.getElementById("referral-share-box");
+      const ref = data.referral;
+      if (refBox && ref && ref.referral_code) {
+        refBox.replaceChildren();
+        const refText = node("div", "", language === "kh"
+          ? `កូដណែនាំរបស់អ្នក: ${ref.referral_code} (${ref.converted_count} នាក់ · +${ref.bonus_days_earned} ថ្ងៃ)`
+          : `Referral Code: ${ref.referral_code} · ${ref.converted_count} paid · +${ref.bonus_days_earned} bonus days`);
+        const copyRefBtn = setBtnIcon(node("button", "button"), "copy", language === "kh" ? "ចម្លងតំណណែនាំ" : "Copy Invite Link");
+        copyRefBtn.type = "button";
+        copyRefBtn.addEventListener("click", async () => {
+          const shareUrl = `${window.location.origin}/?auth=signup&ref=${encodeURIComponent(ref.referral_code)}`;
+          try { await navigator.clipboard.writeText(shareUrl); toast(language === "kh" ? "បានចម្លងតំណណែនាំ!" : "Referral link copied!"); }
+          catch { await window.ZyroxUI?.copyDialog("Referral Link", shareUrl, language); }
+        });
+        refBox.append(refText, copyRefBtn);
+        refBox.hidden = false;
+      }
+
+      const canManage = sub.status === "active_paid" || sub.status === "grace_period";
+      const ctrlBox = document.getElementById("subscription-controls"); ctrlBox.hidden = !canManage;
+      const cancelBtnEl = document.getElementById("cancel-subscription");
+      const resumeBtnEl = document.getElementById("resume-subscription");
+      const clearSchedBtn = document.getElementById("clear-scheduled-btn");
+      if (cancelBtnEl) cancelBtnEl.hidden = !canManage || Boolean(sub.cancel_at_period_end);
+      if (resumeBtnEl) resumeBtnEl.hidden = !canManage || !sub.cancel_at_period_end;
+      if (clearSchedBtn) clearSchedBtn.hidden = !canManage || !sub.scheduled_plan_id;
+
+      const notice = document.getElementById("expiration-notice");
+      if (sub.in_grace_period) {
+        notice.hidden = false;
+        document.getElementById("expiration-copy").textContent = ` Grace period active (${sub.grace_hours_remaining}h remaining). Scan a Bakong KHQR renewal before access pauses.`;
+      } else if (sub.days_remaining > 0 && sub.days_remaining <= 7) {
+        notice.hidden = false;
+        document.getElementById("expiration-copy").textContent = ` ${sub.days_remaining} day(s) remain. Checkout is one-time; renew manually before access ends.`;
+      } else {
+        notice.hidden = true;
+      }
+      if (lastRenderedPlans.length) renderPlans(lastRenderedPlans);
       renderInvoices(data.invoices || []);
     }
     function openReceiptModal(inv) {
@@ -1421,7 +1638,7 @@
       document.getElementById("rec-plan-name").textContent = language === "kh"
         ? (inv.plan_name_kh || inv.plan_name_en || inv.plan_id || "Subscription")
         : (inv.plan_name_en || inv.plan_id || "Subscription");
-      document.getElementById("rec-amount").textContent = `$${Number(inv.amount || 0).toFixed(2)} ${inv.currency || "USD"}`;
+      document.getElementById("rec-amount").textContent = formatMoney(inv.amount, inv.currency);
       document.getElementById("rec-status").textContent = inv.status || "PAID";
       document.getElementById("rec-tx-ref").textContent = inv.provider_transaction_id || inv.checkout_reference || "—";
       const ts = inv.paid_at || inv.created_at;
@@ -1443,7 +1660,7 @@
       host.className = "table-wrap"; const table = node("table"), thead = node("thead"), head = node("tr");["invoice", "reference", "amount", "status", "date", ""].forEach(k => head.append(node("th", "", t(k)))); thead.append(head); const tbody = node("tbody");
       invoices.forEach(inv => {
         const tr = node("tr");
-        tr.append(node("td", "", inv.invoice_number), node("td", "", inv.checkout_reference), node("td", "", `${inv.amount} ${inv.currency}`));
+        tr.append(node("td", "", inv.invoice_number), node("td", "", inv.checkout_reference), node("td", "", formatMoney(inv.amount, inv.currency)));
         const status = node("td"); status.append(node("span", `status ${inv.status}`, inv.status));
         tr.append(status, node("td", "", inv.created_at ? new Date(inv.created_at).toLocaleDateString() : ""));
         const action = node("td", "right");
@@ -1552,9 +1769,30 @@
         ? (checkout.plan_name_kh || data.data?.plan_name_kh || catalogMatch?.name_kh || checkout.plan_name || "គម្រោងជាវ")
         : (checkout.plan_name || data.data?.plan_name || catalogMatch?.name_en || "Subscription Plan");
       document.getElementById("khqr-modal-plan").textContent = planName;
-      document.getElementById("khqr-modal-amount").textContent = `$${Number(checkout.amount || invoice.amount || 0).toFixed(2)} ${checkout.currency || invoice.currency || "USD"}`;
+      document.getElementById("khqr-modal-amount").textContent = formatMoney(checkout.amount || invoice.amount || 0, checkout.currency || invoice.currency || "USD");
       document.getElementById("khqr-modal-bill").textContent = checkout.bill_number || invoice.invoice_number || "—";
       document.getElementById("khqr-modal-account").textContent = checkout.account_id || "Bakong";
+
+      const qBox = document.getElementById("khqr-quote-breakdown");
+      const q = data.quote || data.data?.quote || {};
+      const creditUsd = Number(q.proration_credit_usd || checkout.proration_credit_usd || invoice.proration_credit_amount || 0);
+      const discUsd = Number(q.discount_amount_usd || checkout.discount_usd || invoice.discount_amount || 0);
+      const actionType = String(q.billing_action || checkout.billing_action || invoice.billing_action || "NEW");
+      if (qBox && (creditUsd > 0 || discUsd > 0 || actionType !== "NEW")) {
+        qBox.replaceChildren();
+        const addRow = (k, v, highlight) => {
+          const r = node("div", "khqr-quote-row");
+          r.append(node("span", "", k), node("span", highlight ? "khqr-quote-credit" : "", v));
+          qBox.append(r);
+        };
+        addRow("Action", actionType);
+        if (creditUsd > 0) addRow("Unused Tier Credit", `-$${creditUsd.toFixed(2)} USD`, true);
+        if (discUsd > 0) addRow(`Promo (${q.promo_code || invoice.promo_code || "DISCOUNT"})`, `-$${discUsd.toFixed(2)} USD`, true);
+        if (actionType === "SCHEDULE_DOWNGRADE") addRow("Activation", "Begins after current higher period ends", true);
+        qBox.hidden = false;
+      } else if (qBox) {
+        qBox.hidden = true;
+      }
 
       const qrImg = document.getElementById("khqr-qr-image");
       const qrFallback = document.getElementById("khqr-qr-fallback");
@@ -1683,7 +1921,66 @@
       const busyState = window.ZyroxUI?.ButtonLoader(button, { label: language === "kh" ? "កំពុងបើកការទូទាត់សុវត្ថិភាព…" : "Opening secure checkout…" });
 
       try {
-        const response = await fetch("/api/v1/payments/checkout", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan_id: planId }) });
+        const previewRes = await fetch(`/api/v1/payments/preview-change?plan_id=${encodeURIComponent(planId)}&currency=${encodeURIComponent(selectedCurrency)}${appliedPromoCode ? `&promo_code=${encodeURIComponent(appliedPromoCode)}` : ""}`, { credentials: "include" });
+        if (previewRes.ok) {
+          const pData = await previewRes.json();
+          if (pData.quote?.can_schedule_free_downgrade && window.ZyroxUI?.promptForm) {
+            const choice = await window.ZyroxUI.promptForm({
+              title: language === "kh" ? "ប្តូរគម្រោងនៅពេលផុតកំណត់?" : "Switch Tier at Period End?",
+              subtitle: language === "kh"
+                ? `គម្រោងបច្ចុប្បន្ន (${pData.quote.current_plan_name_en}) នៅមានសុពលភាព។ ជ្រើសរើសរបៀបផ្លាស់ប្តូរទៅ ${pData.quote.plan_name_en}៖`
+                : `Your current ${pData.quote.current_plan_name_en} tier is still active. Choose how to switch to ${pData.quote.plan_name_en}:`,
+              confirmLabel: language === "kh" ? "បន្ត" : "Continue",
+              icon: "layers",
+              language,
+              fields: [
+                {
+                  name: "mode",
+                  label: language === "kh" ? "ជម្រើសផ្លាស់ប្តូរ" : "Switch Option",
+                  type: "select",
+                  value: "schedule_free",
+                  options: [
+                    {
+                      value: "schedule_free",
+                      label: language === "kh"
+                        ? "ប្តូរដោយឥតគិតថ្លៃនៅពេលផុតកំណត់ (Schedule at renewal)"
+                        : "Schedule Switch at Renewal (No Charge Now)"
+                    },
+                    {
+                      value: "prepay_now",
+                      label: language === "kh"
+                        ? "ទូទាត់ KHQR ទុកជាមុនសម្រាប់វដ្តបន្ទាប់"
+                        : "Prepay Next Period via Bakong KHQR"
+                    }
+                  ]
+                }
+              ]
+            });
+            if (!choice) {
+              busyState?.restore(); isCheckoutPending = false;
+              return;
+            }
+            if (choice.mode === "schedule_free") {
+              const sRes = await fetch("/api/v1/subscriptions/schedule-change", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan_id: planId }) });
+              const sData = await sRes.json();
+              if (!sRes.ok) throw new Error(sData.detail || "Could not schedule plan switch");
+              toast(sData.message);
+              busyState?.restore(); isCheckoutPending = false;
+              await loadAccount();
+              return;
+            }
+          }
+        }
+        const response = await fetch("/api/v1/payments/checkout", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            plan_id: planId,
+            currency: selectedCurrency,
+            promo_code: appliedPromoCode || undefined
+          })
+        });
         let data = {}; try { data = await response.json(); } catch { }
         if (response.status === 401) { isAuthenticated = false; authChecked = true; busyState?.restore(); isCheckoutPending = false; const signInUrl = new URL("/", window.location.origin); signInUrl.searchParams.set("auth", "signin"); signInUrl.searchParams.set("return_to", `/billing?plan=${encodeURIComponent(planId)}`); window.location.assign(signInUrl.toString()); return; }
         if (!response.ok) throw new Error(data.detail || data.message || t("checkout_error"));
@@ -1714,6 +2011,20 @@
     }
     function showPaymentState(state, message) { const box = document.getElementById("payment-state"); const normalized = String(state || "PENDING").toUpperCase(); box.hidden = false; box.classList.toggle("payment-state-success", normalized === "PAID"); document.getElementById("payment-state-title").textContent = normalized === "PAID" ? t("paid") : normalized === "FAILED" ? t("failed") : normalized === "REVIEW" ? t("review") : t("pending"); document.getElementById("payment-state-copy").textContent = message; }
     document.getElementById("cancel-subscription").addEventListener("click", async () => { const r = await fetch("/api/v1/subscriptions/cancel", { method: "POST", credentials: "include" }); let data = {}; try { data = await r.json(); } catch { } if (!r.ok) { toast(data.detail || t("cancel_error"), true); return; } toast(language === "kh" ? t("cancel_done") : data.message || t("cancel_done")); await loadAccount(); });
+    document.getElementById("resume-subscription")?.addEventListener("click", async () => {
+      const r = await fetch("/api/v1/subscriptions/resume", { method: "POST", credentials: "include" });
+      let data = {}; try { data = await r.json(); } catch { }
+      if (!r.ok) { toast(data.detail || "Could not resume subscription", true); return; }
+      toast(data.message || "Subscription resumed.");
+      await loadAccount();
+    });
+    document.getElementById("clear-scheduled-btn")?.addEventListener("click", async () => {
+      const r = await fetch("/api/v1/subscriptions/schedule-change", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan_id: null }) });
+      let data = {}; try { data = await r.json(); } catch { }
+      if (!r.ok) { toast(data.detail || "Could not clear scheduled switch", true); return; }
+      toast(data.message || "Scheduled change cleared.");
+      await loadAccount();
+    });
     async function start() { setLanguage(language); await Promise.all([loadPlans(), loadAccount()]); const pending = sessionStorage.getItem("zyroxPendingInvoiceId"); if (pending) verifyInvoice(pending); }
     start();
   </script>

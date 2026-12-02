@@ -211,7 +211,10 @@ def get_user_roles(db: Session, user_id: int) -> List[str]:
 
 
 def get_user_permissions(db: Session, user_id: int) -> Set[str]:
-    """Returns set of all granular permission codes granted to the user."""
+    """
+    Returns set of all granular permission codes granted to the user via RBAC roles
+    plus dynamic entitlements derived from any active paid subscription tier.
+    """
     roles = get_user_roles(db, user_id)
     if "super_admin" in roles:
         perms = db.query(Permission.id).all()
@@ -222,7 +225,25 @@ def get_user_permissions(db: Session, user_id: int) -> Set[str]:
         .filter(RolePermission.role_id.in_(roles))
         .all()
     )
-    return {r[0] for r in rows}
+    perm_set = {r[0] for r in rows}
+
+    # Tier-derived entitlements (decoupled from mutating User.role)
+    try:
+        from taikry.database.models import SubscriptionPlan, UserSubscription
+        from taikry.saas.trial_service import get_user_trial_status
+
+        trial_state = get_user_trial_status(db, user_id)
+        if trial_state.get("is_active") and trial_state.get("status") in ("active_paid", "grace_period"):
+            plan_id = trial_state.get("plan_id")
+            if plan_id and plan_id != "free_trial":
+                perm_set.add("signals.read")
+                plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.id == plan_id).first()
+                if plan and plan.agent_debate_enabled:
+                    perm_set.add("analysis.deep_research")
+    except Exception:
+        pass
+
+    return perm_set
 
 
 def has_permission(db: Session, user_id: int, permission_code: str) -> bool:

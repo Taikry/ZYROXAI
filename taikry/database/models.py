@@ -611,6 +611,7 @@ class User(Base):
     tutorial_version = Column(String(20), default="v6.2.1", nullable=True)
     tutorial_last_seen_at = Column(DateTime, nullable=True)
     dashboard_preferences = Column(JSON, nullable=True, default=dict)
+    referral_code = Column(String(32), unique=True, index=True, nullable=True)
     terms_accepted_at = Column(DateTime, nullable=True)
     terms_version = Column(String(20), default="v1.0")
     privacy_accepted_at = Column(DateTime, nullable=True)
@@ -734,6 +735,11 @@ class PaymentInvoice(Base):
     plan_id = Column(String(30), ForeignKey("subscription_plans.id"), index=True, nullable=False)
     invoice_number = Column(String(64), unique=True, index=True, nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
+    original_amount = Column(Numeric(12, 2), nullable=True)
+    discount_amount = Column(Numeric(12, 2), nullable=False, default=0)
+    proration_credit_amount = Column(Numeric(12, 2), nullable=False, default=0)
+    promo_code = Column(String(40), nullable=True, index=True)
+    billing_action = Column(String(24), nullable=False, default="NEW")
     currency = Column(String(3), nullable=False, default="USD")
     provider = Column(String(32), nullable=False, default="aba_payway")
     provider_transaction_id = Column(String(64), nullable=True, index=True)
@@ -797,11 +803,71 @@ class UserSubscription(Base):
     trial_expires_at = Column(DateTime, index=True, nullable=True)
     current_period_starts_at = Column(DateTime, nullable=True)
     current_period_expires_at = Column(DateTime, nullable=True)
+    grace_until = Column(DateTime, nullable=True, index=True)
+    scheduled_plan_id = Column(String(30), nullable=True)
+    scheduled_change_at = Column(DateTime, nullable=True)
+    last_reminder_stage = Column(String(24), nullable=True)
+    last_reminder_period_key = Column(String(40), nullable=True)
     cancel_at_period_end = Column(Boolean, default=False)
     auto_renew = Column(Boolean, nullable=False, default=False)
     invoice_id = Column(Integer, ForeignKey("payment_invoices.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=_utc_now)
     updated_at = Column(DateTime, default=_utc_now)
+
+
+class PromoCode(Base):
+    """
+    Promotional discount codes and trial extensions for SaaS plan checkouts.
+    """
+    __tablename__ = "promo_codes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(40), unique=True, index=True, nullable=False)
+    discount_type = Column(String(16), nullable=False, default="percent")  # "percent" | "fixed_usd"
+    discount_value = Column(Numeric(12, 2), nullable=False, default=0)
+    bonus_trial_days = Column(Integer, nullable=False, default=0)
+    max_redemptions = Column(Integer, nullable=True)
+    redemptions_count = Column(Integer, nullable=False, default=0)
+    applicable_plan_ids = Column(JSON, nullable=True)  # null/empty = all paid plans
+    starts_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True, index=True)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    description = Column(String(255), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+
+
+class PromoRedemption(Base):
+    """
+    Tracks promo code usage per user and invoice so each user redeems once.
+    """
+    __tablename__ = "promo_redemptions"
+    __table_args__ = (
+        UniqueConstraint("promo_code_id", "user_id", name="uq_promo_redemption_user"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    promo_code_id = Column(Integer, ForeignKey("promo_codes.id"), index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    invoice_id = Column(Integer, ForeignKey("payment_invoices.id"), index=True, nullable=False)
+    discount_applied_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+
+
+class ReferralAttribution(Base):
+    """
+    Records member referral attribution and rewards on first paid conversion.
+    """
+    __tablename__ = "referral_attributions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    referrer_user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    referred_user_id = Column(Integer, ForeignKey("users.id"), unique=True, index=True, nullable=False)
+    referral_code = Column(String(32), index=True, nullable=False)
+    reward_days_granted = Column(Integer, nullable=False, default=0)
+    converted_invoice_id = Column(Integer, ForeignKey("payment_invoices.id"), nullable=True, index=True)
+    rewarded_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
 
 
 class TrialGrantRecord(Base):

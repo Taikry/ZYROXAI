@@ -50,15 +50,19 @@ class BillingAdapter:
         db: Session,
         user_id: int,
         plan_id: str,
-        return_url: str = "/dashboard/billing.html"
+        return_url: str = "/dashboard/billing.html",
+        currency: str = "USD",
+        promo_code: Optional[str] = None,
     ) -> Tuple[bool, str, Dict[str, Any]]:
         """
-        Creates a payment checkout session.
+        Creates a payment checkout session with proration, promo discount, and dual-currency KHQR support.
         If Bakong Open API is configured, generates an EMVCo dynamic KHQR code with MD5 hash.
         If not configured, returns clear setup guidance.
         """
+        from taikry.saas.plan_service import calculate_checkout_quote
+
         plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.id == plan_id).first()
-        if not plan:
+        if not plan or not plan.is_active:
             return False, "Selected plan not found.", {}
 
         plan_amount = float(plan.amount or 0)
@@ -69,6 +73,10 @@ class BillingAdapter:
                 "price_usd": 0.0,
                 "status": "FREE_PLAN"
             }
+
+        target_currency = (currency or "USD").strip().upper()
+        if target_currency not in ("USD", "KHR"):
+            return False, f"Unsupported currency '{target_currency}'. Supported currencies: USD, KHR.", {}
 
         if not BillingAdapter.is_gateway_configured():
             status_info = bakong_service.get_status()
@@ -91,6 +99,27 @@ class BillingAdapter:
                 "support_contact": "support@zyrox.ai"
             }
 
+        quote_ok, quote_msg, quote = calculate_checkout_quote(
+            db=db,
+            user_id=user_id,
+            plan_id=plan_id,
+            currency=target_currency,
+            promo_code=promo_code,
+        )
+        if not quote_ok:
+            return False, quote_msg, {
+                "configured": True,
+                "plan_id": plan_id,
+                **quote,
+            }
+
+        payable_decimal = Decimal(str(quote["payable_amount"])).quantize(Decimal("0.01"))
+        orig_decimal = Decimal(str(quote["original_amount_usd"])).quantize(Decimal("0.01"))
+        disc_decimal = Decimal(str(quote["discount_amount_usd"])).quantize(Decimal("0.01"))
+        pror_decimal = Decimal(str(quote["proration_credit_usd"])).quantize(Decimal("0.01"))
+        applied_promo = quote.get("promo_code")
+        billing_action = quote.get("billing_action", "NEW")
+
         # Check for existing pending invoice for this user and plan
         now_utc = _utc_now()
         existing_invoice = (
@@ -103,33 +132,39 @@ class BillingAdapter:
             .first()
         )
 
-        # If existing invoice has expired, expire it
+        # Expire stale or materially changed pending invoice (different currency, promo, or payable total)
         existing_expires = _normalize_utc(existing_invoice.expires_at) if existing_invoice else None
-        if existing_invoice and existing_expires and existing_expires < now_utc:
-            existing_invoice.status = "EXPIRED"
-            db.commit()
-            existing_invoice = None
+        if existing_invoice:
+            is_expired = bool(existing_expires and existing_expires < now_utc)
+            diff_terms = (
+                str(existing_invoice.currency or "USD").upper() != target_currency
+                or Decimal(str(existing_invoice.amount or 0)).quantize(Decimal("0.01")) != payable_decimal
+                or (getattr(existing_invoice, "promo_code", None) or None) != (applied_promo or None)
+                or getattr(existing_invoice, "billing_action", "NEW") != billing_action
+            )
+            if is_expired or diff_terms:
+                existing_invoice.status = "EXPIRED"
+                existing_invoice.updated_at = now_utc
+                db.commit()
+                existing_invoice = None
 
         if existing_invoice:
             invoice = existing_invoice
-            # Regenerate fresh KHQR payload for existing invoice
             khqr_data = bakong_service.create_khqr_payload(
                 amount=float(invoice.amount),
                 currency=invoice.currency,
                 bill_number=invoice.invoice_number
             )
-            # Update checkout reference and provider to match Bakong MD5
             if invoice.checkout_reference != khqr_data["md5_hash"] or invoice.provider != "bakong":
                 invoice.provider = "bakong"
                 invoice.checkout_reference = khqr_data["md5_hash"]
                 invoice.updated_at = now_utc
                 db.commit()
         else:
-            # Create a new invoice
             invoice_num = f"ZYROX-{now_utc.strftime('%Y%m%d')}-{user_id}-{uuid.uuid4().hex[:6].upper()}"
             khqr_data = bakong_service.create_khqr_payload(
-                amount=plan_amount,
-                currency="USD",
+                amount=float(payable_decimal),
+                currency=target_currency,
                 bill_number=invoice_num
             )
 
@@ -138,8 +173,13 @@ class BillingAdapter:
                 user_id=user_id,
                 plan_id=plan_id,
                 invoice_number=invoice_num,
-                amount=Decimal(str(plan_amount)).quantize(Decimal("0.01")),
-                currency="USD",
+                amount=payable_decimal,
+                original_amount=orig_decimal,
+                discount_amount=disc_decimal,
+                proration_credit_amount=pror_decimal,
+                promo_code=applied_promo,
+                billing_action=billing_action,
+                currency=target_currency,
                 provider="bakong",
                 status="PENDING",
                 checkout_reference=khqr_data["md5_hash"],
@@ -157,11 +197,17 @@ class BillingAdapter:
             "plan_id": plan.id,
             "plan_name": plan.name_en,
             "plan_name_kh": plan.name_kh,
+            "quote": quote,
             "invoice": {
                 "id": invoice.id,
                 "plan_id": invoice.plan_id,
                 "invoice_number": invoice.invoice_number,
                 "amount": float(invoice.amount),
+                "original_amount": float(invoice.original_amount) if invoice.original_amount is not None else float(orig_decimal),
+                "discount_amount": float(invoice.discount_amount or 0),
+                "proration_credit_amount": float(invoice.proration_credit_amount or 0),
+                "promo_code": invoice.promo_code,
+                "billing_action": invoice.billing_action,
                 "currency": invoice.currency,
                 "status": invoice.status,
                 "expires_at": invoice.expires_at.isoformat() if invoice.expires_at else None
@@ -181,7 +227,11 @@ class BillingAdapter:
                 "currency": invoice.currency,
                 "bill_number": invoice.invoice_number,
                 "merchant_name": khqr_data["merchant_name"],
-                "account_id": khqr_data["account_id"]
+                "account_id": khqr_data["account_id"],
+                "billing_action": invoice.billing_action,
+                "proration_credit_usd": float(invoice.proration_credit_amount or 0),
+                "discount_usd": float(invoice.discount_amount or 0),
+                "promo_code": invoice.promo_code,
             }
         }
 

@@ -364,19 +364,39 @@ class BakongService:
                 "message": msg
             }
 
-        # Validate paid amount and currency
-        paid_amount = float(tx_data.get("amount") or 0)
-        expected_amount = float(invoice.amount)
-        paid_currency = str(tx_data.get("currency") or "USD").upper()
+        # Validate paid amount and strict currency match
+        paid_amount = Decimal(str(tx_data.get("amount") or 0)).quantize(Decimal("0.01"))
+        expected_amount = Decimal(str(invoice.amount or 0)).quantize(Decimal("0.01"))
+        expected_currency = str(invoice.currency or "USD").strip().upper()
+        paid_currency = str(tx_data.get("currency") or expected_currency).strip().upper()
+
+        if paid_currency != expected_currency:
+            logger.error(
+                f"Currency mismatch detected for invoice {invoice.id}: expected {expected_currency}, received {paid_currency}"
+            )
+            invoice.status = "REVIEW"
+            invoice.updated_at = _utc_now()
+            db.commit()
+            return False, f"Currency mismatch: expected {expected_currency}, received {paid_currency}", {
+                "invoice_id": invoice.id,
+                "status": "REVIEW",
+                "expected_currency": expected_currency,
+                "paid_currency": paid_currency,
+                "paid_amount": float(paid_amount),
+            }
 
         if paid_amount < expected_amount:
             logger.error(
-                f"Underpayment detected for invoice {invoice.id}: expected {expected_amount}, received {paid_amount}"
+                f"Underpayment detected for invoice {invoice.id}: expected {expected_amount} {expected_currency}, received {paid_amount} {paid_currency}"
             )
-            return False, f"Underpayment: expected ${expected_amount}, received ${paid_amount}", {
+            invoice.status = "REVIEW"
+            invoice.updated_at = _utc_now()
+            db.commit()
+            return False, f"Underpayment: expected {expected_amount} {expected_currency}, received {paid_amount} {paid_currency}", {
                 "invoice_id": invoice.id,
                 "status": "REVIEW",
-                "paid_amount": paid_amount
+                "paid_amount": float(paid_amount),
+                "paid_currency": paid_currency,
             }
 
         # 1. Update PaymentInvoice
@@ -407,14 +427,18 @@ class BakongService:
             )
             db.add(pt)
 
-        # 3. Activate or Extend UserSubscription
-        plan = db.query(SubscriptionPlan).filter_by(id=invoice.plan_id).first()
-        duration_days = 30
-        if plan and plan.billing_interval == "yearly":
-            duration_days = 365
-        elif plan and plan.billing_interval == "quarterly":
-            duration_days = 90
+        # 3. Activate, Upgrade, Extend, or Schedule Plan Change cleanly
+        from taikry.saas.plan_service import (
+            apply_promo_redemption_on_paid,
+            get_grace_hours,
+            get_plan_duration_days,
+            reward_referrer_on_paid_conversion,
+        )
 
+        plan = db.query(SubscriptionPlan).filter_by(id=invoice.plan_id).first()
+        duration_days = get_plan_duration_days(plan)
+        grace_hours = get_grace_hours()
+        billing_action = str(getattr(invoice, "billing_action", "NEW") or "NEW").upper()
         expires_utc = now_utc + datetime.timedelta(days=duration_days)
 
         sub = db.query(UserSubscription).filter(UserSubscription.user_id == invoice.user_id).first()
@@ -425,36 +449,61 @@ class BakongService:
                 status="active_paid",
                 current_period_starts_at=now_utc,
                 current_period_expires_at=expires_utc,
+                grace_until=expires_utc + datetime.timedelta(hours=grace_hours),
+                cancel_at_period_end=False,
                 invoice_id=invoice.id,
                 created_at=now_utc,
                 updated_at=now_utc
             )
             db.add(sub)
         else:
-            sub.plan_id = invoice.plan_id
-            sub.status = "active_paid"
-            # If still active, extend period; otherwise start fresh
             current_exp = _normalize_utc(sub.current_period_expires_at)
-            if current_exp and current_exp > now_utc:
-                sub.current_period_expires_at = current_exp + datetime.timedelta(days=duration_days)
+            has_unexpired_paid = bool(
+                sub.status == "active_paid"
+                and sub.plan_id != "free_trial"
+                and current_exp
+                and current_exp > now_utc
+            )
+
+            if billing_action == "SCHEDULE_DOWNGRADE" and has_unexpired_paid:
+                # Preserve current higher tier until current_exp; schedule lower tier right after
+                sub.scheduled_plan_id = invoice.plan_id
+                sub.scheduled_change_at = current_exp
+                expires_utc = current_exp + datetime.timedelta(days=duration_days)
+                sub.current_period_expires_at = expires_utc
+                sub.grace_until = expires_utc + datetime.timedelta(hours=grace_hours)
+            elif billing_action == "EXTEND" and has_unexpired_paid:
+                sub.plan_id = invoice.plan_id
+                expires_utc = current_exp + datetime.timedelta(days=duration_days)
+                sub.current_period_expires_at = expires_utc
+                sub.grace_until = expires_utc + datetime.timedelta(hours=grace_hours)
             else:
+                # NEW, RENEW, or immediate UPGRADE (starts clean full cycle with proration already credited)
+                sub.plan_id = invoice.plan_id
+                sub.scheduled_plan_id = None
+                sub.scheduled_change_at = None
                 sub.current_period_starts_at = now_utc
                 sub.current_period_expires_at = expires_utc
+                sub.grace_until = expires_utc + datetime.timedelta(hours=grace_hours)
+
+            sub.status = "active_paid"
+            sub.cancel_at_period_end = False
+            sub.last_reminder_stage = None
+            sub.last_reminder_period_key = None
             sub.invoice_id = invoice.id
             sub.updated_at = now_utc
 
-        # 4. Update User Role & Grant Permissions
+        # 4. Record promo redemption if used (RBAC User.role stays cleanly untouched!)
+        apply_promo_redemption_on_paid(db, invoice)
         user = db.query(User).filter(User.id == invoice.user_id).first()
-        if user:
-            # Grant premium_user role in user_roles for all paid plans
-            target_role = "premium_user" if invoice.plan_id != "free_trial" else "user"
-            ur = db.query(UserRole).filter(UserRole.user_id == user.id, UserRole.role_id == target_role).first()
-            if not ur:
-                db.add(UserRole(user_id=user.id, role_id=target_role))
-            if user.role not in ("super_admin", "admin"):
-                user.role = target_role
 
         db.commit()
+
+        # Best-effort referrer bonus attribution on first paid conversion
+        try:
+            reward_referrer_on_paid_conversion(db, invoice)
+        except Exception as exc:
+            logger.warning(f"Non-fatal referral reward error for invoice {invoice.id}: {exc}")
 
         receipt_sent = cls._send_bakong_payment_receipt(
             db=db,
@@ -463,7 +512,7 @@ class BakongService:
             plan=plan,
             expires_utc=expires_utc,
             tx_hash=tx_hash,
-            paid_amount=paid_amount,
+            paid_amount=float(paid_amount),
             paid_currency=paid_currency,
         )
 
@@ -533,13 +582,18 @@ class BakongService:
             app_url = os.getenv("PUBLIC_APP_URL", "https://taikry-ai-trading.onrender.com").strip().rstrip("/")
             short_hash = f"{tx_hash[:16]}...{tx_hash[-6:]}" if len(tx_hash) > 24 else tx_hash
 
+            amount_display = (
+                f"{int(round(paid_amount)):,} ៛ KHR"
+                if paid_currency.upper() == "KHR"
+                else f"${paid_amount:.2f} {paid_currency}"
+            )
             receipt_text = (
                 "🧾 <b>ZYROX AI — BAKONG KHQR RECEIPT</b>\n"
                 "🇰🇭 <b>វិក្កយបត្របញ្ជាក់ការទូទាត់ Bakong KHQR</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"✅ <b>Status / ស្ថានភាព:</b> PAID · សមាជិកភាពសកម្ម\n"
                 f"💎 <b>Plan / គម្រោង:</b> {plan_en} ({plan_kh})\n"
-                f"💵 <b>Amount / ចំនួនទឹកប្រាក់:</b> ${paid_amount:.2f} {paid_currency}\n"
+                f"💵 <b>Amount / ចំនួនទឹកប្រាក់:</b> {amount_display}\n"
                 f"🧾 <b>Invoice / វិក្កយបត្រ:</b> <code>{invoice.invoice_number}</code>\n"
                 f"🔐 <b>Bakong Ref:</b> <code>{short_hash}</code>\n"
                 f"🕒 <b>Paid At / ម៉ោងទូទាត់:</b> {paid_at_kh}\n"

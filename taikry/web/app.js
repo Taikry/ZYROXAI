@@ -8057,7 +8057,8 @@ async function loadAccountProfile() {
     // Fill Plan Card from authoritative /api/v1/subscriptions/me when available
     const activePlanTitle = subRecord?.plan_name_en || plan.name || "Free Trial";
     const activePlanStatus = String(subRecord?.status || plan.badge || "trialing");
-    const isPaidSub = subRecord && subRecord.plan_id && subRecord.plan_id !== "free_trial" && activePlanStatus === "active_paid";
+    const isGraceSub = activePlanStatus === "grace_period" || Boolean(subRecord?.in_grace_period);
+    const isPaidSub = subRecord && subRecord.plan_id && subRecord.plan_id !== "free_trial" && (activePlanStatus === "active_paid" || isGraceSub);
     const daysRem = subRecord?.days_remaining != null ? Number(subRecord.days_remaining) : null;
 
     const planTitle = document.getElementById("prof-plan-title");
@@ -8065,23 +8066,63 @@ async function loadAccountProfile() {
 
     const planSub = document.getElementById("prof-plan-sub");
     if (planSub) {
-      planSub.textContent = isPaidSub
-        ? `Verified Bakong KHQR entitlement${subRecord.expires_at ? " · expires " + new Date(subRecord.expires_at).toLocaleDateString() : ""}`
-        : (plan.subtitle || "14-day trial active · upgrade with Bakong KHQR for higher daily quotas");
+      if (isGraceSub) {
+        planSub.textContent = `Grace period active (${subRecord?.grace_hours_remaining || 0}h left) · renew with Bakong KHQR`;
+      } else if (isPaidSub) {
+        planSub.textContent = `Verified Bakong KHQR entitlement${subRecord.expires_at ? " · expires " + new Date(subRecord.expires_at).toLocaleDateString() : ""}${subRecord.scheduled_plan_id ? " · switches to " + subRecord.scheduled_plan_id + " at renewal" : ""}`;
+      } else {
+        planSub.textContent = plan.subtitle || "14-day trial active · upgrade with Bakong KHQR for higher daily quotas";
+      }
     }
 
     const planBadge = document.getElementById("prof-plan-badge");
     if (planBadge) {
-      planBadge.textContent = isPaidSub
-        ? `ACTIVE${daysRem != null ? ` (${daysRem}d left)` : ""}`
-        : (plan.badge || activePlanStatus.toUpperCase());
+      if (isGraceSub) {
+        planBadge.textContent = `GRACE PERIOD (${subRecord?.grace_hours_remaining || 0}h left)`;
+      } else if (isPaidSub) {
+        planBadge.textContent = `ACTIVE${daysRem != null ? ` (${daysRem}d left)` : ""}${subRecord?.cancel_at_period_end ? " · CANCELLING" : ""}`;
+      } else {
+        planBadge.textContent = plan.badge || activePlanStatus.toUpperCase();
+      }
+    }
+
+    const quotaBox = document.getElementById("prof-quota-summary");
+    const quotas = subPayload?.quotas || payload?.entitlements?.quotas || null;
+    if (quotaBox && quotas) {
+      const scanUsed = Number(quotas.standard_scans_used_today || 0);
+      const scanMax = Math.max(1, Number(quotas.max_ai_scans_per_day || 10));
+      const deepUsed = Number(quotas.deep_analysis_used_today || 0);
+      const deepMax = Math.max(1, Number(quotas.max_deep_analysis_per_day || 3));
+      const resetsSec = Number(quotas.resets_in_seconds || 0);
+      const resetH = Math.floor(resetsSec / 3600);
+      const resetM = Math.floor((resetsSec % 3600) / 60);
+      const refCode = user.referral_code || subPayload?.referral?.referral_code || "";
+      quotaBox.hidden = false;
+      quotaBox.innerHTML = `
+        <div class="zyrox-quota-grid">
+          <div class="zyrox-quota-item">
+            <div class="zyrox-quota-head"><span>AI Scans Today</span><b>${scanUsed} / ${scanMax}</b></div>
+            <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((scanUsed / scanMax) * 100))}%"></span></div>
+          </div>
+          <div class="zyrox-quota-item">
+            <div class="zyrox-quota-head"><span>Deep Analyses</span><b>${deepUsed} / ${deepMax}</b></div>
+            <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((deepUsed / deepMax) * 100))}%"></span></div>
+          </div>
+        </div>
+        <div class="zyrox-quota-meta">
+          <span>Resets in ${resetH}h ${resetM}m (00:00 UTC) · Backtest: <b>${quotas.backtesting_enabled ? "On" : "Starter+"}</b> · Debate: <b>${quotas.agent_debate_enabled ? "On" : "Pro+"}</b></span>
+          ${refCode ? `<span class="zyrox-ref-pill">Referral: <code>${escapeHtml(refCode)}</code></span>` : ""}
+        </div>
+      `;
     }
 
     const planNotice = document.getElementById("prof-plan-notice");
     if (planNotice) {
-      planNotice.textContent = isPaidSub
-        ? "One-time Bakong KHQR billing active. Zero automatic card charges."
-        : (plan.notice || "Upgrade to Starter, Pro, or Premium via Bakong KHQR on the billing page.");
+      planNotice.textContent = isGraceSub
+        ? "Action needed: your billing cycle ended. Scan a renewal Bakong KHQR before the grace window closes."
+        : isPaidSub
+          ? "One-time Bakong KHQR billing active. Zero automatic card charges."
+          : (plan.notice || "Upgrade to Starter, Pro, or Premium via Bakong KHQR on the billing page.");
     }
 
     // Fill Device History List
