@@ -7992,11 +7992,6 @@ html, body {
     flex-shrink: 0 !important;
   }
 
-  .btn-schema-studio::after {
-    content: "📐";
-    font-size: 13px;
-  }
-
   .bridge-status-pill .bridge-status-label {
     display: none !important;
   }
@@ -13970,6 +13965,50 @@ button:focus-visible,
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   font-size: 11px;
   color: #6B8D7E;
+}
+
+@media (max-width: 900px) {
+  .terminal-topbar {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .topbar-center {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+  .top-cmd-trigger {
+    padding: 4px 7px !important;
+    min-width: 28px !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .btn-schema-studio,
+  .bridge-status-pill,
+  .status-badge-compact,
+  .btn-plans-billing {
+    display: none !important;
+  }
+  .zyrox-cmd-backdrop {
+    padding: 16px 10px;
+  }
+  .zyrox-mtf-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .zyrox-mtf-legend {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 

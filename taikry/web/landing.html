@@ -195,7 +195,7 @@
     }
     .features-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 24px;
     }
     .feature-card {
@@ -235,7 +235,7 @@
     }
     .agent-pipeline {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
       gap: 16px;
     }
     .agent-box {
@@ -264,7 +264,7 @@
     }
     .pricing-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 28px;
     }
     .pricing-card {
@@ -716,10 +716,17 @@
     .modal-hidden-view {
       display: none;
     }
+    @media (max-width: 900px) {
+      .landing-nav { padding: 12px 16px; flex-wrap: wrap; gap: 10px; }
+      .landing-nav-links { width: 100%; justify-content: flex-start; gap: 12px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding-bottom: 2px; }
+      .landing-nav-links > * { flex-shrink: 0; white-space: nowrap; }
+    }
     @media (max-width: 768px) {
-      .landing-nav { padding: 12px 20px; }
-      .hero-title { font-size: 36px; }
+      .landing-hero { padding: 56px 16px 48px; }
+      .hero-title { font-size: 34px; }
+      .section-heading { font-size: 28px; }
       .footer-grid { grid-template-columns: 1fr; }
+      .saas-modal { padding: 22px 18px; max-height: 90vh; overflow-y: auto; }
     }
   </style>
 </head>

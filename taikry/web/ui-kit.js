@@ -688,7 +688,7 @@
       '.zyrox-dialog-check-row input{accent-color:#00D99A;width:16px;height:16px;margin:0;cursor:pointer;}',
       '.zyrox-dialog-error{font-size:12px;color:#FB7185;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.28);border-radius:8px;padding:8px 10px;display:none;}',
       '.zyrox-dialog-error.is-visible{display:block;}',
-      '.zyrox-dialog-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px 18px;}',
+      '.zyrox-dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:14px 20px 18px;}',
       '.zyrox-dialog-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid transparent;transition:transform .12s ease,background .15s ease,border-color .15s ease;}',
       '.zyrox-dialog-btn:active{transform:scale(0.98);}',
       '.zyrox-dialog-btn-ghost{background:rgba(255,255,255,0.04);border-color:rgba(255,255,255,0.12);color:#B8D4C7;}',

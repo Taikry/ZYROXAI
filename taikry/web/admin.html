@@ -270,6 +270,17 @@
     .bias-bearish { color: var(--danger); }
     .payment-kpis-grid { margin-bottom: 20px; }
     .nav-link-clean { text-decoration: none; }
+    @media (max-width: 768px) {
+      .admin-nav { height: auto; min-height: 60px; padding: 12px 16px; flex-wrap: wrap; gap: 10px; }
+      .nav-user-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+      .admin-container { margin: 16px auto; padding: 0 14px; }
+      .metric-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
+      .admin-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; gap: 4px; -webkit-overflow-scrolling: touch; }
+      .admin-tab { white-space: nowrap; flex-shrink: 0; padding: 10px 14px; font-size: 13px; }
+      .table-toolbar { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+      .search-input { width: 100%; max-width: 100%; box-sizing: border-box; }
+      table.data-table th, table.data-table td { padding: 10px 12px; white-space: nowrap; }
+    }
   </style>
 </head>
 <body>
