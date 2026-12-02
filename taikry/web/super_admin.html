@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Super Administrator Governance</title>
   <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.2">
-  <script src="/dashboard/assets/icons/icons.js?v=6.2.2" defer></script>
+  <script src="/dashboard/assets/icons/icons.js?v=6.3.0" defer></script>
+  <script src="/dashboard/ui-kit.js?v=6.3.0" defer></script>
   <style>
     :root {
       --bg-dark: #06090c;
@@ -460,7 +461,7 @@
         const role = String(data.user?.role || '').toLowerCase();
         const roles = data.user?.roles || [role];
         if (!roles.includes('super_admin') && role !== 'super_admin') {
-          alert('Access Forbidden: Super Administrator privileges required.');
+          window.ZyroxToast?.error(superLang === 'kh' ? 'គ្មានសិទ្ធិ Super Admin' : 'Access Denied', superLang === 'kh' ? 'ត្រូវការសិទ្ធិ Super Administrator កម្រិតកំពូល។' : 'Access Forbidden: Super Administrator privileges required.');
           window.location.assign('/admin');
           return;
         }
@@ -499,10 +500,25 @@
     }
 
     async function promptPromoteUser() {
-      const userId = prompt("Enter User ID to promote or assign role:");
-      if (!userId) return;
-      const targetRole = prompt("Enter Role to assign ('admin', 'super_admin', 'premium_user', 'user'):", "admin");
-      if (!targetRole) return;
+      const dlgPromote = await window.ZyroxUI.promptForm({
+        title: superLang === 'kh' ? 'ដំឡើងឋានៈ ឬផ្តល់តួនាទីអ្នកប្រើ' : 'Promote or Assign Admin Role',
+        icon: 'shield',
+        submitLabel: superLang === 'kh' ? 'កំណត់តួនាទី' : 'Assign Role',
+        language: superLang,
+        fields: [
+          { name: 'userId', label: superLang === 'kh' ? 'លេខសម្គាល់អ្នកប្រើ (User ID)' : 'User ID', type: 'text', placeholder: 'e.g. 42', required: true },
+          {
+            name: 'targetRole',
+            label: superLang === 'kh' ? 'តួនាទីគោលដៅ' : 'Target Role',
+            type: 'select',
+            defaultValue: 'admin',
+            options: ['admin', 'super_admin', 'premium_user', 'user']
+          }
+        ]
+      });
+      if (!dlgPromote) return;
+      const userId = dlgPromote.userId;
+      const targetRole = dlgPromote.targetRole;
       try {
         const res = await fetch('/api/v1/super-admin/admins/promote', {
           method: 'POST',
@@ -512,15 +528,29 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Role change failed');
-        alert(data.message);
+        window.ZyroxToast?.success(superLang === 'kh' ? 'ជោគជ័យ' : 'Updated', data.message);
         loadAdmins();
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
       }
     }
 
     async function changeAdminRole(userId, currentRole) {
-      const newRole = prompt(`Update role for User #${userId} (current: ${currentRole}):`, currentRole === 'admin' ? 'super_admin' : 'admin');
+      const dlgRole = await window.ZyroxUI.promptForm({
+        title: superLang === 'kh' ? `កែសម្រួលតួនាទី User #${userId}` : `Update Role for User #${userId}`,
+        subtitle: superLang === 'kh' ? `តួនាទីបច្ចុប្បន្ន៖ ${currentRole}` : `Current role: ${currentRole}`,
+        icon: 'shield',
+        submitLabel: superLang === 'kh' ? 'រក្សាទុកតួនាទី' : 'Update Role',
+        language: superLang,
+        fields: [{
+          name: 'newRole',
+          label: superLang === 'kh' ? 'តួនាទីថ្មី' : 'New Role',
+          type: 'select',
+          defaultValue: currentRole === 'admin' ? 'super_admin' : 'admin',
+          options: ['user', 'premium_user', 'admin', 'super_admin']
+        }]
+      });
+      const newRole = dlgRole?.newRole;
       if (!newRole || newRole === currentRole) return;
       try {
         const res = await fetch('/api/v1/super-admin/admins/promote', {
@@ -531,10 +561,10 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed');
-        alert(data.message);
+        window.ZyroxToast?.success(superLang === 'kh' ? 'ជោគជ័យ' : 'Updated', data.message);
         loadAdmins();
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
       }
     }
 
@@ -580,16 +610,30 @@
         });
         if (!res.ok) throw new Error('Toggle failed');
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
         loadFeatureFlags();
       }
     }
 
     async function editFlagRollout(key, current) {
-      const pct = prompt(`Enter rollout percentage for '${key}' (0 - 100):`, current);
-      if (pct === null) return;
-      const num = parseInt(pct, 10);
-      if (isNaN(num) || num < 0 || num > 100) { alert('Invalid percentage'); return; }
+      const dlgPct = await window.ZyroxUI.promptForm({
+        title: superLang === 'kh' ? `កែសម្រួល Rollout: ${key}` : `Feature Rollout: ${key}`,
+        icon: 'sliders',
+        submitLabel: superLang === 'kh' ? 'រក្សាទុក' : 'Save Rollout',
+        language: superLang,
+        fields: [{
+          name: 'pct',
+          label: superLang === 'kh' ? 'ភាគរយដំណើរការ (0 - 100)' : 'Rollout Percentage (0 - 100)',
+          type: 'number',
+          defaultValue: current,
+          min: 0,
+          max: 100,
+          step: 1,
+          required: true
+        }]
+      });
+      if (!dlgPct) return;
+      const num = Number(dlgPct.pct);
       try {
         const res = await fetch(`/api/v1/super-admin/feature-flags/${encodeURIComponent(key)}`, {
           method: 'POST',
@@ -600,7 +644,7 @@
         if (!res.ok) throw new Error('Rollout update failed');
         loadFeatureFlags();
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
       }
     }
 
@@ -636,12 +680,23 @@
     }
 
     async function promptAddSetting() {
-      const key = prompt("Enter setting key (e.g. 'MAX_SCAN_CONCURRENCY'):");
-      if (!key) return;
-      const val = prompt("Enter value:");
-      if (val === null) return;
-      const isSec = confirm("Is this setting sensitive/secret? (If yes, value will be masked on read)");
-      const desc = prompt("Enter description (optional):", "");
+      const dlgSet = await window.ZyroxUI.promptForm({
+        title: superLang === 'kh' ? 'បន្ថែមការកំណត់ប្រព័ន្ធថ្មី' : 'Add System Setting',
+        icon: 'sliders',
+        submitLabel: superLang === 'kh' ? 'រក្សាទុកការកំណត់' : 'Save Setting',
+        language: superLang,
+        fields: [
+          { name: 'key', label: superLang === 'kh' ? 'ឈ្មោះ Key' : 'Setting Key', type: 'text', placeholder: 'MAX_SCAN_CONCURRENCY', required: true },
+          { name: 'val', label: superLang === 'kh' ? 'តម្លៃ' : 'Value', type: 'text', required: true },
+          { name: 'isSec', label: superLang === 'kh' ? 'ជាលេខកូដសម្ងាត់ (Secret - លាក់ពេលអាន)' : 'Sensitive / Secret (mask value on read)', type: 'checkbox', defaultValue: false },
+          { name: 'desc', label: superLang === 'kh' ? 'ការពិពណ៌នា (ស្រេចចិត្ត)' : 'Description (optional)', type: 'text', required: false, defaultValue: '' }
+        ]
+      });
+      if (!dlgSet) return;
+      const key = dlgSet.key;
+      const val = dlgSet.val;
+      const isSec = !!dlgSet.isSec;
+      const desc = dlgSet.desc || '';
       try {
         const res = await fetch('/api/v1/super-admin/system-settings', {
           method: 'POST',
@@ -651,15 +706,29 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed');
-        alert(data.message);
+        window.ZyroxToast?.success(superLang === 'kh' ? 'ជោគជ័យ' : 'Updated', data.message);
         loadSettings();
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
       }
     }
 
     async function promptEditSetting(key, isSecret) {
-      const val = prompt(`Enter new value for '${key}':`, isSecret ? "[redacted]" : "");
+      const dlgEditSet = await window.ZyroxUI.promptForm({
+        title: superLang === 'kh' ? `កែសម្រួល '${key}'` : `Update Setting '${key}'`,
+        icon: 'key',
+        submitLabel: superLang === 'kh' ? 'រក្សាទុក' : 'Save',
+        language: superLang,
+        fields: [{
+          name: 'val',
+          label: superLang === 'kh' ? 'តម្លៃថ្មី' : 'New Value',
+          type: isSecret ? 'password' : 'text',
+          defaultValue: '',
+          placeholder: isSecret ? '[Enter new secret]' : '',
+          required: true
+        }]
+      });
+      const val = dlgEditSet ? dlgEditSet.val : null;
       if (val === null) return;
       try {
         const res = await fetch('/api/v1/super-admin/system-settings', {
@@ -671,7 +740,7 @@
         if (!res.ok) throw new Error('Update failed');
         loadSettings();
       } catch (err) {
-        alert(err.message);
+        window.ZyroxToast?.error(superLang === 'kh' ? 'បរាជ័យ' : 'Error', err.message);
       }
     }
 

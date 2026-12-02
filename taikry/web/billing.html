@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Plans & Billing</title>
-  <script src="/dashboard/assets/icons/icons.js?v=6.2.2" defer></script>
-  <script src="/dashboard/ui-kit.js?v=6.2.2" defer></script>
+  <script src="/dashboard/assets/icons/icons.js?v=6.3.0" defer></script>
+  <script src="/dashboard/ui-kit.js?v=6.3.0" defer></script>
   <style>
     :root {
       color-scheme: dark;
@@ -1031,6 +1031,19 @@
     .is-hidden {
       display: none !important
     }
+    .billing-cycle-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .billing-cycle-pills { display: inline-flex; padding: 4px; border-radius: 12px; background: rgba(7, 13, 10, 0.9); border: 1px solid rgba(36, 68, 52, 0.9); gap: 4px; }
+    .billing-cycle-pill { border: none; background: transparent; color: #9FC4B3; padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, color 0.15s; }
+    .billing-cycle-pill.is-active { background: linear-gradient(135deg, #00D99A, #10B981); color: #04120C; }
+    .billing-save-badge { font-size: 10.5px; padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, 0.18); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .billing-cycle-pill.is-active .billing-save-badge { background: rgba(4, 18, 12, 0.16); color: #04120C; border-color: rgba(4, 18, 12, 0.28); }
+    .khqr-stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 8px; }
+    .khqr-step { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: #6E9181; font-weight: 600; text-align: center; }
+    .khqr-step-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; border: 1px solid rgba(40, 76, 60, 0.9); background: #08110D; color: #7DA090; }
+    .khqr-step.is-active { color: #EAFFF5; }
+    .khqr-step.is-active .khqr-step-dot { border-color: #00D99A; background: rgba(0, 217, 154, 0.16); color: #00D99A; box-shadow: 0 0 12px rgba(0, 217, 154, 0.3); }
+    .khqr-step.is-done { color: #34D399; }
+    .khqr-step.is-done .khqr-step-dot { border-color: #10B981; background: #10B981; color: #04120C; }
   </style>
 </head>
 
@@ -1084,6 +1097,20 @@
         </div>
         <div><span class="small provider-status" id="payment-provider-status" role="status" aria-live="polite">Checking
             Bakong Open API…</span> <span class="small" id="plan-load-state"></span></div>
+      </div>
+      <div class="billing-cycle-bar">
+        <div class="billing-cycle-pills" role="tablist" aria-label="Billing Cycle Filter">
+          <button type="button" class="billing-cycle-pill is-active" data-cycle-filter="all" onclick="setBillingCycleFilter('all', this)">
+            <span data-i18n="cycle_all">All Plans</span>
+          </button>
+          <button type="button" class="billing-cycle-pill" data-cycle-filter="monthly" onclick="setBillingCycleFilter('monthly', this)">
+            <span data-i18n="cycle_monthly">Monthly</span>
+          </button>
+          <button type="button" class="billing-cycle-pill" data-cycle-filter="annual" onclick="setBillingCycleFilter('annual', this)">
+            <span data-i18n="cycle_annual">Annual</span>
+            <span class="billing-save-badge" data-i18n="save_20">Save 20%</span>
+          </button>
+        </div>
       </div>
       <div class="grid" id="plan-grid">
         <div class="empty" data-i18n="loading">Loading plans…</div>
@@ -1191,6 +1218,12 @@
       </div>
       <div class="khqr-status-pill">
         <span class="khqr-pulse-dot"></span>
+        <div class="khqr-stepper" id="khqr-stepper">
+          <div class="khqr-step is-done" data-khqr-step="1"><span class="khqr-step-dot">1</span><span data-i18n="step_qr">QR Ready</span></div>
+          <div class="khqr-step is-active" data-khqr-step="2"><span class="khqr-step-dot">2</span><span data-i18n="step_scan">Scan & Pay</span></div>
+          <div class="khqr-step" data-khqr-step="3"><span class="khqr-step-dot">3</span><span data-i18n="step_verify">Verify</span></div>
+          <div class="khqr-step" data-khqr-step="4"><span class="khqr-step-dot">4</span><span data-i18n="step_active">Active</span></div>
+        </div>
         <span id="khqr-modal-status-text" data-i18n="listening_payment">Auto-checking Bakong payment...</span>
       </div>
       <div class="khqr-btn-row">
@@ -1247,8 +1280,8 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <script>
     const copy = {
-      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "Open App", verify_now: "Verify Now" },
-      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "បើកកម្មវិធី", verify_now: "ពិនិត្យឥឡូវនេះ" }
+      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "Open App", verify_now: "Verify Now", cycle_all: "All Plans", cycle_monthly: "Monthly", cycle_annual: "Annual", save_20: "Save 20%", step_qr: "QR Ready", step_scan: "Scan & Pay", step_verify: "Verify", step_active: "Active" },
+      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "បើកកម្មវិធី", verify_now: "ពិនិត្យឥឡូវនេះ", cycle_all: "គ្រប់គម្រោង", cycle_monthly: "ប្រចាំខែ", cycle_annual: "ប្រចាំឆ្នាំ", save_20: "សន្សំ 20%", step_qr: "កូដ QR រួចរាល់", step_scan: "ស្កេនបង់ប្រាក់", step_verify: "ផ្ទៀងផ្ទាត់", step_active: "ដំណើរការ" }
     };
     const providerCopy = {
       en: {
@@ -1298,7 +1331,34 @@
     function intervalLabel(plan) { if (plan.billing_interval === "trial") return language === "kh" ? "១៤ ថ្ងៃ" : "14 days"; return plan.billing_interval === "yearly" ? t("year") : t("month"); }
     function renderPlanCount() { const paidCount = currentPlans.filter(p => Number(p.amount || 0) > 0).length; document.getElementById("plan-load-state").textContent = language === "kh" ? `បានផ្ទុកគម្រោងបង់ប្រាក់ ${paidCount}` : `${paidCount} paid plans loaded`; }
     let didAutoScrollPlan = false;
+    let activeCycleFilter = "all";
+    let lastRenderedPlans = [];
+
+    function setBillingCycleFilter(filter, btn) {
+      activeCycleFilter = ["monthly", "annual"].includes(filter) ? filter : "all";
+      document.querySelectorAll(".billing-cycle-pill").forEach((b) => {
+        b.classList.toggle("is-active", b === btn || b.getAttribute("data-cycle-filter") === activeCycleFilter);
+      });
+      if (lastRenderedPlans.length) renderPlans(lastRenderedPlans);
+    }
+
+    function setKhqrStep(activeNum) {
+      document.querySelectorAll("#khqr-stepper .khqr-step").forEach((el) => {
+        const s = Number(el.getAttribute("data-khqr-step") || 1);
+        el.classList.toggle("is-done", s < activeNum || activeNum >= 4);
+        el.classList.toggle("is-active", s === activeNum && activeNum < 4);
+      });
+    }
+
     function renderPlans(plans) {
+      lastRenderedPlans = Array.isArray(plans) ? plans : [];
+      const filtered = lastRenderedPlans.filter((plan) => {
+        if (activeCycleFilter === "all") return true;
+        const interval = String(plan.interval || plan.billing_cycle || "").toLowerCase();
+        const isAnnual = interval.includes("year") || interval.includes("annual") || String(plan.id || "").includes("annual") || String(plan.id || "").includes("year");
+        return activeCycleFilter === "annual" ? isAnnual : !isAnnual;
+      });
+      plans = filtered.length ? filtered : lastRenderedPlans;
       const grid = document.getElementById("plan-grid"); grid.replaceChildren();
       if (!plans.length) { grid.append(node("div", "empty", t("no_plans"))); return; }
       const requestedPlan = new URLSearchParams(window.location.search).get("plan");
@@ -1508,6 +1568,7 @@
       }
 
       document.getElementById("khqr-modal-status-text").textContent = t("listening_payment");
+      setKhqrStep(2);
 
       let secondsLeft = 900;
       if (invoice.expires_at) {
@@ -1544,7 +1605,7 @@
           const resData = await res.json();
           if (resData.status === "PAID") {
             closeKhqrModal();
-            toast(language === "kh" ? "🎉 ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "🎉 Payment verified! Subscription is now ACTIVE!");
+            toast(language === "kh" ? "ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "Payment verified! Subscription is now ACTIVE!");
             showPaymentState("PAID", t("paid"));
             await loadAccount();
           }
@@ -1570,12 +1631,13 @@
         await navigator.clipboard.writeText(activeKhqrString);
         toast(t("khqr_copied"));
       } catch {
-        prompt(t("copy_khqr"), activeKhqrString);
+        await window.ZyroxUI?.copyDialog(t("copy_khqr"), activeKhqrString, language);
       }
     });
     document.getElementById("khqr-manual-verify-btn").addEventListener("click", async () => {
       if (!activeKhqrInvoiceId) return;
       const btn = document.getElementById("khqr-manual-verify-btn");
+      setKhqrStep(3);
       const busy = window.ZyroxUI?.ButtonLoader(btn, { label: language === "kh" ? "កំពុងពិនិត្យ…" : "Checking…" });
       try {
         const res = await fetch(`/api/v1/payments/verify/${activeKhqrInvoiceId}`, {
@@ -1584,8 +1646,9 @@
         });
         const resData = await res.json();
         if (resData.status === "PAID") {
+          setKhqrStep(4);
           closeKhqrModal();
-          toast(language === "kh" ? "🎉 ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "🎉 Payment verified! Subscription is now ACTIVE!");
+          toast(language === "kh" ? "ការទូទាត់ជោគជ័យ! សមាជិកភាពត្រូវបានបើកដំណើរការ!" : "Payment verified! Subscription is now ACTIVE!");
           showPaymentState("PAID", t("paid"));
           await loadAccount();
         } else {

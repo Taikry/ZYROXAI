@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/brand/zyrox-logo-icon.svg">
   <link rel="alternate icon" type="image/png" href="assets/brand/zyrox-logo-icon.png">
   <link rel="apple-touch-icon" href="assets/brand/zyrox-logo-icon.png">
-  <link rel="stylesheet" href="styles.css?v=6.2.2">
+  <link rel="stylesheet" href="styles.css?v=6.3.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
@@ -218,6 +218,11 @@
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           <span id="top-billing-label" data-en="Plans · KHQR" data-kh="គម្រោង · KHQR">Plans · KHQR</span>
         </a>
+        <button type="button" class="top-cmd-trigger" id="btn-open-cmd-palette" onclick="openCommandPalette()" title="Quick Search &amp; Actions (Ctrl+K / Cmd+K)">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-search"></use></svg>
+          <span class="top-cmd-text" data-en="Quick Jump" data-kh="ស្វែងរករហ័ស">Quick Jump</span>
+          <kbd class="top-cmd-kbd">Ctrl+K</kbd>
+        </button>
         <button class="top-action-btn btn-account-saas" id="top-btn-account" onclick="switchNavPane('account')" title="SaaS Account, Subscription &amp; Quotas">
           <svg class="top-btn-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="top-account-label">Account</span>
@@ -361,7 +366,7 @@
         <div class="watchlist-header">
           <div class="watchlist-title-row">
             <div class="watchlist-title-badge">
-              <span>🪙</span>
+              <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-coins"></use></svg></span>
               <span id="t-watchlist-title">Market Assets</span>
             </div>
             <button class="btn-collapse-watchlist" onclick="toggleWatchlistCollapse()" title="Toggle Watchlist Width" aria-label="Toggle Watchlist Width">
@@ -371,7 +376,7 @@
 
           <!-- Live Search Input -->
           <div class="watchlist-search-wrap">
-            <span class="search-icon">🔍</span>
+            <span class="search-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-search"></use></svg></span>
             <input type="text" id="watchlist-search-input" class="watchlist-search-input" placeholder="Search market assets..." oninput="onWatchlistSearch(this.value)">
           </div>
 
@@ -402,7 +407,7 @@
               <span class="desk-dev-author">Heng Taikry</span>
             </div>
             <div class="desk-dev-tg-row">
-              <span class="desk-dev-tg-badge">✈ Telegram: 0968288832</span>
+              <span class="desk-dev-tg-badge"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-send"></use></svg> Telegram: 0968288832</span>
             </div>
           </div>
         </div>
@@ -428,7 +433,7 @@
 
           <!-- Pinned Macro Event Catalyst -->
           <div class="macro-catalyst-pill" id="macro-catalyst-badge" onclick="toggleMacroDrawer()" title="Click to view Forex Factory macro calendar">
-            <span class="macro-fire-icon">⚡</span>
+            <span class="macro-fire-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span>
             <span id="macro-catalyst-text">No verified calendar data</span>
           </div>
 
@@ -543,7 +548,7 @@
             <!-- Risk Intelligence V3 Profile Selector -->
             <div class="cockpit-risk-row">
               <label class="cockpit-style-control" for="cockpit-risk-profile">
-                <span id="t-cockpit-risk-label">🛡️ Risk Profile</span>
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> <span id="t-cockpit-risk-label">Risk Profile</span>
                 <select id="cockpit-risk-profile" onchange="selectCockpitRiskProfile(this.value)">
                   <option value="BALANCED">⚖️ Balanced (1.5% · 1:1.8 R:R)</option>
                   <option value="CONSERVATIVE">🛡️ Conservative (0.8% · 1:2.2 R:R)</option>
@@ -557,7 +562,7 @@
             <!-- Direction & Continuous Auto-Radar Controls -->
             <div class="cockpit-direction-row">
               <label class="cockpit-style-control" for="cockpit-direction-filter">
-                <span>🎯 Direction</span>
+                <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-target"></use></svg> Direction</span>
                 <select id="cockpit-direction-filter" onchange="selectCockpitDirectionFilter(this.value)" title="Trade Direction Filter" aria-label="Trade Direction Filter">
                   <option value="ALL">🌐 All Sides (Long & Short)</option>
                   <option value="LONG">🟢 Longs Only (BUY)</option>
@@ -565,7 +570,7 @@
                 </select>
               </label>
               <label class="cockpit-style-control" for="cockpit-autoscan-interval">
-                <span>⏱️ Auto-Radar</span>
+                <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-activity"></use></svg> Auto-Radar</span>
                 <select id="cockpit-autoscan-interval" onchange="selectCockpitAutoScan(this.value)" title="Continuous Market Radar Interval" aria-label="Continuous Market Radar Interval">
                   <option value="0">Off (Manual)</option>
                   <option value="30">⚡ 30s Rapid Scalp</option>
@@ -658,7 +663,7 @@
             <div class="cockpit-subpane active" id="pane-cockpit-analysis">
               <!-- AI Narrative Header -->
               <div class="cockpit-ai-header">
-                <span class="ai-lightning-icon">⚡</span>
+                <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span>
                 <span class="ai-tag-title">AI Consensus Fleet</span>
               </div>
 
@@ -682,7 +687,7 @@
               <div class="cockpit-agents-strip" id="cockpit-agents-strip">
                 <div class="cockpit-agent-mini-card" id="c-agent-1-card">
                   <div class="agent-mini-head">
-                    <span class="agent-mini-icon">🤖</span>
+                    <span class="agent-mini-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg></span>
                     <span class="agent-mini-name">Technical Momentum</span>
                   </div>
                   <div class="agent-mini-val" id="c-agent-1-status">ANALYZING...</div>
@@ -691,7 +696,7 @@
 
                 <div class="cockpit-agent-mini-card" id="c-agent-2-card">
                   <div class="agent-mini-head">
-                    <span class="agent-mini-icon">🏛️</span>
+                    <span class="agent-mini-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-layers"></use></svg></span>
                     <span class="agent-mini-name">ICT / SMC Specialist</span>
                   </div>
                   <div class="agent-mini-val" id="c-agent-2-status">ANALYZING...</div>
@@ -700,7 +705,7 @@
 
                 <div class="cockpit-agent-mini-card" id="c-agent-3-card">
                   <div class="agent-mini-head">
-                    <span class="agent-mini-icon">🌐</span>
+                    <span class="agent-mini-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg></span>
                     <span class="agent-mini-name">Macro & News</span>
                   </div>
                   <div class="agent-mini-val" id="c-agent-3-status">ANALYZING...</div>
@@ -709,7 +714,7 @@
 
                 <div class="cockpit-agent-mini-card" id="c-agent-4-card">
                   <div class="agent-mini-head">
-                    <span class="agent-mini-icon">🛡️</span>
+                    <span class="agent-mini-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg></span>
                     <span class="agent-mini-name">Risk Arbiter</span>
                   </div>
                   <div class="agent-mini-val" id="c-agent-4-status">CHECKING</div>
@@ -753,7 +758,7 @@
                 <div class="rr-confirmation-card" id="card-risk-reward-confirmation">
                   <div class="rr-card-header">
                     <div class="rr-card-title">
-                      <span class="rr-icon">⚖️</span>
+                      <span class="rr-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sliders"></use></svg></span>
                       <span class="rr-title-text" id="t-rr-card-title">Risk/Reward Confirmation Gate</span>
                     </div>
                     <div class="rr-status-badge status-wait" id="rr-approval-status-badge">WAIT</div>
@@ -803,7 +808,7 @@
 
                   <!-- Rejection & Explanation Banner -->
                   <div class="rr-explanation-banner rr-hidden" id="rr-explanation-banner">
-                    <div class="rr-explanation-icon" id="rr-explanation-icon">⚠️</div>
+                    <div class="rr-explanation-icon" id="rr-explanation-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-alert-triangle"></use></svg></div>
                     <div class="rr-explanation-content">
                       <div class="rr-explanation-title" id="rr-explanation-title">Signal Rejected</div>
                       <div class="rr-explanation-body" id="rr-explanation-body">Signal rejected: Risk/Reward ratio is below the minimum required 1:1.1.</div>
@@ -831,17 +836,17 @@
                   </div>
                   <div class="smart-stages-grid">
                     <div class="smart-stage-box stage-be">
-                      <div class="stage-label">🛡️ Breakeven (+1.0R)</div>
+                      <div class="stage-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> Breakeven (+1.0R)</div>
                       <div class="stage-price" id="smart-be-val">--</div>
                       <div class="stage-hint">Shift SL to entry</div>
                     </div>
                     <div class="smart-stage-box stage-partial">
-                      <div class="stage-label">💰 Partial TP (+1.5R)</div>
+                      <div class="stage-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-coins"></use></svg> Partial TP (+1.5R)</div>
                       <div class="stage-price" id="smart-partial-val">--</div>
                       <div class="stage-hint">Bank 50% profit</div>
                     </div>
                     <div class="smart-stage-box stage-runner">
-                      <div class="stage-label">🚀 Runner Target (TP2)</div>
+                      <div class="stage-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-rocket"></use></svg> Runner Target (TP2)</div>
                       <div class="stage-price" id="smart-runner-val">--</div>
                       <div class="stage-hint">Trailing ride</div>
                     </div>
@@ -858,7 +863,7 @@
                 <!-- 🚀 ZYROX AI V6 BEST SETUP INTELLIGENCE CARD -->
                 <div class="v6-setup-card" id="v6-setup-card">
                   <div class="v6-setup-header">
-                    <div class="v6-brand-badge">⚡ ZYROX AI V6</div>
+                    <div class="v6-brand-badge"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> ZYROX AI V6</div>
                     <div class="v6-regime-pill" id="v6-regime-badge">REGIME: DETECTING...</div>
                     <div class="v6-direction-pill v6-dir-wait" id="v6-direction-badge">WAIT</div>
                   </div>
@@ -870,17 +875,17 @@
                   <!-- Execution Levels: Entry, SL, R:R -->
                   <div class="v6-execution-grid">
                     <div class="v6-target-box v6-entry-box">
-                      <div class="v6-target-lbl">⚡ ENTRY PRICE</div>
+                      <div class="v6-target-lbl">ENTRY PRICE</div>
                       <div class="v6-target-val text-cyan" id="v6-entry-val">--</div>
                       <div class="v6-target-r" id="v6-entry-type">MARKET</div>
                     </div>
                     <div class="v6-target-box v6-sl-box">
-                      <div class="v6-target-lbl">🛑 STOP LOSS (SL)</div>
+                      <div class="v6-target-lbl">STOP LOSS (SL)</div>
                       <div class="v6-target-val text-red" id="v6-sl-val">--</div>
                       <div class="v6-target-r" id="v6-sl-dist">-- pts</div>
                     </div>
                     <div class="v6-target-box v6-rr-box">
-                      <div class="v6-target-lbl">⚖️ RISK : REWARD</div>
+                      <div class="v6-target-lbl">RISK : REWARD</div>
                       <div class="v6-target-val text-gold" id="v6-rr-val">1:2.0</div>
                       <div class="v6-target-r" id="v6-inval-type">Invalidation</div>
                     </div>
@@ -888,17 +893,17 @@
                   <!-- Multi-Target Take Profits -->
                   <div class="v6-targets-grid">
                     <div class="v6-target-box">
-                      <div class="v6-target-lbl">🎯 TP1 (Nearest)</div>
+                      <div class="v6-target-lbl">TP1 (Nearest)</div>
                       <div class="v6-target-val" id="v6-tp1-val">--</div>
                       <div class="v6-target-r" id="v6-tp1-r">+1.5R</div>
                     </div>
                     <div class="v6-target-box">
-                      <div class="v6-target-lbl">🎯 TP2 (Structure)</div>
+                      <div class="v6-target-lbl">TP2 (Structure)</div>
                       <div class="v6-target-val" id="v6-tp2-val">--</div>
                       <div class="v6-target-r" id="v6-tp2-r">+2.5R</div>
                     </div>
                     <div class="v6-target-box">
-                      <div class="v6-target-lbl">🎯 TP3 (Runner)</div>
+                      <div class="v6-target-lbl">TP3 (Runner)</div>
                       <div class="v6-target-val" id="v6-tp3-val">--</div>
                       <div class="v6-target-r" id="v6-tp3-r">+4.0R</div>
                     </div>
@@ -914,7 +919,7 @@
                     </div>
                   </div>
                   <div class="v6-why-container" id="v6-why-container">
-                    <div class="v6-why-title">📋 Institutional Evidence & Justification:</div>
+                    <div class="v6-why-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-file-text"></use></svg> Institutional Evidence & Justification:</div>
                     <ul class="v6-why-list" id="v6-why-list">
                       <li>Awaiting V6 multi-market analysis run.</li>
                     </ul>
@@ -992,7 +997,7 @@
 
               <!-- Bottom Sticky Status Toast -->
               <div class="cockpit-status-toast" id="cockpit-status-toast">
-                <span class="toast-clock">🕒</span>
+                <span class="toast-clock"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-activity"></use></svg></span>
                 <span id="cockpit-toast-text">Nothing new — the same no-setup read as a moment ago.</span>
               </div>
             </div>
@@ -1000,7 +1005,7 @@
             <!-- ================= SUBPANE 2: BOT ================= -->
             <div class="cockpit-subpane" id="pane-cockpit-bot">
               <div class="cockpit-ai-header">
-                <span class="ai-lightning-icon">🤖</span>
+                <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg></span>
                 <span class="ai-tag-title">Paper Trade Sentinel</span>
               </div>
               <div class="bot-overview-grid">
@@ -1032,14 +1037,14 @@
               </div>
               <div class="cockpit-bot-debate-box" id="cockpit-bot-debate-container">
                 <div class="bot-debate-placeholder">
-                  <span class="debate-pulse-icon">💬</span>
+                  <span class="debate-pulse-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-message-square"></use></svg></span>
                   <span>Click <b>"Review Agent Evidence"</b> to review the latest technical, SMC, macro, and risk-agent findings for <b><span id="cockpit-debate-active-sym">XAUUSD</span></b> in English and Khmer.</span>
                 </div>
               </div>
 
               <!-- Multi-Agent Registry & Hybrid Model Router Telemetry HUD -->
               <div class="cockpit-ai-header cockpit-ai-header-spaced">
-                <span class="ai-lightning-icon">⚡</span>
+                <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span>
                 <span class="ai-tag-title">Institutional Agent Registry & Model Router</span>
               </div>
               <div class="registry-telemetry-container" id="registry-telemetry-container">
@@ -1051,7 +1056,7 @@
             <div class="cockpit-subpane" id="pane-cockpit-history">
               <div class="cockpit-ai-header cockpit-history-header-bar">
                 <div class="cockpit-history-header-left">
-                  <span class="ai-lightning-icon">📖</span>
+                  <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-book-open"></use></svg></span>
                   <span class="ai-tag-title">Trading Journal & PnL Analytics · កំណត់ហេតុជួញដូរ</span>
                 </div>
                 <button class="btn btn-outline btn-sm cockpit-open-journal-btn" onclick="openDedicatedJournalModal()" title="Open Full Trade Journal & Analytics">
@@ -1076,7 +1081,7 @@
             <!-- ================= SUBPANE 4: NEWS ================= -->
             <div class="cockpit-subpane" id="pane-cockpit-news">
               <div class="cockpit-ai-header">
-                <span class="ai-lightning-icon">📅</span>
+                <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-calendar"></use></svg></span>
                 <span class="ai-tag-title">Macro Catalyst & Economic News Feed</span>
               </div>
               <div id="cockpit-news-quick-list" class="cockpit-news-mini-list">
@@ -1087,8 +1092,8 @@
             <!-- ================= SUBPANE 5: XAUUSD TELEGRAM SIGNALS ================= -->
             <div class="cockpit-subpane" id="pane-cockpit-xauusd-signals">
               <div class="cockpit-ai-header">
-                <span class="ai-lightning-icon">🥇</span>
-                <span class="ai-tag-title" id="t-xauusd-panel-title">🥇 XAUUSD Real-Time Signals & All Agent AI Quorum</span>
+                <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-trophy"></use></svg></span>
+                <span class="ai-tag-title" id="t-xauusd-panel-title">XAUUSD Real-Time Signals & All Agent AI Quorum</span>
               </div>
               <div id="xauusd-signals-panel-content">
                 <div class="registry-telemetry-loading">Loading verified XAUUSD signals & win-rate metrics...</div>
@@ -1171,28 +1176,28 @@
               <!-- SMC 6-Zone Institutional Matrix Grid -->
               <div class="smc-cards-grid">
                 <div class="smc-mini-card">
-                  <div class="smc-mini-title">🧱 Order Blocks (OB)</div>
+                  <div class="smc-mini-title">Order Blocks (OB)</div>
                   <div class="smc-mini-val" id="smc-ob-val">Scanning...</div>
                 </div>
                 <div class="smc-mini-card">
-                  <div class="smc-mini-title">🧱 Breaker Blocks</div>
+                  <div class="smc-mini-title">Breaker Blocks</div>
                   <div class="smc-mini-val" id="smc-bb-val">Scanning...</div>
                 </div>
                 <div class="smc-mini-card">
-                  <div class="smc-mini-title">🕳️ Fair Value Gaps (FVG)</div>
+                  <div class="smc-mini-title">Fair Value Gaps (FVG)</div>
                   <div class="smc-mini-val" id="smc-fvg-val">Scanning...</div>
                 </div>
                 <div class="smc-mini-card">
-                  <div class="smc-mini-title">💧 Liquidity & Judas Swing</div>
+                  <div class="smc-mini-title">Liquidity & Judas Swing</div>
                   <div class="smc-mini-val" id="smc-liq-val">Scanning...</div>
                 </div>
                 <div class="smc-mini-card smc-card-vp">
-                  <div class="smc-mini-title">📊 Volume Profile (POC / VAH / VAL)</div>
+                  <div class="smc-mini-title">Volume Profile (POC / VAH / VAL)</div>
                   <div class="smc-mini-val text-gold" id="smc-vp-val">Computing POC...</div>
                   <div class="smc-mini-sub" id="smc-vp-sub">70% Value Area Range</div>
                 </div>
                 <div class="smc-mini-card smc-card-ifvg">
-                  <div class="smc-mini-title">🔄 Inversion FVG (IFVG) & BPR</div>
+                  <div class="smc-mini-title">Inversion FVG (IFVG) & BPR</div>
                   <div class="smc-mini-val text-cyan" id="smc-ifvg-val">Scanning Flips...</div>
                   <div class="smc-mini-sub" id="smc-ifvg-sub">Support/Resistance Flip</div>
                 </div>
@@ -1202,7 +1207,7 @@
               <div class="volume-profile-hud-wrap" id="vp-hud-wrap">
                 <div class="vp-hud-header">
                   <div class="vp-hud-title">
-                    <span class="vp-hud-icon">📊</span>
+                    <span class="vp-hud-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bar-chart"></use></svg></span>
                     <span><b>Fixed-Range Volume Profile & Value Area Distribution</b></span>
                   </div>
                   <span class="tf-status-badge badge-neutral-soft" id="vp-position-badge">INSIDE VALUE AREA</span>
@@ -1223,7 +1228,7 @@
 
               <!-- MTF Trend Matrix -->
               <div class="trend-matrix-bar">
-                <span class="tf-label">📊 MTF Trend Alignment:</span>
+                <span class="tf-label">MTF Trend Alignment:</span>
                 <div class="trend-tf-item"><span class="tf-label">D1:</span> <span class="tf-status-badge badge-neutral-soft" id="tf-d1">---</span></div>
                 <div class="trend-tf-item"><span class="tf-label">H4:</span> <span class="tf-status-badge badge-neutral-soft" id="tf-h4">---</span></div>
                 <div class="trend-tf-item"><span class="tf-label">H1:</span> <span class="tf-status-badge badge-neutral-soft" id="tf-h1">---</span></div>
@@ -1244,20 +1249,20 @@
 
               <!-- Cloud LLM provider configuration -->
               <div class="llm-fleet-bar" id="llm-fleet-bar">
-                <span class="llm-fleet-title">⚡ Cloud providers:</span>
-                <span class="llm-pill llm-pill-groq" id="llm-badge-groq" title="Groq provider configuration">⚡ Groq</span>
-                <span class="llm-pill llm-pill-gemini" id="llm-badge-gemini" title="Google Gemini provider configuration">✨ Gemini</span>
-                <span class="llm-pill llm-pill-openrouter" id="llm-badge-openrouter" title="OpenRouter provider configuration">🌐 OpenRouter</span>
-                <span class="llm-pill llm-pill-deepseek" id="llm-badge-deepseek" title="DeepSeek R1 / V3">🔴 DeepSeek R1/V3</span>
-                <span class="llm-pill llm-pill-claude" id="llm-badge-claude" title="Anthropic Claude 3.7 / 3.5">🟣 Claude 3.7/3.5</span>
-                <span class="llm-pill llm-pill-openai" id="llm-badge-openai" title="OpenAI o3/o1/4o">🟢 OpenAI o3/o1/4o</span>
-                <span class="llm-pill llm-pill-manus" id="llm-badge-manus" title="Manus AI Agent Pro">🟠 Manus AI Pro</span>
-                <span class="llm-active-meta" id="llm-active-meta">🤖 LLM call not reported</span>
+                <span class="llm-fleet-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> Cloud providers:</span>
+                <span class="llm-pill llm-pill-groq" id="llm-badge-groq" title="Groq provider configuration"><span class="status-beacon is-bull"></span> Groq</span>
+                <span class="llm-pill llm-pill-gemini" id="llm-badge-gemini" title="Google Gemini provider configuration"><span class="status-beacon is-bull"></span> Gemini</span>
+                <span class="llm-pill llm-pill-openrouter" id="llm-badge-openrouter" title="OpenRouter provider configuration"><span class="status-beacon is-idle"></span> OpenRouter</span>
+                <span class="llm-pill llm-pill-deepseek" id="llm-badge-deepseek" title="DeepSeek R1 / V3"><span class="status-beacon is-bear"></span> DeepSeek R1/V3</span>
+                <span class="llm-pill llm-pill-claude" id="llm-badge-claude" title="Anthropic Claude 3.7 / 3.5"><span class="status-beacon is-warn"></span> Claude 3.7/3.5</span>
+                <span class="llm-pill llm-pill-openai" id="llm-badge-openai" title="OpenAI o3/o1/4o"><span class="status-beacon is-bull"></span> OpenAI o3/o1/4o</span>
+                <span class="llm-pill llm-pill-manus" id="llm-badge-manus" title="Manus AI Agent Pro"><span class="status-beacon is-warn"></span> Manus AI Pro</span>
+                <span class="llm-active-meta" id="llm-active-meta">LLM call not reported</span>
               </div>
 
               <!-- Synthesis Rationale Box -->
               <div class="synthesis-box" id="synthesis-box">
-                <div class="synthesis-title">💡 <span id="t-synthesis-label">Synthesized Cause & Market Thesis:</span></div>
+                <div class="synthesis-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sparkles"></use></svg> <span id="t-synthesis-label">Synthesized Cause & Market Thesis:</span></div>
                 <p class="synthesis-text" id="synthesis-text">Evaluating unified confluence across Technical, SMC, and Macro models...</p>
               </div>
 
@@ -1265,7 +1270,7 @@
               <div class="causes-grid">
                 <div class="cause-item">
                   <div class="cause-header">
-                    <span class="cause-agent-name">🤖 1. Technical Momentum Causes (មូលហេតុបច្ចេកទេស)</span>
+                    <span class="cause-agent-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg> 1. Technical Momentum Causes (មូលហេតុបច្ចេកទេស)</span>
                     <span class="agent-bias-badge badge-neutral" id="cause1-bias">NEUTRAL</span>
                   </div>
                   <ul class="cause-bullets" id="cause1-bullets">
@@ -1275,7 +1280,7 @@
 
                 <div class="cause-item">
                   <div class="cause-header">
-                    <span class="cause-agent-name">🏛️ 2. Institutional SMC Causes (មូលហេតុរចនាសម្ព័ន្ធស្ថាប័ន)</span>
+                    <span class="cause-agent-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-layers"></use></svg> 2. Institutional SMC Causes (មូលហេតុរចនាសម្ព័ន្ធស្ថាប័ន)</span>
                     <span class="agent-bias-badge badge-neutral" id="cause2-bias">NEUTRAL</span>
                   </div>
                   <ul class="cause-bullets" id="cause2-bullets">
@@ -1285,7 +1290,7 @@
 
                 <div class="cause-item">
                   <div class="cause-header">
-                    <span class="cause-agent-name">🌐 3. Macroeconomic & DXY Causes (មូលហេតុម៉ាក្រូសេដ្ឋកិច្ច)</span>
+                    <span class="cause-agent-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg> 3. Macroeconomic & DXY Causes (មូលហេតុម៉ាក្រូសេដ្ឋកិច្ច)</span>
                     <span class="agent-bias-badge badge-neutral" id="cause3-bias">NEUTRAL</span>
                   </div>
                   <ul class="cause-bullets" id="cause3-bullets">
@@ -1295,7 +1300,7 @@
 
                 <div class="cause-item">
                   <div class="cause-header">
-                    <span class="cause-agent-name">🛡️ 4. Risk & Safety Audit Causes (មូលហេតុគ្រប់គ្រងហានិភ័យ)</span>
+                    <span class="cause-agent-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> 4. Risk & Safety Audit Causes (មូលហេតុគ្រប់គ្រងហានិភ័យ)</span>
                     <span class="agent-bias-badge badge-neutral" id="cause4-bias">WAIT</span>
                   </div>
                   <ul class="cause-bullets" id="cause4-bullets">
@@ -1306,12 +1311,12 @@
 
               <!-- Pre-Execution Safety Verification Checklist -->
               <div class="pretrade-checklist">
-                <span class="checklist-title">🛡️ <span id="t-chk-title">Pre-Execution Safety Checklist:</span></span>
+                <span class="checklist-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> <span id="t-chk-title">Pre-Execution Safety Checklist:</span></span>
                 <div class="checklist-items">
-                  <span class="chk-pill" id="chk-trend">⚪ HTF Trend Alignment</span>
-                  <span class="chk-pill" id="chk-smc">⚪ SMC Liquidity / OTE</span>
-                  <span class="chk-pill" id="chk-macro">⚪ Macro Dollar Bias</span>
-                  <span class="chk-pill" id="chk-rr">⚪ Configured R:R Floor</span>
+                  <span class="chk-pill" id="chk-trend"><span class="status-beacon is-idle"></span> HTF Trend Alignment</span>
+                  <span class="chk-pill" id="chk-smc"><span class="status-beacon is-idle"></span> SMC Liquidity / OTE</span>
+                  <span class="chk-pill" id="chk-macro"><span class="status-beacon is-idle"></span> Macro Dollar Bias</span>
+                  <span class="chk-pill" id="chk-rr"><span class="status-beacon is-idle"></span> Configured R:R Floor</span>
                 </div>
               </div>
             </div>
@@ -1351,7 +1356,7 @@
                 </div>
               </div>
               <div class="invalidation-box">
-                <span class="inval-label">⚠️ <span id="t-inval-label">Invalidation Condition:</span></span>
+                <span class="inval-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-alert-triangle"></use></svg> <span id="t-inval-label">Invalidation Condition:</span></span>
                 <span class="inval-text" id="exec-inval">Awaiting setup calculation...</span>
               </div>
             </div>
@@ -1359,7 +1364,7 @@
             <!-- Bilingual Intelligence Report -->
             <div class="card mt-16">
               <div class="card-header">
-                <div class="card-title">📄 <span id="t-report-title">Intelligence Report (English & Khmer)</span></div>
+                <div class="card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-file-text"></use></svg> <span id="t-report-title">Intelligence Report (English & Khmer)</span></div>
                 <button class="btn btn-outline btn-copy" onclick="copyReport(event)">
                   <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-copy"></use></svg>
                   <span data-en="Copy Report" data-kh="ចម្លងរបាយការណ៍">Copy Report</span>
@@ -1564,7 +1569,7 @@
             </table>
             <!-- Strategy Backtest Quick Trigger -->
             <div class="backtest-quick-box mt-16">
-              <div class="card-title">🔬 <span id="t-backtest-title">Strategy Backtest</span></div>
+              <div class="card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-microscope"></use></svg> <span id="t-backtest-title">Strategy Backtest</span></div>
               <button class="btn btn-outline btn-full mt-8" onclick="runBacktestAction(event)">
                 <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-play"></use></svg>
                 <span data-en="Run XAUUSD Backtest" data-kh="សាកល្បងយុទ្ធសាស្ត្រ XAUUSD">Run XAUUSD Backtest</span>
@@ -1593,7 +1598,7 @@
       <div class="overlay-card">
         <div class="overlay-header">
           <div>
-            <div class="overlay-title">💬 <span id="t-debate-title">AI Agents Round-Table Debate & Cross-Examination (AI ជជែកពិភាក្សាគ្នាទៅវិញទៅមក)</span></div>
+            <div class="overlay-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-message-square"></use></svg> <span id="t-debate-title">AI Agents Round-Table Debate & Cross-Examination (AI ជជែកពិភាក្សាគ្នាទៅវិញទៅមក)</span></div>
             <div class="overlay-subtitle" id="t-debate-sub">Dynamic multi-turn adversarial dialogue among Technical, SMC, Macro, and Risk Agents</div>
           </div>
           <div class="overlay-header-actions">
@@ -1615,7 +1620,7 @@
         </div>
 
         <div class="debate-verdict-card" id="debate-verdict-card">
-          <div class="card-title">⚖️ <span id="t-verdict-title">Final Risk Arbiter Ruling & Decision:</span></div>
+          <div class="card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> <span id="t-verdict-title">Final Risk Arbiter Ruling & Decision:</span></div>
           <p id="debate-verdict-text" class="debate-verdict-text">
             Awaiting agent consensus debate conclusion...
           </p>
@@ -1628,7 +1633,7 @@
       <div class="overlay-card">
         <div class="overlay-header">
           <div>
-            <div class="overlay-title">🧠 <span id="t-train-title">Autonomous Self-Training & Reinforcement Learning (ប្រព័ន្ធបណ្តុះបណ្តាលខ្លួនឯង)</span></div>
+            <div class="overlay-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-brain"></use></svg> <span id="t-train-title">Autonomous Self-Training & Reinforcement Learning (ប្រព័ន្ធបណ្តុះបណ្តាលខ្លួនឯង)</span></div>
             <div class="overlay-subtitle" id="t-train-sub">Continuous Brier Score Calibration & Dynamic Agent Weight Matrix Optimization</div>
           </div>
           <div class="overlay-header-actions">
@@ -1663,12 +1668,12 @@
         </div>
 
         <div class="card mt-20 card-subtle">
-          <div class="card-title card-title-spaced">📊 <span id="t-weights-title">Dynamic Multi-Agent Ensemble Voting Weights</span></div>
+          <div class="card-title card-title-spaced"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bar-chart"></use></svg> <span id="t-weights-title">Dynamic Multi-Agent Ensemble Voting Weights</span></div>
           <div id="agent-weights-container"></div>
         </div>
 
         <div class="card mt-20 card-subtle">
-          <div class="card-title card-title-spaced">🏆 <span id="t-scorecard-title">Agent Performance & Accuracy Scorecard</span></div>
+          <div class="card-title card-title-spaced"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-trophy"></use></svg> <span id="t-scorecard-title">Agent Performance & Accuracy Scorecard</span></div>
           <table class="autofix-table">
             <thead>
               <tr>
@@ -1692,7 +1697,7 @@
       <div class="overlay-card">
         <div class="overlay-header">
           <div>
-            <div class="overlay-title">🛠️ <span id="t-autofix-title">Alert-Auto-Fix & Autonomous Self-Healing Sentinel (ប្រព័ន្ធដោះស្រាយបញ្ហាស្វ័យប្រវត្ត)</span></div>
+            <div class="overlay-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sliders"></use></svg> <span id="t-autofix-title">Alert-Auto-Fix & Autonomous Self-Healing Sentinel (ប្រព័ន្ធដោះស្រាយបញ្ហាស្វ័យប្រវត្ត)</span></div>
             <div class="overlay-subtitle" id="t-autofix-sub">Zero-Downtime Autonomous Remediation for Feeds, Real LLMs & Drawdown Thresholds</div>
           </div>
           <div class="overlay-header-actions">
@@ -1709,29 +1714,29 @@
 
         <div class="subsystems-grid">
           <div class="subsystem-box">
-            <div class="subsystem-name">📡 Market Feeds</div>
+            <div class="subsystem-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-activity"></use></svg> Market Feeds</div>
             <div class="subsystem-status-val" id="subsys-feeds">NOT CHECKED</div>
           </div>
           <div class="subsystem-box">
-            <div class="subsystem-name">🤖 Cloud LLM providers</div>
+            <div class="subsystem-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg> Cloud LLM providers</div>
             <div class="subsystem-status-val" id="subsys-llm">NOT CHECKED</div>
           </div>
           <div class="subsystem-box">
-            <div class="subsystem-name">🛡️ Risk Guard</div>
+            <div class="subsystem-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> Risk Guard</div>
             <div class="subsystem-status-val" id="subsys-risk">CONFIGURED RISK POLICY</div>
           </div>
           <div class="subsystem-box">
-            <div class="subsystem-name">💾 Database WAL</div>
+            <div class="subsystem-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-database"></use></svg> Database WAL</div>
             <div class="subsystem-status-val" id="subsys-db">NOT CHECKED</div>
           </div>
           <div class="subsystem-box">
-            <div class="subsystem-name">⚡ Make Webhook</div>
+            <div class="subsystem-name"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> Make Webhook</div>
             <div class="subsystem-status-val" id="subsys-webhook">NOT CHECKED</div>
           </div>
         </div>
 
         <div class="card card-subtle mt-20">
-          <div class="card-title card-title-spaced">📋 <span id="t-autofix-stream-title">Live Incident Stream & Auto-Remediation Log</span></div>
+          <div class="card-title card-title-spaced"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-file-text"></use></svg> <span id="t-autofix-stream-title">Live Incident Stream & Auto-Remediation Log</span></div>
           <table class="autofix-table">
             <thead>
               <tr>
@@ -1755,7 +1760,7 @@
       <div class="overlay-card">
         <div class="overlay-header">
           <div>
-            <div class="overlay-title">📅 <span id="t-macro-title">High-Impact Economic Calendar & News</span></div>
+            <div class="overlay-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-calendar"></use></svg> <span id="t-macro-title">High-Impact Economic Calendar & News</span></div>
             <div class="overlay-subtitle" id="t-macro-sub">FOMC, PPI, CPI, NFP · Live Countdown & News Blackout</div>
             <div id="calendar-source-status" class="overlay-subtitle" aria-live="polite">Connecting to economic calendar…</div>
           </div>
@@ -1773,7 +1778,7 @@
 
         <!-- Pre-News Blackout Alert Banner -->
         <div id="macro-blackout-banner" class="macro-blackout-banner">
-          <div class="blackout-title">⚠️ <span id="blackout-headline">NEWS BLACKOUT ACTIVE</span></div>
+          <div class="blackout-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-alert-triangle"></use></svg> <span id="blackout-headline">NEWS BLACKOUT ACTIVE</span></div>
           <div class="blackout-desc" id="blackout-desc">Imminent catalyst detected. Trading locked for capital protection.</div>
         </div>
 
@@ -1785,7 +1790,7 @@
         <!-- Live Breaking Financial Headlines -->
         <div class="live-news-section mt-20">
           <div class="live-news-header">
-            <span>⚡ <b id="t-live-news-label">Live Macro News Headlines</b></span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> <b id="t-live-news-label">Live Macro News Headlines</b></span>
             <span class="live-pulse-dot"></span>
           </div>
           <div id="live-macro-news-container" class="live-news-list"></div>
@@ -1798,7 +1803,7 @@
       <div class="overlay-card">
         <div class="overlay-header">
           <div>
-            <div class="overlay-title">💼 <span id="t-portfolio-title">Paper Portfolio & Health Audit</span></div>
+            <div class="overlay-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-briefcase"></use></svg> <span id="t-portfolio-title">Paper Portfolio & Health Audit</span></div>
               <div class="overlay-subtitle">Configured Risk Protection & System Health Audit</div>
           </div>
           <button class="btn-close-overlay" onclick="togglePortfolioDrawer()">
@@ -1810,7 +1815,7 @@
         <!-- Service Health Audit -->
         <div class="card mt-16">
           <div class="card-header">
-            <div class="card-title">🛡 <span id="t-health-title">Service Health Audit</span></div>
+            <div class="card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> <span id="t-health-title">Service Health Audit</span></div>
           </div>
           <div class="health-list">
             <div class="health-row"><span>Market Feeds:</span> <b class="val-gold" id="h-feeds">NOT CHECKED</b></div>
@@ -1886,7 +1891,7 @@
           <!-- Left Spotlight: Current Qualified Setup -->
           <div class="section-card">
             <div class="section-card-title">
-              <span>🎯 Institutional Trade Setup Spotlight</span>
+              <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-target"></use></svg> Institutional Trade Setup Spotlight</span>
               <span class="provider-pill" id="ov-setup-status-badge">EVALUATING</span>
             </div>
             <div id="ov-setup-card-content">
@@ -1897,7 +1902,7 @@
           <!-- Right Spotlight: Live Market Universe Quick Tape -->
           <div class="section-card">
             <div class="section-card-title">
-              <span>📊 Real-Time Market Universe</span>
+              <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bar-chart"></use></svg> Real-Time Market Universe</span>
               <button class="btn btn-outline btn-xs" onclick="switchNavPane('markets')">View All (21+)</button>
             </div>
             <div class="section-table-wrap">
@@ -1922,7 +1927,7 @@
         <!-- Recent Telegram Alerts Stream -->
         <div class="section-card mt-20">
           <div class="section-card-title">
-            <span>✈ Recent Telegram Alerts & Dispatches</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-send"></use></svg> Recent Telegram Alerts & Dispatches</span>
             <button class="btn btn-outline btn-xs" onclick="switchNavPane('telegram')">Configure Bot</button>
           </div>
           <div id="ov-telegram-stream" class="telegram-stream-box">
@@ -1969,7 +1974,7 @@
         <section class="market-explorer-card" aria-labelledby="market-explorer-title">
           <div class="market-explorer-heading">
             <div>
-              <h2 id="market-explorer-title">🔎 Market Explorer · ស្វែងរកទីផ្សារ</h2>
+              <h2 id="market-explorer-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-search"></use></svg> Market Explorer · ស្វែងរកទីផ្សារ</h2>
               <p>Choose a provider-supported symbol for your own analysis. This does not create or send a Telegram signal. · ជ្រើសទ្រព្យដែល provider គាំទ្រ ដើម្បីវិភាគផ្ទាល់ខ្លួន។ វាមិនបង្កើត ឬផ្ញើសញ្ញា Telegram ទេ។</p>
             </div>
             <button class="btn btn-outline btn-sm" type="button" onclick="refreshMarketExplorer()">
@@ -2237,7 +2242,7 @@
         <div class="section-grid-2col">
           <div class="section-card">
             <div class="section-card-title">
-              <span>🎯 Target Hit Rates & R:R Breakdown</span>
+              <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-target"></use></svg> Target Hit Rates & R:R Breakdown</span>
             </div>
             <div class="health-list">
               <div class="health-row"><span>Take Profit 1 (TP1) Hit Rate:</span> <b class="val-green" id="stat-tp1-rate">--</b></div>
@@ -2250,7 +2255,7 @@
 
           <div class="section-card">
             <div class="section-card-title">
-              <span>🛡 Data Completeness & Methodology</span>
+              <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> Data Completeness & Methodology</span>
             </div>
             <div class="text-sm text-secondary lh-16">
               <p><b>Institutional Grading Rule:</b> All metrics are calculated exclusively from verified signals saved in PostgreSQL database. Unfavorable candles that touch both Stop Loss and Take Profit within the same candle are graded with conservative execution rules.</p>
@@ -2261,7 +2266,7 @@
 
         <div class="section-card">
           <div class="section-card-title">
-            <span>📋 Performance by Symbol, Timeframe & Strategy Version</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-file-text"></use></svg> Performance by Symbol, Timeframe & Strategy Version</span>
           </div>
           <div class="section-table-wrap">
             <table class="section-table">
@@ -2424,7 +2429,7 @@
 
         <div class="section-card mt-20">
           <div class="section-card-title">
-            <span>🚀 Connect Your Windows Exness MT5 in 30 Seconds</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-plug"></use></svg> Connect Your Windows Exness MT5 in 30 Seconds</span>
           </div>
           <div class="bridge-instruction-box">
             <ol class="bib-steps lh-18">
@@ -2530,7 +2535,7 @@
         </div>
 
         <div class="section-card mt-20" id="server-risk-settings-card">
-          <div class="section-card-title">🛡️ Account Risk Limits · ដែនកំណត់ហានិភ័យគណនី</div>
+          <div class="section-card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> Account Risk Limits · ដែនកំណត់ហានិភ័យគណនី</div>
           <p class="settings-help">Saved account rules are applied to signal analysis and the final risk gate. Sign in to load or save them.</p>
           <div class="settings-form-grid">
             <div class="settings-field"><label class="settings-label" for="setting-server-risk-mode">Risk profile</label><select id="setting-server-risk-mode" class="settings-select"><option value="CONSERVATIVE">Conservative</option><option value="BALANCED">Balanced</option><option value="AGGRESSIVE">Aggressive</option><option value="CUSTOM">Custom</option></select></div>
@@ -2559,7 +2564,7 @@
         <!-- ANYROUTER INFERENCE GATEWAY & MODEL DISCOVERY -->
         <div class="section-card mt-20" id="card-anyrouter-discovery">
           <div class="section-card-title flex-between">
-            <span>🌐 AnyRouter Gateway & Dynamic Model Discovery</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg> AnyRouter Gateway & Dynamic Model Discovery</span>
             <div class="flex-row gap-10 align-center">
               <span class="badge" id="anyrouter-status-badge">Checking...</span>
               <span class="badge badge-outline" id="anyrouter-budget-badge">Budget: $10.00</span>
@@ -2614,9 +2619,9 @@
         <div class="section-card mt-20" id="card-freellmapi-gateway">
           <div class="section-card-title flex-between">
             <div class="flex-row gap-10 align-center">
-              <span class="text-title-lg">🌐 FreeLLMAPI Unified Open-Source Fleet</span>
+              <span class="text-title-lg"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg> FreeLLMAPI Unified Open-Source Fleet</span>
               <a href="https://github.com/tashfeenahmed/freellmapi" target="_blank" rel="noopener noreferrer" class="badge badge-outline badge-no-underline">
-                ⭐ github.com/tashfeenahmed/freellmapi
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-star"></use></svg> github.com/tashfeenahmed/freellmapi
               </a>
             </div>
             <div class="flex-row gap-10 align-center">
@@ -2626,7 +2631,7 @@
           <div class="p-15">
             <div class="freellmapi-banner">
               <div class="freellmapi-banner-title">
-                💡 Optional FreeLLMAPI Provider Proxy / ច្រកភ្ជាប់ម៉ូដែល AI តាមការកំណត់
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sparkles"></use></svg> Optional FreeLLMAPI Provider Proxy / ច្រកភ្ជាប់ម៉ូដែល AI តាមការកំណត់
               </div>
               <p class="freellmapi-banner-p">
                 <strong>English:</strong> FreeLLMAPI can route requests through configured provider keys using an OpenAI-compatible interface. It is disabled until an administrator configures it. Local Docker runs only while your machine is on; cloud availability depends on the host plan, and free plans may sleep.
@@ -2698,7 +2703,7 @@
         <!-- MULTI-AGENT ROLE ASSIGNMENT MATRIX -->
         <div class="section-card mt-20" id="card-anyrouter-roles">
           <div class="section-card-title flex-between">
-            <span>🤖 Multi-Agent Model Router & Role Registry</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg> Multi-Agent Model Router & Role Registry</span>
             <button class="btn btn-gold btn-sm" onclick="saveAnyRouterRoles()">
               <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-save"></use></svg>
               <span>Save Role Assignments</span>
@@ -2738,7 +2743,7 @@
         <!-- AGENT CONTROL CENTER & DEEP MULTI-AGENT ANALYSIS -->
         <div class="section-card mt-20" id="card-agent-control-center">
           <div class="section-card-title flex-between">
-            <span>🛡 Agent Control Center & Institutional Deep Analysis</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg> Agent Control Center & Institutional Deep Analysis</span>
             <div class="flex-row gap-10 align-center">
               <select id="deep-analysis-symbol" class="settings-select select-compact" title="Select Market Symbol for Deep Analysis" aria-label="Select Market Symbol for Deep Analysis">
                 <option value="XAUUSD">XAUUSD (Gold)</option>
@@ -2887,7 +2892,7 @@
         <!-- 1-Click VIP Grant Box -->
         <div class="section-card mt-20">
           <div class="section-card-title">
-            <span>⚡ 1-Click Grant Access & Generate Auto-Expiring Invite Link</span>
+            <span><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> 1-Click Grant Access & Generate Auto-Expiring Invite Link</span>
           </div>
           <div class="vip-grant-form-grid">
             <div class="vip-input-wrap">
@@ -3295,24 +3300,24 @@
   <div class="modal-backdrop modal-hidden" id="developer-profile-modal">
     <div class="modal-card dev-modal-card">
       <div class="modal-header">
-        <div class="modal-title">👨‍💻 <span>System Architect & Developer Profile</span></div>
+        <div class="modal-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-user"></use></svg> <span>System Architect & Developer Profile</span></div>
         <button class="modal-close-btn" onclick="closeDeveloperModal()" aria-label="Close"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg></button>
       </div>
 
       <div class="dev-hero-section">
         <div class="dev-hero-avatar-wrap">
-          <span class="dev-hero-avatar">👨‍💻</span>
+          <span class="dev-hero-avatar"><svg class="zyrox-ico" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-terminal"></use></svg></span>
         </div>
         <div class="dev-hero-text">
           <h3>Heng Taikry</h3>
-          <div class="dev-hero-title">👑 Lead Systems Architect & Quantitative Trading Engineer</div>
-          <div class="dev-hero-location">🇰🇭 Phnom Penh, Cambodia · 🟢 Available for Deployments & Customization</div>
+          <div class="dev-hero-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-crown"></use></svg> Lead Systems Architect & Quantitative Trading Engineer</div>
+          <div class="dev-hero-location">Phnom Penh, Cambodia · <span class="status-beacon is-bull"></span> Available for Deployments & Customization</div>
         </div>
       </div>
 
       <div class="dev-contact-grid">
         <div class="dev-contact-card">
-          <div class="dev-card-label">✈ Telegram Direct</div>
+          <div class="dev-card-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-send"></use></svg> Telegram Direct</div>
           <div class="dev-card-val">0968288832</div>
           <div class="dev-action-btn-row">
             <a href="https://t.me/+855968288832" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-xs">
@@ -3326,7 +3331,7 @@
           </div>
         </div>
         <div class="dev-contact-card">
-          <div class="dev-card-label">📱 Direct Phone / Call</div>
+          <div class="dev-card-label"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-smartphone"></use></svg> Direct Phone / Call</div>
           <div class="dev-card-val">+855 96 828 8832</div>
           <div class="dev-action-btn-row">
             <a href="tel:+855968288832" class="btn btn-outline btn-xs">
@@ -3446,7 +3451,7 @@
         <div class="vip-tier-grid">
           <!-- Starter Plan -->
           <div class="vip-tier-card">
-            <span class="vip-card-badge badge-pro">🌱 STARTER</span>
+            <span class="vip-card-badge badge-pro"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sparkles"></use></svg> STARTER</span>
             <div class="vip-card-price">$9</div>
             <div class="vip-card-period">/ Month (ប្រចាំខែ)</div>
             <ul class="vip-perks-list">
@@ -3461,7 +3466,7 @@
 
           <!-- Pro Trader Plan -->
           <div class="vip-tier-card featured">
-            <span class="vip-card-badge badge-vip">🚀 PRO TRADER</span>
+            <span class="vip-card-badge badge-vip"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-rocket"></use></svg> PRO TRADER</span>
             <div class="vip-card-price">$29</div>
             <div class="vip-card-period">/ Month ($278/yr · Save 20%)</div>
             <ul class="vip-perks-list">
@@ -3476,7 +3481,7 @@
 
           <!-- Institutional Premium -->
           <div class="vip-tier-card">
-            <span class="vip-card-badge badge-lifetime">👑 INSTITUTIONAL PREMIUM</span>
+            <span class="vip-card-badge badge-lifetime"><svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-crown"></use></svg> INSTITUTIONAL PREMIUM</span>
             <div class="vip-card-price">$79</div>
             <div class="vip-card-period">/ Month ($758/yr · Save 20%)</div>
             <ul class="vip-perks-list">
@@ -3491,10 +3496,10 @@
         </div>
 
         <div class="vip-payment-box">
-          <div class="vip-payment-title">💳 Need Annual Plans (Save 20%) or Invoice History?</div>
+          <div class="vip-payment-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-credit-card"></use></svg> Need Annual Plans (Save 20%) or Invoice History?</div>
           <div class="vip-payment-grid">
             <div><a href="/billing" class="btn btn-gold btn-xs zyrox-vip-cta-link">Open Full Billing &amp; Bakong KHQR Portal →</a></div>
-            <div>👨‍💻 <b>Support &amp; Architect:</b> <span class="vip-code-gold">Heng Taikry (@heng_taikry)</span></div>
+            <div><b>Support &amp; Architect:</b> <span class="vip-code-gold">Heng Taikry (@heng_taikry)</span></div>
           </div>
         </div>
       </div>
@@ -3791,7 +3796,7 @@
   <!-- Taikry Professional Interactive Chart Workspace Controller -->
   <script src="chart.js?v=6.1.1"></script>
   <div id="schema-studio-root"></div>
-  <script src="app.js?v=6.2.2"></script>
+  <script src="app.js?v=6.3.1"></script>
   <script src="schema_designer.js?v=6.2.2"></script>
   <!-- ZYROX AI V6.2.1 Interactive Dashboard Tutorial & Spotlight Controller -->
   <script src="tutorial.js?v=6.2.2"></script>
@@ -3831,7 +3836,7 @@
       <div class="modal-card zyrox-journal-modal-card">
         <div class="modal-header journal-modal-header">
           <div class="journal-title-wrap">
-            <span class="journal-header-icon">📖</span>
+            <span class="journal-header-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-book-open"></use></svg></span>
             <div>
               <div class="modal-title" id="journal-modal-title">ZYROX AI Trading Journal & PnL Analytics</div>
               <div class="journal-sub-title">សៀវភៅកត់ត្រាការជួញដូរអាជីព · Institutional Performance & Emotion Ledger</div>
@@ -3918,7 +3923,7 @@
 
         <div class="zyrox-settings-content">
           <!-- 1. Profile Details -->
-          <div class="zyrox-settings-section-title">👤 Personal Details</div>
+          <div class="zyrox-settings-section-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-user"></use></svg> Personal Details</div>
           <div class="vip-grant-form-grid">
             <div class="vip-input-wrap">
               <label class="vip-input-label" for="acc-fullname">Full Name</label>
@@ -3952,7 +3957,7 @@
           </div>
 
           <!-- 2. Password Security -->
-          <div class="zyrox-settings-section-title">🔑 Change Account Password</div>
+          <div class="zyrox-settings-section-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-key"></use></svg> Change Account Password</div>
           <div class="vip-grant-form-grid grid-2col-mt10">
             <div class="vip-input-wrap">
               <label class="vip-input-label" for="acc-old-pass">Current Password</label>
@@ -3971,7 +3976,7 @@
           </div>
 
           <!-- 3. Telegram Intelligence Pairing -->
-          <div class="zyrox-settings-section-title">✈️ Telegram Intelligence Webhook</div>
+          <div class="zyrox-settings-section-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-send"></use></svg> Telegram Intelligence Webhook</div>
           <div id="saas-telegram-status-badge-wrap" class="mb-10">
             <span class="badge badge-telegram-unlinked" id="saas-telegram-status-badge">NOT LINKED</span>
           </div>
@@ -4045,7 +4050,7 @@
           </div>
 
           <!-- 4. Danger Zone -->
-          <div class="zyrox-settings-section-title text-danger">⚠️ Danger Zone</div>
+          <div class="zyrox-settings-section-title text-danger"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-alert-triangle"></use></svg> Danger Zone</div>
           <div class="flex-between align-center danger-zone-row">
             <div>
               <div class="danger-zone-title">Sign Out All Sessions</div>
@@ -4102,7 +4107,7 @@
 
         <!-- Step Icon & Title -->
         <div class="tutorial-card-title-row">
-          <span class="tutorial-step-icon" id="tutorial-step-icon">📊</span>
+          <span class="tutorial-step-icon" id="tutorial-step-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bar-chart"></use></svg></span>
           <div>
             <h3 class="tutorial-card-title" id="tutorial-card-title">1. Dashboard Overview</h3>
             <div class="tutorial-card-subtitle" id="tutorial-card-subtitle">Real-time market intelligence workspace</div>
@@ -4134,6 +4139,23 @@
               <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-arrow-right"></use></svg>
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="zyrox-cmd-backdrop" class="zyrox-cmd-backdrop cmd-hidden" role="dialog" aria-modal="true" aria-labelledby="zyrox-cmd-input" onclick="if(event.target===this) closeCommandPalette()">
+      <div class="zyrox-cmd-modal">
+        <div class="zyrox-cmd-search-row">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#00D99A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-search"></use></svg>
+          <input type="text" id="zyrox-cmd-input" class="zyrox-cmd-input" autocomplete="off" spellcheck="false" placeholder="Jump to symbol (XAUUSD, BTCUSDT), workspace, or action..." oninput="filterCommandPalette(this.value)">
+          <button type="button" class="modal-close-btn" onclick="closeCommandPalette()" aria-label="Close Command Palette">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+          </button>
+        </div>
+        <div id="zyrox-cmd-results" class="zyrox-cmd-results"></div>
+        <div class="zyrox-cmd-footer">
+          <span id="zyrox-cmd-hint">Navigate with Up/Down · Enter to run · Esc to close</span>
+          <span>ZYROX AI Terminal</span>
         </div>
       </div>
     </div>
