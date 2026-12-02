@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Super Administrator Governance</title>
-  <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.1">
+  <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.2">
+  <script src="/dashboard/assets/icons/icons.js?v=6.2.2" defer></script>
   <style>
     :root {
       --bg-dark: #06090c;
@@ -109,6 +110,9 @@
       margin-bottom: 24px;
     }
     .super-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       background: none;
       border: none;
       color: var(--text-muted);
@@ -117,7 +121,10 @@
       font-weight: 600;
       cursor: pointer;
       position: relative;
-      transition: color 0.2s;
+      transition: color 0.2s ease;
+    }
+    .super-tab:hover {
+      color: var(--text-main);
     }
     .super-tab.active {
       color: var(--super-accent);
@@ -206,26 +213,38 @@
       color: var(--danger);
     }
     .btn-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       background: #171124;
       border: 1px solid #4a2872;
       color: var(--super-accent);
       font-size: 12px;
       font-weight: 600;
-      padding: 6px 14px;
-      border-radius: 6px;
+      padding: 7px 14px;
+      border-radius: 8px;
       cursor: pointer;
-      transition: 0.2s;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
     }
     .btn-action:hover {
       background: #271642;
+      border-color: var(--super-accent);
+      transform: translateY(-1px);
+    }
+    .btn-action:focus-visible {
+      outline: 2px solid rgba(168, 85, 247, 0.55);
+      outline-offset: 2px;
     }
     .btn-save {
-      background: var(--super-accent);
+      background: linear-gradient(135deg, #a855f7, #7e22ce);
       color: #fff;
-      border: none;
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      box-shadow: 0 4px 14px rgba(168, 85, 247, 0.25);
     }
     .btn-save:hover {
-      background: #9333ea;
+      background: linear-gradient(135deg, #b975fa, #9333ea);
     }
     .badge-secret {
       background: rgba(239, 68, 68, 0.15);
@@ -259,21 +278,30 @@
   <header class="super-nav">
     <div class="brand-title">
       <a href="/dashboard/" class="nav-brand-link">
-        <span class="brand-super-icon">⚡</span> ZYROX AI
+        <span class="brand-super-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-crown"></use></svg></span> ZYROX AI
       </a>
       <span class="badge-super" data-i18n="badge_super">Super Admin Governance</span>
     </div>
     <div class="nav-user-actions">
-      <button type="button" class="btn-action" id="super-lang-btn" onclick="toggleSuperLanguage()">ភាសាខ្មែរ</button>
+      <button type="button" class="btn-action" id="super-lang-btn" onclick="toggleSuperLanguage()">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg>
+        <span id="super-lang-label">ភាសាខ្មែរ</span>
+      </button>
       <span id="super-admin-display" class="nav-user-text" data-i18n="verifying_master">Verifying master credentials...</span>
-      <a href="/admin" class="btn-action nav-link-btn" data-i18n="ops_admin">Operations Admin</a>
-      <a href="/dashboard/" class="btn-action nav-link-btn" data-i18n="back_trading">Back to Trading</a>
+      <a href="/admin" class="btn-action nav-link-btn">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sliders"></use></svg>
+        <span data-i18n="ops_admin">Operations Admin</span>
+      </a>
+      <a href="/dashboard/" class="btn-action nav-link-btn">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-arrow-left"></use></svg>
+        <span data-i18n="back_trading">Back to Trading</span>
+      </a>
     </div>
   </header>
 
   <main class="super-container">
     <div class="security-banner">
-      <span class="security-banner-icon">🛡️</span>
+      <span class="security-banner-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg></span>
       <div>
         <strong class="security-banner-title" data-i18n="sec_title">Restricted Governance Zone</strong>
         <div class="security-banner-subtitle" data-i18n="sec_sub">
@@ -283,18 +311,33 @@
     </div>
 
     <nav class="super-tabs">
-      <button class="super-tab active" onclick="switchSuperTab('tab-admin-mgmt')" data-i18n="tab_admins">Administrator Governance</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-flags')" data-i18n="tab_flags">Feature Flags & Rollouts</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-settings')" data-i18n="tab_settings">System Settings & Secrets</button>
-      <button class="super-tab" onclick="switchSuperTab('tab-ai-providers')" data-i18n="tab_providers">AI Model Providers</button>
+      <button class="super-tab active" onclick="switchSuperTab('tab-admin-mgmt')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-users"></use></svg>
+        <span data-i18n="tab_admins">Administrator Governance</span>
+      </button>
+      <button class="super-tab" onclick="switchSuperTab('tab-flags')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sliders"></use></svg>
+        <span data-i18n="tab_flags">Feature Flags &amp; Rollouts</span>
+      </button>
+      <button class="super-tab" onclick="switchSuperTab('tab-settings')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-lock"></use></svg>
+        <span data-i18n="tab_settings">System Settings &amp; Secrets</span>
+      </button>
+      <button class="super-tab" onclick="switchSuperTab('tab-ai-providers')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-cpu"></use></svg>
+        <span data-i18n="tab_providers">AI Model Providers</span>
+      </button>
     </nav>
 
     <!-- TAB 1: ADMIN GOVERNANCE -->
     <section id="tab-admin-mgmt" class="tab-content active">
       <div class="card-block">
         <div class="card-header">
-          <span class="card-header-title">Platform Administrators & Role Delegation</span>
-          <button class="btn-action btn-save" onclick="promptPromoteUser()">+ Delegate Administrator</button>
+          <span class="card-header-title">Platform Administrators &amp; Role Delegation</span>
+          <button class="btn-action btn-save" onclick="promptPromoteUser()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-plus"></use></svg>
+            <span>Delegate Administrator</span>
+          </button>
         </div>
         <table class="data-table">
           <thead>
@@ -318,8 +361,11 @@
     <section id="tab-flags" class="tab-content">
       <div class="card-block">
         <div class="card-header">
-          <span class="card-header-title">Canary Feature Toggles & Progressive Rollouts</span>
-          <button class="btn-action" onclick="loadFeatureFlags()">Refresh Flags</button>
+          <span class="card-header-title">Canary Feature Toggles &amp; Progressive Rollouts</span>
+          <button class="btn-action" onclick="loadFeatureFlags()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-refresh"></use></svg>
+            <span>Refresh Flags</span>
+          </button>
         </div>
         <table class="data-table">
           <thead>
@@ -343,8 +389,11 @@
     <section id="tab-settings" class="tab-content">
       <div class="card-block">
         <div class="card-header">
-          <span class="card-header-title">Runtime Configuration & Encrypted Key Store</span>
-          <button class="btn-action btn-save" onclick="promptAddSetting()">+ Add / Update Setting</button>
+          <span class="card-header-title">Runtime Configuration &amp; Encrypted Key Store</span>
+          <button class="btn-action btn-save" onclick="promptAddSetting()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-plus"></use></svg>
+            <span>Add / Update Setting</span>
+          </button>
         </div>
         <table class="data-table">
           <thead>
@@ -369,7 +418,10 @@
       <div class="card-block">
         <div class="card-header">
           <span class="card-header-title">Multi-Agent Intelligence Provider Routing</span>
-          <button class="btn-action" onclick="loadAIProviders()">Check Provider Status</button>
+          <button class="btn-action" onclick="loadAIProviders()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-activity"></use></svg>
+            <span>Check Provider Status</span>
+          </button>
         </div>
         <table class="data-table">
           <thead>
@@ -434,7 +486,10 @@
             <td>${a.permissions_count} permissions active</td>
             <td><span class="${a.is_active ? 'status-active' : 'status-suspended'}">${a.is_active ? 'ACTIVE' : 'SUSPENDED'}</span></td>
             <td>
-              <button class="btn-action" onclick="changeAdminRole(${a.id}, '${a.role}')">Change Role</button>
+              <button class="btn-action" onclick="changeAdminRole(${a.id}, '${a.role}')">
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-key"></use></svg>
+                <span>Change Role</span>
+              </button>
             </td>
           </tr>
         `).join('');
@@ -503,7 +558,10 @@
             <td><strong>${f.rollout_percentage}%</strong></td>
             <td><small class="text-muted-small">${Array.isArray(f.allowed_roles) ? f.allowed_roles.join(', ') : 'All'}</small></td>
             <td>
-              <button class="btn-action" onclick="editFlagRollout('${f.key}', ${f.rollout_percentage})">Edit %</button>
+              <button class="btn-action" onclick="editFlagRollout('${f.key}', ${f.rollout_percentage})">
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sliders"></use></svg>
+                <span>Edit %</span>
+              </button>
             </td>
           </tr>
         `).join('');
@@ -565,7 +623,10 @@
             <td>${s.description || '—'}</td>
             <td>${s.updated_at ? new Date(s.updated_at).toLocaleString() : '—'}</td>
             <td>
-              <button class="btn-action" onclick="promptEditSetting('${s.key}', ${s.is_secret})">Edit</button>
+              <button class="btn-action" onclick="promptEditSetting('${s.key}', ${s.is_secret})">
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-edit"></use></svg>
+                <span>Edit</span>
+              </button>
             </td>
           </tr>
         `).join('');
@@ -670,7 +731,7 @@
         const key = el.getAttribute("data-i18n");
         if (dict[key]) el.textContent = dict[key];
       });
-      const btn = document.getElementById("super-lang-btn");
+      const btn = document.getElementById("super-lang-label");
       if (btn) btn.textContent = superLang === "kh" ? "English" : "ភាសាខ្មែរ";
     }
     function toggleSuperLanguage() {

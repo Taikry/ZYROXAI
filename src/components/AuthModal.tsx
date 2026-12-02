@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../hooks/useLanguage';
-import { X, Lock, Mail, User as UserIcon, Send, AlertCircle, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
+import { X, Lock, Mail, User as UserIcon, Send, AlertCircle, CheckCircle2, Loader2, ArrowRight, Smartphone } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -305,15 +305,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onClick={() => setShowPhoneOtp(!showPhoneOtp)}
             className="w-full py-2 px-4 rounded-xl bg-transparent hover:bg-white/5 border border-white/10 text-[#87938D] hover:text-[#F5F8F6] text-xs font-mono flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            <span>📱 {showPhoneOtp ? (isKhmer ? 'លាក់ការផ្ទៀងផ្ទាត់លេខទូរស័ព្ទ' : 'Hide Phone Verification') : (isKhmer ? 'ចូលប្រើជាមួយលេខទូរស័ព្ទ (Phone SMS)' : 'Continue with Phone SMS OTP')}</span>
+            <Smartphone className="w-3.5 h-3.5 text-[#00E59B]" />
+            <span>{showPhoneOtp ? (isKhmer ? 'លាក់ការផ្ទៀងផ្ទាត់លេខទូរស័ព្ទ' : 'Hide Phone Verification') : (isKhmer ? 'ចូលប្រើជាមួយលេខទូរស័ព្ទ (Phone SMS)' : 'Continue with Phone SMS OTP')}</span>
           </button>
         </div>
 
         {/* Collapsible Phone OTP Form */}
         {showPhoneOtp && (
           <div className="mb-4 p-3.5 rounded-xl bg-[#050807] border border-[#00E59B]/30 space-y-3 animate-fade-in">
-            <span className="text-[11px] font-mono text-[#00E59B] font-bold block">
-              📱 {isKhmer ? 'ផ្ទៀងផ្ទាត់លេខទូរស័ព្ទ (SMS OTP)' : 'Phone SMS OTP Verification'}
+            <span className="text-[11px] font-mono text-[#00E59B] font-bold flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>{isKhmer ? 'ផ្ទៀងផ្ទាត់លេខទូរស័ព្ទ (SMS OTP)' : 'Phone SMS OTP Verification'}</span>
             </span>
             {!otpSent ? (
               <div className="flex gap-2">

@@ -530,18 +530,22 @@
     }
 
     // 6. Update buttons
+    const tIcon = (name, size = 14) => window.ZyroxIcons
+      ? window.ZyroxIcons.svg(name, { size })
+      : `<svg class="zyrox-ico" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${name}"></use></svg>`;
+
     const prevBtn = document.getElementById("tutorial-btn-prev");
     if (prevBtn) {
       prevBtn.disabled = index === 0;
-      prevBtn.textContent = isKhmer ? "← ត្រឡប់ក្រោយ" : "← Back";
+      prevBtn.innerHTML = `${tIcon("arrow-left", 14)}<span>${isKhmer ? "ត្រឡប់ក្រោយ" : "Back"}</span>`;
     }
 
     const nextBtn = document.getElementById("tutorial-btn-next");
     if (nextBtn) {
       const isLast = index === totalSteps - 1;
-      nextBtn.textContent = isLast
-        ? (isKhmer ? "✓ បញ្ចប់មគ្គុទ្ទេសក៍" : "✓ Finish Tour")
-        : (isKhmer ? "បន្ទាប់ →" : "Next →");
+      nextBtn.innerHTML = isLast
+        ? `${tIcon("check", 14)}<span>${isKhmer ? "បញ្ចប់មគ្គុទ្ទេសក៍" : "Finish Tour"}</span>`
+        : `<span>${isKhmer ? "បន្ទាប់" : "Next"}</span>${tIcon("arrow-right", 14)}`;
       nextBtn.onclick = isLast ? finishTutorialAction : nextTutorialStep;
     }
 

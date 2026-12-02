@@ -351,8 +351,13 @@
     box.append(element("strong", "", options.title || "This section could not be loaded"));
     if (options.message) box.append(element("p", "", options.message));
     if (typeof options.onRetry === "function") {
-      const retry = element("button", "zyrox-retry-button", options.retryLabel || "Try again");
+      const retry = element("button", "zyrox-retry-button");
       retry.type = "button";
+      if (root.ZyroxIcons && typeof root.ZyroxIcons.setButtonState === "function") {
+        root.ZyroxIcons.setButtonState(retry, "refresh", options.retryLabel || "Try again");
+      } else {
+        retry.textContent = options.retryLabel || "Try again";
+      }
       retry.addEventListener("click", options.onRetry, { once: true });
       box.append(retry);
     }

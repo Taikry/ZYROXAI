@@ -5,7 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Plans & Billing</title>
-  <script src="/dashboard/ui-kit.js?v=2.6.0" defer></script>
+  <script src="/dashboard/assets/icons/icons.js?v=6.2.2" defer></script>
+  <script src="/dashboard/ui-kit.js?v=6.2.2" defer></script>
   <style>
     :root {
       color-scheme: dark;
@@ -95,19 +96,46 @@
       gap: 10px;
     }
 
+    .zyrox-ico {
+      flex-shrink: 0;
+      vertical-align: middle;
+      display: inline-block;
+    }
+
+    @keyframes zyroxSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    .zyrox-ico-spin {
+      animation: zyroxSpin 0.9s linear infinite;
+    }
+
     .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       border: 1px solid #315343;
       background: #102219;
       color: var(--text);
-      padding: 10px 15px;
+      padding: 10px 16px;
       border-radius: 10px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       cursor: pointer;
-      transition: .18s ease;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
     }
 
     .button:hover {
       border-color: var(--green);
+      background: #152b20;
       transform: translateY(-1px);
+    }
+
+    .button:focus-visible {
+      outline: 2px solid rgba(16, 185, 129, 0.55);
+      outline-offset: 2px;
     }
 
     .button.primary {
@@ -115,6 +143,18 @@
       color: #04120c;
       font-weight: 800;
       background: linear-gradient(135deg, #2dffb5, #00c987);
+      box-shadow: 0 4px 16px rgba(0, 217, 154, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .button.primary:hover {
+      background: linear-gradient(135deg, #52ffc3, #0de099);
+      box-shadow: 0 6px 22px rgba(0, 217, 154, 0.36);
+    }
+
+    .khqr-close-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .button:disabled {
@@ -1002,8 +1042,14 @@
         <span>ZYROX AI<small>FINTECH INTELLIGENCE</small></span>
       </a>
       <div class="bar-actions">
-        <a class="button" href="/dashboard/" data-i18n="terminal">Terminal</a>
-        <button class="button" id="lang-toggle" type="button">ភាសាខ្មែរ</button>
+        <a class="button" href="/dashboard/">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-terminal"></use></svg>
+          <span data-i18n="terminal">Terminal</span>
+        </a>
+        <button class="button" id="lang-toggle" type="button">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg>
+          <span id="lang-toggle-label">ភាសាខ្មែរ</span>
+        </button>
       </div>
     </header>
 
@@ -1077,8 +1123,11 @@
           <h3 data-i18n="current_access">Current access</h3>
           <div id="subscription-summary" class="empty" data-i18n="signin_prompt">Sign in to view your subscription and
             invoices.</div>
-          <div id="subscription-controls" hidden><button class="button" id="cancel-subscription"
-              data-i18n="cancel">Cancel at period end</button>
+          <div id="subscription-controls" hidden>
+            <button class="button" id="cancel-subscription" type="button">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+              <span data-i18n="cancel">Cancel at period end</span>
+            </button>
             <p class="small" data-i18n="cancel_note">Access remains available until the current paid period expires. No
               payment provider cancellation is reported.</p>
           </div>
@@ -1117,8 +1166,10 @@
   <div id="khqr-modal" class="khqr-modal-overlay" hidden>
     <div class="khqr-modal-card">
       <div class="khqr-header">
-        <span class="khqr-brand-tag">🇰🇭 KHQR · Bakong</span>
-        <button type="button" class="khqr-close-btn" id="khqr-close-btn" aria-label="Close">&times;</button>
+        <span class="khqr-brand-tag"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-qr-code"></use></svg> KHQR · Bakong</span>
+        <button type="button" class="khqr-close-btn" id="khqr-close-btn" aria-label="Close">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+        </button>
       </div>
       <div>
         <h2 id="khqr-modal-plan">Plan Name</h2>
@@ -1143,10 +1194,18 @@
         <span id="khqr-modal-status-text" data-i18n="listening_payment">Auto-checking Bakong payment...</span>
       </div>
       <div class="khqr-btn-row">
-        <a class="button" id="khqr-deeplink-btn" href="#" target="_blank" rel="noopener noreferrer" data-i18n="open_bakong_app">📱 Open App</a>
-        <button type="button" class="button primary" id="khqr-manual-verify-btn" data-i18n="verify_now">🔄 Verify
-          Now</button>
-        <button type="button" class="button" id="khqr-copy-btn" hidden data-i18n="copy_khqr">📋 Copy KHQR String</button>
+        <a class="button" id="khqr-deeplink-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-smartphone"></use></svg>
+          <span data-i18n="open_bakong_app">Open App</span>
+        </a>
+        <button type="button" class="button primary" id="khqr-manual-verify-btn">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-refresh"></use></svg>
+          <span data-i18n="verify_now">Verify Now</span>
+        </button>
+        <button type="button" class="button" id="khqr-copy-btn" hidden>
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-copy"></use></svg>
+          <span data-i18n="copy_khqr">Copy KHQR String</span>
+        </button>
       </div>
     </div>
   </div>
@@ -1155,8 +1214,10 @@
   <div id="receipt-modal" class="khqr-modal-overlay" hidden>
     <div class="khqr-modal-card">
       <div class="khqr-header">
-        <span class="khqr-brand-tag">🧾 ZYROX AI · RECEIPT</span>
-        <button type="button" class="khqr-close-btn" id="receipt-close-btn" aria-label="Close">&times;</button>
+        <span class="khqr-brand-tag"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-receipt"></use></svg> ZYROX AI · RECEIPT</span>
+        <button type="button" class="khqr-close-btn" id="receipt-close-btn" aria-label="Close">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+        </button>
       </div>
       <div>
         <h2 data-i18n="receipt_title">Official Payment Receipt</h2>
@@ -1171,8 +1232,14 @@
         <div class="receipt-row"><span data-i18n="receipt_paid_at">Paid At</span><strong id="rec-paid-at">—</strong></div>
       </div>
       <div class="khqr-btn-row">
-        <button type="button" class="button" id="receipt-modal-close-btn" data-i18n="receipt_close">Close</button>
-        <button type="button" class="button primary" id="receipt-print-btn" data-i18n="receipt_print">🖨️ Print / Save PDF</button>
+        <button type="button" class="button" id="receipt-modal-close-btn">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+          <span data-i18n="receipt_close">Close</span>
+        </button>
+        <button type="button" class="button primary" id="receipt-print-btn">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-printer"></use></svg>
+          <span data-i18n="receipt_print">Print / Save PDF</span>
+        </button>
       </div>
     </div>
   </div>
@@ -1180,8 +1247,8 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <script>
     const copy = {
-      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "📋 Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "🧾 Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "🖨️ Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "📱 Open App", verify_now: "🔄 Verify Now" },
-      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "📋 ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "🧾 វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "🖨️ បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "📱 បើកកម្មវិធី", verify_now: "🔄 ពិនិត្យឥឡូវនេះ" }
+      en: { terminal: "Terminal", eyebrow: "Plans & billing", hero_title: "Choose your trading edge.", hero_lead: "Compare ZYROX AI plans, review your subscription, and manage invoices in one secure place.", provider_title: "Bakong Open API (KHQR) status", provider_body: "Checkout will open only after provider signing and merchant settings are verified. No invoice or subscription is created by this notice.", expiration_title: "Your access period is ending soon", plans_title: "Subscription plans", plans_subtitle: "One-time checkout. No automatic recurring card charges.", loading: "Loading plans…", compare_title: "Plan comparison", compare_subtitle: "Feature limits are enforced by ZYROX AI on the server.", account_title: "My subscription", account_subtitle: "Your access state comes from the server-side entitlement record.", current_access: "Current access", signin: "Sign in", signin_prompt: "Sign in to view your subscription and invoices.", invoice_history: "Invoice history", cancel: "Cancel at period end", cancel_note: "Access remains available until the current paid period expires. No payment provider cancellation is reported.", admin_title: "Payment administration", admin_subtitle: "Visible to authorized administrators only.", transactions: "Recent payment transactions", footer_note: "Payments are verified server-side. A browser redirect alone never activates access.", back: "Back to dashboard", month: "month", year: "year", checkout: "Continue to secure checkout", unavailable: "Checkout is not ready", ai_scans: "Daily AI scans", deep_analysis: "Deep analyses / day", watchlists: "Watchlists", backtesting: "Backtesting", telegram: "Telegram alerts", debate: "Agent debate", yes: "Included", no: "Not included", no_plans: "No paid plans are currently available.", plan_error: "Plans could not be loaded.", subscription_error: "Subscription status could not be loaded.", access_status: "Status", expires: "Access ends", auto_renew: "Automatic renewal", off: "Off", trial: "Trial", none: "None", verify: "Check status", cancel_done: "Cancellation scheduled through period end.", cancel_error: "Cancellation could not be scheduled.", pending: "Payment pending verification", paid: "Payment verified", failed: "Payment failed", review: "Payment needs review", revenue: "Verified revenue", pending_invoices: "Pending invoices", successful: "Successful payments", failed_payments: "Failed payments", active_subs: "Active subscriptions", expiring: "Expiring in 7 days", not_supported: "Refund API not enabled", reference: "Reference", amount: "Amount", status: "Status", date: "Date", invoice: "Invoice", empty_invoices: "No invoices yet.", signin_required: "Please sign in to continue.", checkout_error: "Secure checkout is not ready. No invoice was created.", copied: "Reference copied", copy_khqr: "Copy KHQR String", khqr_copied: "KHQR payload copied to clipboard.", receipt_btn: "Receipt", receipt_title: "Official Payment Receipt", receipt_subtitle: "Verified via NBC Bakong Open API (KHQR)", receipt_plan: "Plan", receipt_paid_at: "Paid At", receipt_print: "Print / Save PDF", receipt_close: "Close", scan_khqr_guide: "Scan with Bakong or any Cambodia banking app", amount_to_pay: "Total Amount", bill_number: "Bill Ref:", bakong_account: "Account:", expires_in: "Valid for:", listening_payment: "Auto-checking Bakong payment...", open_bakong_app: "Open App", verify_now: "Verify Now" },
+      kh: { terminal: "ផ្ទាំងជួញដូរ", eyebrow: "គម្រោង និងការទូទាត់", hero_title: "ជ្រើសរើសអត្ថប្រយោជន៍សម្រាប់ការជួញដូរ។", hero_lead: "ប្រៀបធៀបគម្រោង ZYROX AI ពិនិត្យស្ថានភាពជាវ និងគ្រប់គ្រងវិក្កយបត្រនៅកន្លែងតែមួយ។", provider_title: "ស្ថានភាព Bakong Open API (KHQR)", provider_body: "ការទូទាត់នឹងបើកបន្ទាប់ពីផ្ទៀងផ្ទាត់ការចុះហត្ថលេខា និងការកំណត់ merchant រួច។ សារនេះមិនបង្កើតវិក្កយបត្រ ឬសមាជិកភាពទេ។", expiration_title: "សិទ្ធិប្រើប្រាស់របស់អ្នកជិតផុតកំណត់", plans_title: "គម្រោងជាវ", plans_subtitle: "ទូទាត់ម្តង។ មិនមានការដកប្រាក់កាតដោយស្វ័យប្រវត្តិទេ។", loading: "កំពុងផ្ទុកគម្រោង…", compare_title: "ប្រៀបធៀបគម្រោង", compare_subtitle: "កម្រិតមុខងារត្រូវបានត្រួតពិនិត្យដោយ server របស់ ZYROX AI។", account_title: "សមាជិកភាពរបស់ខ្ញុំ", account_subtitle: "ស្ថានភាពសិទ្ធិប្រើប្រាស់មកពីកំណត់ត្រាសមាជិកភាពនៅ server។", current_access: "សិទ្ធិបច្ចុប្បន្ន", signin: "ចូលគណនី", signin_prompt: "ចូលគណនីដើម្បីមើលសមាជិកភាព និងវិក្កយបត្រ។", invoice_history: "ប្រវត្តិវិក្កយបត្រ", cancel: "បញ្ឈប់នៅចុងរយៈពេល", cancel_note: "សិទ្ធិប្រើប្រាស់នៅតែមានរហូតដល់ផុតរយៈពេលដែលបានបង់។ មិនមានការអះអាងថាបានបញ្ឈប់ការទូទាត់នៅ provider ទេ។", admin_title: "ការគ្រប់គ្រងការទូទាត់", admin_subtitle: "បង្ហាញតែអ្នកគ្រប់គ្រងដែលមានសិទ្ធិ។", transactions: "ប្រតិបត្តិការទូទាត់ថ្មីៗ", footer_note: "ការទូទាត់ត្រូវបានផ្ទៀងផ្ទាត់នៅ server។ ការបញ្ជូនត្រឡប់តាម browser មិនបើកសិទ្ធិដោយខ្លួនឯងទេ។", back: "ត្រឡប់ទៅផ្ទាំង", month: "ខែ", year: "ឆ្នាំ", checkout: "បន្តទៅការទូទាត់សុវត្ថិភាព", unavailable: "ការទូទាត់មិនទាន់រួចរាល់", ai_scans: "ការវិភាគ AI ប្រចាំថ្ងៃ", deep_analysis: "ការវិភាគស៊ីជម្រៅ / ថ្ងៃ", watchlists: "បញ្ជីតាមដាន", backtesting: "សាកល្បងយុទ្ធសាស្ត្រ", telegram: "ការជូនដំណឹង Telegram", debate: "ការពិភាក្សារបស់ agent", yes: "មាន", no: "មិនមាន", no_plans: "មិនមានគម្រោងបង់ប្រាក់នៅពេលនេះទេ។", plan_error: "មិនអាចផ្ទុកគម្រោងបានទេ។", subscription_error: "មិនអាចផ្ទុកស្ថានភាពសមាជិកភាពបានទេ។", access_status: "ស្ថានភាព", expires: "សិទ្ធិផុតកំណត់", auto_renew: "បន្តដោយស្វ័យប្រវត្តិ", off: "បិទ", trial: "សាកល្បង", none: "គ្មាន", verify: "ពិនិត្យស្ថានភាព", cancel_done: "បានកំណត់ឱ្យបញ្ឈប់នៅចុងរយៈពេល។", cancel_error: "មិនអាចកំណត់ការបញ្ឈប់បានទេ។", pending: "កំពុងផ្ទៀងផ្ទាត់ការទូទាត់", paid: "បានផ្ទៀងផ្ទាត់ការទូទាត់", failed: "ការទូទាត់បរាជ័យ", review: "ការទូទាត់ត្រូវការពិនិត្យ", revenue: "ចំណូលដែលបានផ្ទៀងផ្ទាត់", pending_invoices: "វិក្កយបត្ររង់ចាំ", successful: "ការទូទាត់ជោគជ័យ", failed_payments: "ការទូទាត់បរាជ័យ", active_subs: "សមាជិកភាពសកម្ម", expiring: "ផុតកំណត់ក្នុង ៧ ថ្ងៃ", not_supported: "មិនទាន់បើក API សងប្រាក់ទេ", reference: "លេខយោង", amount: "ចំនួនទឹកប្រាក់", status: "ស្ថានភាព", date: "កាលបរិច្ឆេទ", invoice: "វិក្កយបត្រ", empty_invoices: "មិនទាន់មានវិក្កយបត្រទេ។", signin_required: "សូមចូលគណនីដើម្បីបន្ត។", checkout_error: "ការទូទាត់សុវត្ថិភាពមិនទាន់រួចរាល់ទេ។ មិនបានបង្កើតវិក្កយបត្រទេ.", copied: "បានចម្លងលេខយោង", copy_khqr: "ចម្លងកូដ KHQR", khqr_copied: "បានចម្លងកូដ KHQR រួចរាល់។", receipt_btn: "វិក្កយបត្រ", receipt_title: "វិក្កយបត្របញ្ជាក់ការទូទាត់ផ្លូវការ", receipt_subtitle: "ផ្ទៀងផ្ទាត់តាមប្រព័ន្ធធនាគារជាតិ NBC Bakong Open API (KHQR)", receipt_plan: "គម្រោងជាវ", receipt_paid_at: "ពេលវេលាទូទាត់", receipt_print: "បោះពុម្ព / រក្សាទុក PDF", receipt_close: "បិទ", scan_khqr_guide: "ស្កេនតាម Bakong ឬគ្រប់កម្មវិធីធនាគារក្នុងប្រទេសកម្ពុជា", amount_to_pay: "ចំនួនទឹកប្រាក់សរុប", bill_number: "លេខយោងវិក្កយបត្រ:", bakong_account: "គណនីទទួល:", expires_in: "សុពលភាពនៅសល់:", listening_payment: "កំពុងរង់ចាំការទូទាត់ពី Bakong Open API...", open_bakong_app: "បើកកម្មវិធី", verify_now: "ពិនិត្យឥឡូវនេះ" }
     };
     const providerCopy = {
       en: {
@@ -1222,7 +1289,10 @@
     const verifyingInvoices = new Set();
     const t = key => (copy[language] && copy[language][key]) || copy.en[key] || key;
     function toast(message, error = false) { const node = document.getElementById("toast"); node.textContent = message; node.className = error ? "error" : ""; node.hidden = false; clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => { node.hidden = true; }, 4200); }
-    function setLanguage(next) { language = next; localStorage.setItem("zyrox-billing-lang", language); localStorage.setItem("zyrox_lang", language); document.documentElement.lang = language === "kh" ? "km" : "en"; document.querySelectorAll("[data-i18n]").forEach(n => { const value = copy[language][n.dataset.i18n]; if (value) n.textContent = value; }); document.getElementById("lang-toggle").textContent = language === "en" ? "ភាសាខ្មែរ" : "English"; if (paymentStatusChecked) renderPaymentStatus(); renderPlanCount(); if (currentPlans.length) { renderPlans(currentPlans); renderComparison(currentPlans); } }
+    function setLanguage(next) { language = next; localStorage.setItem("zyrox-billing-lang", language); localStorage.setItem("zyrox_lang", language); document.documentElement.lang = language === "kh" ? "km" : "en"; document.querySelectorAll("[data-i18n]").forEach(n => { const value = copy[language][n.dataset.i18n]; if (value) n.textContent = value; }); document.getElementById("lang-toggle-label").textContent = language === "en" ? "ភាសាខ្មែរ" : "English"; if (paymentStatusChecked) renderPaymentStatus(); renderPlanCount(); if (currentPlans.length) { renderPlans(currentPlans); renderComparison(currentPlans); } if (lastAccountData) renderInvoices(lastAccountData.invoices || []); }
+    let lastAccountData = null;
+    function bIcon(name, size = 14) { return window.ZyroxIcons ? window.ZyroxIcons.svg(name, { size }) : `<svg class="zyrox-ico" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${name}"></use></svg>`; }
+    function setBtnIcon(btn, iconName, labelText) { btn.innerHTML = `${bIcon(iconName, 14)}<span>${String(labelText || "").replace(/</g, "&lt;")}</span>`; return btn; }
     document.getElementById("lang-toggle").addEventListener("click", () => setLanguage(language === "en" ? "kh" : "en"));
     function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
     function intervalLabel(plan) { if (plan.billing_interval === "trial") return language === "kh" ? "១៤ ថ្ងៃ" : "14 days"; return plan.billing_interval === "yearly" ? t("year") : t("month"); }
@@ -1250,7 +1320,7 @@
         featureRows.forEach(([label, value]) => features.append(node("li", "", `${t(label)}: ${value}`)));
         features.append(node("li", "", `${language === "kh" ? "សញ្ញា Telegram ដែលបានអនុម័ត/ថ្ងៃ" : "Approved Telegram signals/day"}: ${signalRange}`));
         const btnLabel = isFree ? (language === "kh" ? "រួមបញ្ចូលក្នុងគណនីឥតគិតថ្លៃ" : "Included with Free Trial") : (!checkoutAvailable ? t("unavailable") : isAuthenticated ? t("checkout") : checkoutCopy[language].signIn);
-        const btn = node("button", "button primary", btnLabel); btn.type = "button"; btn.disabled = isFree || !checkoutAvailable || !authChecked;
+        const btn = setBtnIcon(node("button", "button primary"), isFree ? "check" : (!checkoutAvailable ? "alert-octagon" : (isAuthenticated ? "qr-code" : "log-in")), btnLabel); btn.type = "button"; btn.disabled = isFree || !checkoutAvailable || !authChecked;
         if (!isFree) { btn.addEventListener("click", event => startCheckout(plan.id, event.currentTarget)); }
         card.append(title, price, desc, features, btn); grid.append(card);
       });
@@ -1269,6 +1339,7 @@
       rows.forEach(([key, value]) => { const row = node("tr"); const label = key === "signal_alerts" ? (language === "kh" ? "សញ្ញាដែលបានអនុម័តក្នុងមួយថ្ងៃ" : "Approved signals / day") : t(key); row.append(node("td", "", label)); plans.forEach(p => row.append(node("td", "", String(value(p))))); body.append(row); });
     }
     function renderSubscription(data) {
+      lastAccountData = data;
       const sub = data.subscription || {}; const box = document.getElementById("subscription-summary"); box.className = ""; box.replaceChildren();
       const title = node("div", "plan-title-row"); title.append(node("strong", "", sub.plan_name_en || sub.plan_id || t("none"))); title.append(node("span", `status ${sub.status || ""}`, sub.status || "unsubscribed")); box.append(title);
       const kv = node("div", "kv");[[t("access_status"), sub.status || "unsubscribed"], [t("expires"), sub.expires_at ? new Date(sub.expires_at).toLocaleString() : t("none")], [t("auto_renew"), sub.auto_renew ? t("yes") : t("off")], ["Days remaining", String(sub.days_remaining || 0)]].forEach(([a, b]) => { kv.append(node("span", "", a), node("span", "", b)); }); box.append(kv);
@@ -1308,11 +1379,13 @@
         tr.append(status, node("td", "", inv.created_at ? new Date(inv.created_at).toLocaleDateString() : ""));
         const action = node("td", "right");
         if (inv.status === "PENDING") {
-          const btn = node("button", "button", t("verify"));
+          const btn = setBtnIcon(node("button", "button"), "refresh", t("verify"));
+          btn.type = "button";
           btn.addEventListener("click", event => verifyInvoice(inv.id, event.currentTarget));
           action.append(btn);
         } else if (inv.status === "PAID") {
-          const recBtn = node("button", "button", t("receipt_btn"));
+          const recBtn = setBtnIcon(node("button", "button"), "receipt", t("receipt_btn"));
+          recBtn.type = "button";
           recBtn.addEventListener("click", () => openReceiptModal(inv));
           action.append(recBtn);
         }

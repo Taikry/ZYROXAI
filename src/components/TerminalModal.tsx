@@ -372,12 +372,15 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ isOpen, onClose })
               }`}
             >
               <div className="space-y-1 max-w-xl">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-[#39FFC0] block font-bold">
-                  {scanResult.gatePassed
-                    ? isKhmer
-                      ? '✓ សញ្ញាត្រូវបានអនុម័តដោយ AI'
-                      : '✓ CONSENSUS GATE APPROVED'
-                    : `● LIVE GATE: ${scanResult.setupStatus} (${scanResult.decision})`}
+                <span className="text-[10px] font-mono uppercase tracking-widest text-[#39FFC0] flex items-center gap-1.5 font-bold">
+                  {scanResult.gatePassed ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#00E59B]" />
+                      <span>{isKhmer ? 'សញ្ញាត្រូវបានអនុម័តដោយ AI' : 'CONSENSUS GATE APPROVED'}</span>
+                    </>
+                  ) : (
+                    <span>{`● LIVE GATE: ${scanResult.setupStatus} (${scanResult.decision})`}</span>
+                  )}
                   {` · Score ${scanResult.confluenceScore}/100`}
                 </span>
                 <span className="text-sm font-bold text-[#F5F8F6] block">

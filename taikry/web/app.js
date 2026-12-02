@@ -6,6 +6,14 @@
 
 const API_BASE = "";
 
+function _zIcon(name, size = 14, extraCls = "") {
+  if (typeof window !== "undefined" && window.ZyroxIcons && typeof window.ZyroxIcons.svg === "function") {
+    return window.ZyroxIcons.svg(name, { size, className: extraCls });
+  }
+  const cls = extraCls ? `zyrox-ico ${extraCls}` : "zyrox-ico";
+  return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${name}"></use></svg>`;
+}
+
 let currentSymbol = "XAUUSD";
 let currentTab = "ALL";
 let currentTimeframe = "15";
@@ -170,7 +178,7 @@ const I18N = {
     autofix_sub: "Zero-Downtime Autonomous Remediation for Feeds, Real LLMs & Drawdown Thresholds",
     run_autofix_btn: "Run Diagnostic & Auto-Fix",
     autofix_stream_title: "Live Incident Stream & Auto-Remediation Log",
-    cockpit_execute: "🧾 Record Paper Trade"
+    cockpit_execute: "Record Paper Trade"
   },
   kh: {
     brand_title: "ZYROX AI — ប្រព័ន្ធបញ្ញាសិប្បនិម្មិតវិភាគទីផ្សារ",
@@ -224,7 +232,7 @@ const I18N = {
     autofix_sub: "ប្រព័ន្ធត្រួតពិនិត្យ និងជួសជុលស្វ័យប្រវត្ត មិនឱ្យមានការដាច់ចរន្តទិន្នន័យ ម៉ាស៊ីន AI ឬការខាតបង់លើសកម្រិត",
     run_autofix_btn: "ដំណើរការត្រួតពិនិត្យ និងជួសជុលភ្លាមៗ",
     autofix_stream_title: "កំណត់ត្រាព្រឹត្តិការណ៍ និងសកម្មភាពជួសជុលស្វ័យប្រវត្តផ្ទាល់",
-    cockpit_execute: "🧾 កត់ត្រាជួញដូរសាកល្បង និងផ្ញើសំបុត្រជូនដំណឹង"
+    cockpit_execute: "កត់ត្រាជួញដូរសាកល្បង"
   }
 };
 
@@ -460,8 +468,8 @@ function toggleLanguage() {
   setTxt("t-portfolio-title", dict.portfolio_title);
   setTxt("t-backtest-title", dict.backtest_title);
   setTxt("lang-btn-text", dict.lang_btn);
-  setTxt("c-tab-xauusd-signals", isKhmer ? "🥇 សញ្ញា XAUUSD" : "🥇 Gold Signals");
-  setTxt("t-xauusd-panel-title", isKhmer ? "🥇 សញ្ញាជួញដូរមាស XAUUSD ក្នុងពេលជាក់ស្ដែងជាមួយ AI ទាំងអស់" : "🥇 XAUUSD Real-Time Signals & All Agent AI Quorum");
+  setTxt("t-c-tab-xauusd-signals", isKhmer ? "សញ្ញា XAUUSD" : "Gold Signals");
+  setTxt("t-xauusd-panel-title", isKhmer ? "សញ្ញាជួញដូរមាស XAUUSD ក្នុងពេលជាក់ស្ដែងជាមួយ AI ទាំងអស់" : "XAUUSD Real-Time Signals & All Agent AI Quorum");
   setTxt("t-rr-card-title", isKhmer ? "ទ្វារផ្ទៀងផ្ទាត់សមាមាត្រហានិភ័យ/ផលចំណេញ (R:R)" : "Risk/Reward Confirmation Gate");
 
   // Main Tabs & Sections
@@ -1930,10 +1938,23 @@ async function runBacktestAction(event) {
   }
 }
 
-function copyReport() {
-  const text = document.getElementById("report-view-container").innerText;
-  navigator.clipboard.writeText(text);
-  alert("Intelligence report copied to clipboard!");
+function copyReport(ev) {
+  const container = document.getElementById("report-view-container");
+  const text = container ? container.innerText : "";
+  if (!text) return;
+  const btn = (ev && ev.currentTarget) || (typeof window !== "undefined" ? window.event?.currentTarget : null);
+  navigator.clipboard.writeText(text).then(() => {
+    if (btn) {
+      const orig = btn.innerHTML;
+      btn.innerHTML = `${_zIcon("check", 13)}<span>${isKhmer ? "បានចម្លង" : "Copied"}</span>`;
+      setTimeout(() => { btn.innerHTML = orig; }, 1800);
+    }
+    if (window.ZyroxToast) {
+      window.ZyroxToast.success(isKhmer ? "បានចម្លងរបាយការណ៍" : "Copied", isKhmer ? "បានចម្លងរបាយការណ៍វិភាគទៅ Clipboard" : "Intelligence report copied to clipboard.");
+    }
+  }).catch(() => {
+    alert("Intelligence report copied to clipboard!");
+  });
 }
 
 /* ==========================================================================
@@ -1989,7 +2010,7 @@ async function fetchAgentsDebate(symbol = "XAUUSD") {
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<span>⏳ ${isKhmer ? "កំពុងពិនិត្យភស្តុតាងភ្នាក់ងារ..." : "Reviewing agent evidence..."}</span>`;
+    btn.innerHTML = `${_zIcon("loader", 14, "zyrox-ico-spin")}<span>${isKhmer ? "កំពុងពិនិត្យភស្តុតាងភ្នាក់ងារ..." : "Reviewing agent evidence..."}</span>`;
   }
 
   if (chatStream) {
@@ -2069,7 +2090,7 @@ async function fetchAgentsDebate(symbol = "XAUUSD") {
     isDebateLoading = false;
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = `📋 <span id="t-run-debate-btn">${isKhmer ? "ពិនិត្យភស្តុតាងភ្នាក់ងារ" : "Review Agent Evidence"}</span>`;
+      btn.innerHTML = `${_zIcon("file-text", 14)}<span id="t-run-debate-btn">${isKhmer ? "ពិនិត្យភស្តុតាងភ្នាក់ងារ" : "Review Agent Evidence"}</span>`;
     }
   }
 }
@@ -2902,19 +2923,19 @@ function setCockpitSizeMode(mode) {
 
   if (mode === "small") {
     card.classList.add("cockpit-size-small");
-    if (sizeBtn) sizeBtn.innerHTML = "↕ Small";
-    if (colBtn) colBtn.innerText = "⌃";
-    if (indicator) indicator.innerText = (typeof isKhmer !== "undefined" && isKhmer) ? "ទំហំតូច (Small) · ចុចពង្រីកធំ" : "Small Mode · Tap to Expand";
+    if (sizeBtn) sizeBtn.innerHTML = `${_zIcon("maximize", 12)}<span>Compact</span>`;
+    if (colBtn) colBtn.innerHTML = _zIcon("chevron-up", 13);
+    if (indicator) indicator.innerText = (typeof isKhmer !== "undefined" && isKhmer) ? "ទំហំតូច (Compact) · ចុចពង្រីកធំ" : "Compact Mode · Tap to Expand";
   } else if (mode === "big") {
     card.classList.add("cockpit-size-big");
-    if (sizeBtn) sizeBtn.innerHTML = "⤢ Big";
-    if (colBtn) colBtn.innerText = "⌃";
-    if (indicator) indicator.innerText = (typeof isKhmer !== "undefined" && isKhmer) ? "ទំហំធំ (Big) · ចុចបង្រួមតូច" : "Big Mode · Tap to Shrink";
+    if (sizeBtn) sizeBtn.innerHTML = `${_zIcon("maximize", 12)}<span>Expanded</span>`;
+    if (colBtn) colBtn.innerHTML = _zIcon("chevron-up", 13);
+    if (indicator) indicator.innerText = (typeof isKhmer !== "undefined" && isKhmer) ? "ទំហំធំ (Expanded) · ចុចបង្រួម" : "Expanded Mode · Tap to Minimize";
   } else if (mode === "collapsed") {
     card.classList.add("collapsed");
     if (body) body.classList.add("collapsed");
-    if (sizeBtn) sizeBtn.innerHTML = "⌄ Mini";
-    if (colBtn) colBtn.innerText = "⌄";
+    if (sizeBtn) sizeBtn.innerHTML = `${_zIcon("chevron-down", 12)}<span>Mini</span>`;
+    if (colBtn) colBtn.innerHTML = _zIcon("chevron-down", 13);
     if (indicator) indicator.innerText = (typeof isKhmer !== "undefined" && isKhmer) ? "បង្រួមអប្បបរមា · ចុចបើក" : "Minimized · Tap to Open";
   }
 }
@@ -2949,7 +2970,9 @@ function toggleRotateChart() {
   const isRotated = document.body.classList.toggle("chart-rotated-fullscreen");
   const btn = document.getElementById("cockpit-rotate-btn");
   if (btn) {
-    btn.innerHTML = isRotated ? "✕ Exit" : "🔄 Rotate";
+    btn.innerHTML = isRotated
+      ? `${_zIcon("x", 12)}<span>Exit</span>`
+      : `${_zIcon("rotate", 12)}<span>Rotate</span>`;
   }
 
   // If Screen Orientation API is supported and in fullscreen, attempt landscape lock
@@ -3143,11 +3166,11 @@ window.selectCockpitAutoScan = selectCockpitAutoScan;
 
 async function executeCockpitSmartTrade() {
   const btn = document.getElementById("btn-smart-execute");
-  const origText = btn ? btn.innerHTML : "";
+  const origHtml = btn ? btn.innerHTML : "";
   const restoreBtn = () => {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = origText || "⚡ One-Click Smart Paper Trade";
+      btn.innerHTML = origHtml || `${_zIcon("zap", 15)}<span id="t-smart-execute">${isKhmer ? "កត់ត្រាជួញដូរសាកល្បងឆ្លាតវៃ" : "Execute Smart Paper Trade"}</span>`;
     }
   };
 
@@ -3181,7 +3204,7 @@ async function executeCockpitSmartTrade() {
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = "<span>⏳ Executing Smart Order...</span>";
+    btn.innerHTML = `${_zIcon("loader", 14, "zyrox-ico-spin")}<span>${isKhmer ? "កំពុងកត់ត្រាជួញដូរ..." : "Executing Smart Order..."}</span>`;
   }
 
   try {
@@ -3207,7 +3230,7 @@ async function executeCockpitSmartTrade() {
         toast.innerHTML = `<span class="toast-clock">⚡</span> <b>Smart Trade #${tradeId} placed: ${dir} ${currentSymbol} @ ${entry} (Risk ${riskPct}%)</b>`;
       }
       if (btn) {
-        btn.innerHTML = `<span>✓ Smart Trade #${tradeId} Placed!</span>`;
+        btn.innerHTML = `${_zIcon("check", 15)}<span>Smart Trade #${escapeHtml(String(tradeId))} Placed</span>`;
         setTimeout(restoreBtn, 3000);
       }
       if (typeof fetchHealthAndPaper === "function") {
@@ -3327,9 +3350,9 @@ function renderCockpitBestSetups(data) {
   const curDir = currentDirectionFilter || "ALL";
   const chipsHtml = `
     <div class="cockpit-direction-chips">
-      <button type="button" class="cockpit-dir-chip ${curDir === 'ALL' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('ALL')">🌐 All Setups (${total})</button>
-      <button type="button" class="cockpit-dir-chip ${curDir === 'LONG' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('LONG')">🟢 Longs Only (${Number(data.long_count || 0)})</button>
-      <button type="button" class="cockpit-dir-chip ${curDir === 'SHORT' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('SHORT')">🔴 Shorts Only (${Number(data.short_count || 0)})</button>
+      <button type="button" class="cockpit-dir-chip ${curDir === 'ALL' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('ALL')">${_zIcon('globe', 12)}<span>All Setups (${total})</span></button>
+      <button type="button" class="cockpit-dir-chip ${curDir === 'LONG' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('LONG')">${_zIcon('trending-up', 12)}<span>Longs Only (${Number(data.long_count || 0)})</span></button>
+      <button type="button" class="cockpit-dir-chip ${curDir === 'SHORT' ? 'active' : ''}" onclick="selectCockpitDirectionFilter('SHORT')">${_zIcon('trending-down', 12)}<span>Shorts Only (${Number(data.short_count || 0)})</span></button>
     </div>`;
 
   const cards = setups.map((item, index) => {
@@ -3876,12 +3899,12 @@ let currentCalculatedLots = "0.08 Lots";
 async function executePlanTradeBridge() {
   const btn = document.getElementById("btn-cockpit-execute");
   const ticketButtonLabel = () => isKhmer
-    ? "🧾 កត់ត្រាជួញដូរសាកល្បង"
-    : "🧾 Record Paper Trade";
+    ? "កត់ត្រាជួញដូរសាកល្បង"
+    : "Record Paper Trade";
   const restoreButton = () => {
     if (!btn) return;
     btn.disabled = false;
-    btn.innerHTML = `<span id="t-cockpit-execute">${ticketButtonLabel()}</span>`;
+    btn.innerHTML = `${_zIcon("receipt", 15)}<span id="t-cockpit-execute">${ticketButtonLabel()}</span>`;
   };
   const reportError = (message) => {
     alert(message);
@@ -3920,7 +3943,7 @@ async function executePlanTradeBridge() {
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<span>⏳ Recording paper trade...</span>`;
+    btn.innerHTML = `${_zIcon("loader", 14, "zyrox-ico-spin")}<span>${isKhmer ? "កំពុងកត់ត្រា..." : "Recording paper trade..."}</span>`;
   }
 
   try {
@@ -3946,7 +3969,7 @@ async function executePlanTradeBridge() {
         toast.innerHTML = `<span class="toast-clock">⚡</span> <b>${escapeHtml(paperStatus)} · ${escapeHtml(String(dir))} ${escapeHtml(String(currentSymbol))}</b>`;
       }
       if (btn) {
-        btn.innerHTML = `<span>✓ ${escapeHtml(paperStatus)}</span>`;
+        btn.innerHTML = `${_zIcon("check", 15)}<span>${escapeHtml(paperStatus)}</span>`;
         setTimeout(() => {
           restoreButton();
         }, 3500);
@@ -4193,7 +4216,7 @@ async function loadOverviewData() {
               <td>${pFmt}</td>
               <td class="${c24 === null ? 'text-muted' : (c24 >= 0 ? 'text-green' : 'text-red')}"><b>${c24Text}</b></td>
               <td><span class="provider-pill">${escapeHtml(String(it.provider || it.source || "N/A"))}</span></td>
-              <td><button class="btn btn-outline btn-xs" onclick="selectSymbol('${k}', 'OANDA:${k}'); switchNavPane('charts');">Chart</button></td>
+              <td><button class="btn btn-outline btn-xs" onclick="selectSymbol('${k}', 'OANDA:${k}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button></td>
             </tr>
           `;
         }).join("");
@@ -4263,7 +4286,7 @@ async function loadOverviewData() {
               No qualified setups meet the server-configured risk filter at this moment.
               System is continuously scanning order blocks and liquidity sweeps.
             </div>
-            <button class="btn btn-gold btn-sm" onclick="triggerScan()">⚡ Run Market Scan</button>
+            <button class="btn btn-gold btn-sm" onclick="triggerScan()">${_zIcon("zap", 13)}<span>Run Market Scan</span></button>
           `;
         }
       }
@@ -4827,7 +4850,7 @@ function renderMarketsTable() {
         <td><span class="provider-pill">${escapeHtml(String(source))}</span></td>
         <td>${statusPill}</td>
         <td>
-          <button class="btn btn-outline btn-xs" onclick="selectSymbol('${item.symbol}', '${item.tv}'); switchNavPane('charts');">📈 Chart</button>
+          <button class="btn btn-outline btn-xs" onclick="selectSymbol('${item.symbol}', '${item.tv}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
         </td>
       </tr>
     `;
@@ -4857,7 +4880,7 @@ async function loadSignalsCenterData() {
           <div style="color:var(--zyrox-text-secondary); max-width:480px; margin:8px auto 20px auto; font-size:13px; line-height:1.6;">
             No active signal records are currently available. Check that a verified market-data source is configured before generating a new analysis.
           </div>
-          <button class="btn btn-gold btn-sm" onclick="triggerGenerateSignalAction()">⚡ Run Signal Generator Now</button>
+          <button class="btn btn-gold btn-sm" onclick="triggerGenerateSignalAction(event)">${_zIcon("zap", 13)}<span>Generate Signal Now</span></button>
         </div>
       `;
       return;
@@ -4930,8 +4953,8 @@ async function loadSignalsCenterData() {
           <div class="signal-card-footer">
             <span class="text-muted" style="font-size:11px;">${escapeHtml(createdStr)}</span>
             <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">📈 Chart</button>
-              <button class="btn btn-gold btn-xs" onclick="sendTelegramTestSignalAction()">✈ Dispatch</button>
+              <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
+              <button class="btn btn-gold btn-xs" onclick="sendTelegramTestSignalAction(event)">${_zIcon("send", 12)}<span>Dispatch</span></button>
             </div>
           </div>
         </div>
@@ -4947,11 +4970,12 @@ async function loadSignalsCenterData() {
   }
 }
 
-async function triggerGenerateSignalAction() {
-  const btn = event?.currentTarget;
-  if (btn) {
+async function triggerGenerateSignalAction(ev) {
+  const btn = (ev && ev.currentTarget) || (typeof window !== "undefined" ? window.event?.currentTarget : null);
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងបង្កើតសញ្ញា…" : "Generating..." });
+  if (!window.ZyroxUI && btn) {
     btn.disabled = true;
-    btn.innerText = "⏳ Generating...";
+    btn.innerHTML = `${_zIcon("loader", 13, "zyrox-ico-spin")}<span>Generating...</span>`;
   }
 
   try {
@@ -4971,9 +4995,10 @@ async function triggerGenerateSignalAction() {
   } catch (err) {
     alert(`❌ Signal generation error: ${err.message}`);
   } finally {
-    if (btn) {
+    busy?.restore();
+    if (!busy && btn) {
       btn.disabled = false;
-      btn.innerText = "⚡ Scan & Generate Signal";
+      btn.innerHTML = `${_zIcon("zap", 13)}<span>Scan &amp; Generate Signal</span>`;
     }
   }
 }
@@ -5048,7 +5073,7 @@ async function loadSignalsHistoryData() {
           <td><span class="text-secondary" style="font-size:11px;">${escapeHtml(dt)}</span></td>
           <td><span class="provider-pill">${escapeHtml(String(s.execution_mode || 'SHADOW_PAPER'))}</span></td>
           <td>
-            <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">Chart</button>
+            <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
           </td>
         </tr>
       `;
@@ -5160,11 +5185,12 @@ async function loadTelegramStatusData() {
   }
 }
 
-async function sendTelegramTestSignalAction() {
-  const btn = event?.currentTarget;
-  if (btn) {
+async function sendTelegramTestSignalAction(ev) {
+  const btn = (ev && ev.currentTarget) || (typeof window !== "undefined" ? window.event?.currentTarget : null);
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងផ្ញើ..." : "Dispatching..." });
+  if (!window.ZyroxUI && btn) {
     btn.disabled = true;
-    btn.innerText = "⏳ Dispatching...";
+    btn.innerHTML = `${_zIcon("loader", 13, "zyrox-ico-spin")}<span>Dispatching...</span>`;
   }
 
   try {
@@ -5179,9 +5205,10 @@ async function sendTelegramTestSignalAction() {
   } catch (err) {
     alert(`❌ Telegram dispatch error: ${err.message}`);
   } finally {
-    if (btn) {
+    busy?.restore();
+    if (!busy && btn) {
       btn.disabled = false;
-      btn.innerText = "✉ Send Test Signal to Telegram";
+      btn.innerHTML = `${_zIcon("send", 13)}<span>Send Test Signal</span>`;
     }
   }
 }
@@ -5466,7 +5493,11 @@ function toggleDeepDiveTray() {
   if (!tray) return;
   tray.classList.toggle("open");
   const isOpen = tray.classList.contains("open");
-  if (arrow) arrow.innerText = isOpen ? "▴" : "▾";
+  if (arrow) {
+    arrow.innerHTML = isOpen
+      ? '<use href="/dashboard/assets/icons/zyrox-icons.svg#ico-chevron-up"></use>'
+      : '<use href="/dashboard/assets/icons/zyrox-icons.svg#ico-chevron-down"></use>';
+  }
 }
 
 function toggleWatchlistCollapse() {
@@ -5772,7 +5803,7 @@ function copySetupToClipboard(text, btnElement) {
   navigator.clipboard.writeText(text).then(() => {
     if (btnElement) {
       const orig = btnElement.innerHTML;
-      btnElement.innerHTML = `✓ Copied!`;
+      btnElement.innerHTML = `${_zIcon("check", 12)}<span>Copied</span>`;
       setTimeout(() => { btnElement.innerHTML = orig; }, 1800);
     }
     const toast = document.getElementById("cockpit-status-toast");
@@ -6693,11 +6724,11 @@ function toggleXAUUSDEvidence(agentId) {
   if (drawer.classList.contains("is-open")) {
     drawer.classList.remove("is-open");
     xauusdExpandedAgents.delete(agentId);
-    if (btn) btn.innerHTML = typeof isKhmer !== "undefined" && isKhmer ? "មើលភស្តុតាង ▾" : "Show Evidence ▾";
+    if (btn) btn.innerHTML = `${_zIcon("chevron-down", 12)}<span>${typeof isKhmer !== "undefined" && isKhmer ? "មើលភស្តុតាង" : "Show Evidence"}</span>`;
   } else {
     drawer.classList.add("is-open");
     xauusdExpandedAgents.add(agentId);
-    if (btn) btn.innerHTML = typeof isKhmer !== "undefined" && isKhmer ? "លាក់ភស្តុតាង ▴" : "Hide Evidence ▴";
+    if (btn) btn.innerHTML = `${_zIcon("chevron-up", 12)}<span>${typeof isKhmer !== "undefined" && isKhmer ? "លាក់ភស្តុតាង" : "Hide Evidence"}</span>`;
   }
 }
 
@@ -6852,14 +6883,14 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
 
       <!-- Action Control Buttons -->
       <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
-        <button class="btn btn-gold btn-sm" onclick="triggerManualXAUUSDSignal()" style="flex:1; min-width:160px; font-size:11px;" ${quota.is_limit_reached ? 'disabled title="Daily 4-signal limit reached"' : ''}>
-          ⚡ ${kh ? "ស្កេន និងបង្កើតសញ្ញាជាមួយ AI ទាំងអស់" : "Scan & Run All Agent AI"}
+        <button class="btn btn-gold btn-sm" onclick="triggerManualXAUUSDSignal(event)" style="flex:1; min-width:160px; font-size:11px;" ${quota.is_limit_reached ? 'disabled title="Daily 4-signal limit reached"' : ''}>
+          ${_zIcon("zap", 13)}<span>${kh ? "ស្កេន និងបង្កើតសញ្ញាជាមួយ AI ទាំងអស់" : "Scan & Run All Agent AI"}</span>
         </button>
-        <button class="btn btn-secondary btn-sm" onclick="triggerDispatchXAUUSDDailyReport()" style="flex:1; min-width:140px; font-size:11px;">
-          📊 ${kh ? "ផ្ញើរបាយការណ៍ Telegram" : "Send Daily Telegram Report"}
+        <button class="btn btn-outline btn-sm" onclick="triggerDispatchXAUUSDDailyReport(event)" style="flex:1; min-width:140px; font-size:11px;">
+          ${_zIcon("bar-chart", 13)}<span>${kh ? "ផ្ញើរបាយការណ៍ Telegram" : "Send Daily Telegram Report"}</span>
         </button>
-        <button class="btn btn-secondary btn-sm" onclick="fetchXAUUSDSignalsAndStats(false)" title="Instant Refresh">
-          🔄 ${kh ? "ផ្ទុកឡើងវិញ" : "Refresh"}
+        <button class="btn btn-outline btn-sm" onclick="fetchXAUUSDSignalsAndStats(false)" title="Instant Refresh">
+          ${_zIcon("refresh", 13)}<span>${kh ? "ផ្ទុកឡើងវិញ" : "Refresh"}</span>
         </button>
       </div>
 
@@ -6904,7 +6935,7 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
                 ${a.rationale ? `<div class="xauusd-agent-rationale">“${escapeHtml(String(a.rationale))}”</div>` : ''}
                 ${evidenceList.length > 0 ? `
                   <button type="button" class="xauusd-evidence-toggle" id="xauusd-ev-btn-${a.id}" onclick="toggleXAUUSDEvidence('${a.id}')">
-                    ${isExpanded ? (kh ? "លាក់ភស្តុតាង ▴" : "Hide Evidence ▴") : (kh ? "មើលភស្តុតាង (" + evidenceList.length + ") ▾" : "Show Evidence (" + evidenceList.length + ") ▾")}
+                    ${_zIcon(isExpanded ? "chevron-up" : "chevron-down", 12)}<span>${isExpanded ? (kh ? "លាក់ភស្តុតាង" : "Hide Evidence") : (kh ? "មើលភស្តុតាង (" + evidenceList.length + ")" : "Show Evidence (" + evidenceList.length + ")")}</span>
                   </button>
                   <div class="xauusd-evidence-drawer ${isExpanded ? 'is-open' : ''}" id="xauusd-ev-${a.id}">
                     <ul>
@@ -7009,9 +7040,10 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
   }
 }
 
-async function triggerManualXAUUSDSignal() {
-  const btn = event?.currentTarget;
-  if (btn) btn.disabled = true;
+async function triggerManualXAUUSDSignal(ev) {
+  const btn = (ev && ev.currentTarget) || (typeof window !== "undefined" ? window.event?.currentTarget : null);
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងស្កេន..." : "Scanning..." });
+  if (!window.ZyroxUI && btn) btn.disabled = true;
   const kh = typeof isKhmer !== "undefined" && isKhmer;
   try {
     const res = await fetch(`${API_BASE}/api/v1/xauusd/signals/generate?dispatch_telegram=true`, {
@@ -7038,14 +7070,16 @@ Telegram Msg ID: ${data.telegram_message_id || 'Sent'}`
   } catch (err) {
     alert(kh ? `❌ បរាជ័យក្នុងការស្កេន៖ ${err.message}` : `❌ Failed to trigger scan: ${err.message}`);
   } finally {
-    if (btn) btn.disabled = false;
+    busy?.restore();
+    if (!busy && btn) btn.disabled = false;
     fetchXAUUSDSignalsAndStats(false);
   }
 }
 
-async function triggerDispatchXAUUSDDailyReport() {
-  const btn = event?.currentTarget;
-  if (btn) btn.disabled = true;
+async function triggerDispatchXAUUSDDailyReport(ev) {
+  const btn = (ev && ev.currentTarget) || (typeof window !== "undefined" ? window.event?.currentTarget : null);
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងផ្ញើ..." : "Sending..." });
+  if (!window.ZyroxUI && btn) btn.disabled = true;
   const kh = typeof isKhmer !== "undefined" && isKhmer;
   try {
     const res = await fetch(`${API_BASE}/api/v1/xauusd/signals/daily-report/dispatch?force=true`, {
@@ -7068,7 +7102,8 @@ Telegram Message ID: ${data.telegram_message_id}`
   } catch (err) {
     alert(kh ? `❌ បរាជ័យក្នុងការផ្ញើរបាយការណ៍៖ ${err.message}` : `❌ Error dispatching daily report: ${err.message}`);
   } finally {
-    if (btn) btn.disabled = false;
+    busy?.restore();
+    if (!busy && btn) btn.disabled = false;
     fetchXAUUSDSignalsAndStats(false);
   }
 }
@@ -7480,7 +7515,7 @@ async function loadAnyRouterCatalog(forceRefresh = false) {
             <td>${(m.capabilities || []).map(c => `<span class="badge badge-xs mr-5">${escapeHtml(c)}</span>`).join("")}</td>
             <td><span class="badge badge-xs ${m.status === 'AVAILABLE' ? 'badge-success' : 'badge-muted'}">${escapeHtml(m.status)}</span></td>
             <td>
-              <button class="btn btn-outline btn-xs" onclick="runAnyRouterSmokeTest(decodeURIComponent('${modelArg}'))">⚡ Probe</button>
+              <button class="btn btn-outline btn-xs" onclick="runAnyRouterSmokeTest(decodeURIComponent('${modelArg}'))">${_zIcon("zap", 12)}<span>Probe</span></button>
             </td>
           </tr>
         `;
@@ -9071,7 +9106,7 @@ function renderV6ConceptsGrid() {
       </div>
       <div class="v6-concept-evidence">${escapeHtml(evidenceText)}</div>
       <button type="button" class="v6-btn-toggle-chart" onclick="toggleV6ConceptOnChart('${escapeHtml(c.concept_id)}')">
-        ${v6ActiveChartOverlays[c.concept_id] ? "✕ Hide from Chart" : "📍 Show on Chart"}
+        ${v6ActiveChartOverlays[c.concept_id] ? `${_zIcon("x", 12)}<span>Hide from Chart</span>` : `${_zIcon("candlestick", 12)}<span>Show on Chart</span>`}
       </button>
     `;
     grid.appendChild(card);
@@ -9328,7 +9363,7 @@ function renderDedicatedJournalGrid() {
 
           <div class="jt-card-actions">
             <button class="btn btn-outline btn-sm" onclick="openPaperTradeJournal(${Number(t.id)})">
-              ✍️ Edit Journal & Psychology
+              ${_zIcon("edit", 13)}<span>Edit Journal &amp; Psychology</span>
             </button>
           </div>
         </div>

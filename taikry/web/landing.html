@@ -103,6 +103,7 @@
       max-width: 900px;
       background: linear-gradient(180deg, #FFFFFF 0%, #EAFFF5 60%, #87A99A 100%);
       -webkit-background-clip: text;
+      background-clip: text;
       -webkit-text-fill-color: transparent;
     }
     .hero-subtitle {
@@ -147,6 +148,10 @@
       padding: 14px 28px;
       border-radius: 8px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       text-decoration: none;
       transition: all 0.2s ease;
     }
@@ -735,9 +740,18 @@
       <a href="#pricing" class="landing-nav-link" data-i18n="nav_pricing">Pricing</a>
       <a href="/dashboard/billing.html" class="landing-nav-link" data-i18n="nav_billing">Plans &amp; Billing</a>
       <a href="#faq" class="landing-nav-link" data-i18n="nav_faq">FAQ</a>
-      <button onclick="toggleLandingLanguage()" class="btn btn-outline btn-xs btn-lang-toggle" id="lang-toggle-btn">ភាសាខ្មែរ</button>
-      <button onclick="openAuthModal('signin')" class="landing-nav-link btn-nav-signin" data-i18n="nav_signin">Sign In</button>
-      <button onclick="openAuthModal('signup')" class="btn btn-hero-primary btn-nav-trial" data-i18n="nav_trial_cta">14-Day Free Trial</button>
+      <button onclick="toggleLandingLanguage()" class="btn btn-outline btn-xs btn-lang-toggle" id="lang-toggle-btn">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg>
+        <span id="lang-toggle-label">ភាសាខ្មែរ</span>
+      </button>
+      <button onclick="openAuthModal('signin')" class="landing-nav-link btn-nav-signin">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-log-in"></use></svg>
+        <span data-i18n="nav_signin">Sign In</span>
+      </button>
+      <button onclick="openAuthModal('signup')" class="btn btn-hero-primary btn-nav-trial">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-sparkles"></use></svg>
+        <span data-i18n="nav_trial_cta">14-Day Free Trial</span>
+      </button>
     </div>
   </nav>
 
@@ -750,11 +764,14 @@
         ZYROX AI orchestrates 7 specialized AI agents to scan liquidity sweeps, order blocks, multi-timeframe trends, and news blackouts on Gold (XAUUSD), Forex, and Crypto.
       </p>
       <div class="hero-cta-group">
-        <button onclick="openAuthModal('signup')" class="btn-hero-primary" data-i18n="hero_cta_trial">
-          <span>Start 14-Day Free Trial</span>
+        <button onclick="openAuthModal('signup')" class="btn-hero-primary">
+          <span data-i18n="hero_cta_trial">Start 14-Day Free Trial</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
         </button>
-        <a href="/dashboard/" class="btn-hero-secondary" data-i18n="hero_cta_terminal">Open Live Terminal</a>
+        <a href="/dashboard/" class="btn-hero-secondary">
+          <svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-terminal"></use></svg>
+          <span data-i18n="hero_cta_terminal">Open Live Terminal</span>
+        </a>
       </div>
       <div class="hero-guarantee-note">
         ✓ No credit card required &nbsp;•&nbsp; ✓ Full feature access &nbsp;•&nbsp; ✓ Zero automatic renewal billing
@@ -1085,7 +1102,9 @@
   <!-- AUTH MODAL (SIGN IN / SIGN UP / FORGOT PASSWORD) -->
   <div class="saas-modal-backdrop" id="auth-modal-backdrop">
     <div class="saas-modal">
-      <button class="saas-modal-close" onclick="closeAuthModal()">✕</button>
+      <button class="saas-modal-close" onclick="closeAuthModal()" aria-label="Close">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+      </button>
 
       <!-- SIGN UP VIEW -->
       <div id="modal-view-signup">
@@ -1199,7 +1218,9 @@
   <!-- LEGAL & SUPPORT MODAL -->
   <div class="saas-modal-backdrop" id="info-modal-backdrop">
     <div class="saas-modal saas-modal-scrollable">
-      <button class="saas-modal-close" onclick="closeInfoModal()">✕</button>
+      <button class="saas-modal-close" onclick="closeInfoModal()" aria-label="Close">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-x"></use></svg>
+      </button>
       <h2 id="info-modal-title" class="saas-info-modal-title"></h2>
       <div id="info-modal-body" class="saas-info-modal-body"></div>
     </div>
@@ -1573,7 +1594,8 @@
 
     function toggleLandingLanguage() {
       isKhmerLanding = !isKhmerLanding;
-      document.getElementById("lang-toggle-btn").textContent = isKhmerLanding ? "English" : "ភាសាខ្មែរ";
+      const lbl = document.getElementById("lang-toggle-label");
+      if (lbl) lbl.textContent = isKhmerLanding ? "English" : "ភាសាខ្មែរ";
       document.querySelectorAll("[data-i18n]").forEach(el => {
         const key = el.getAttribute("data-i18n");
         if (isKhmerLanding && KHMER_DICT[key]) {

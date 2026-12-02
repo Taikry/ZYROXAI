@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZYROX AI — Operations Admin Console</title>
-  <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.1">
+  <link rel="stylesheet" href="/dashboard/styles.css?v=6.2.2">
+  <script src="/dashboard/assets/icons/icons.js?v=6.2.2" defer></script>
   <style>
     :root {
       --bg-dark: #070a0d;
@@ -129,6 +130,9 @@
       margin-bottom: 24px;
     }
     .admin-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       background: none;
       border: none;
       color: var(--text-muted);
@@ -137,7 +141,10 @@
       font-weight: 600;
       cursor: pointer;
       position: relative;
-      transition: color 0.2s;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+    .admin-tab:hover {
+      color: var(--text-main);
     }
     .admin-tab.active {
       color: var(--brand-green);
@@ -215,18 +222,31 @@
       color: var(--danger);
     }
     .btn-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       background: #15221c;
       border: 1px solid #234d38;
       color: var(--brand-green);
       font-size: 12px;
       font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
       cursor: pointer;
       margin-right: 6px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
     }
     .btn-action:hover {
       background: #1c3629;
+      border-color: var(--brand-green);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 217, 154, 0.14);
+    }
+    .btn-action:focus-visible {
+      outline: 2px solid rgba(0, 217, 154, 0.5);
+      outline-offset: 2px;
     }
     .btn-danger {
       border-color: rgba(239, 68, 68, 0.4);
@@ -255,15 +275,24 @@
   <header class="admin-nav">
     <div class="brand-title">
       <a href="/dashboard/" class="nav-brand-link">
-        <span class="brand-green-icon">◆</span> ZYROX AI
+        <span class="brand-green-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span> ZYROX AI
       </a>
       <span class="badge-admin">Operations Admin</span>
     </div>
     <div class="nav-user-actions">
-      <button type="button" class="btn-action" id="admin-lang-btn" onclick="toggleAdminLanguage()">ភាសាខ្មែរ</button>
+      <button type="button" class="btn-action" id="admin-lang-btn" onclick="toggleAdminLanguage()">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg>
+        <span id="admin-lang-label">ភាសាខ្មែរ</span>
+      </button>
       <span id="admin-user-display" class="nav-user-text" data-i18n="verifying_session">Verifying session...</span>
-      <a id="super-admin-link" href="/super-admin" class="btn-action nav-super-btn" data-i18n="super_console">Super Admin Console ⚡</a>
-      <a href="/dashboard/" class="btn-action nav-trading-btn" data-i18n="back_trading">Back to Trading</a>
+      <a id="super-admin-link" href="/super-admin" class="btn-action nav-super-btn">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-shield"></use></svg>
+        <span data-i18n="super_console">Super Admin Console</span>
+      </a>
+      <a href="/dashboard/" class="btn-action nav-trading-btn">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-arrow-left"></use></svg>
+        <span data-i18n="back_trading">Back to Trading</span>
+      </a>
     </div>
   </header>
 
@@ -292,11 +321,26 @@
     </div>
 
     <nav class="admin-tabs">
-      <button class="admin-tab active" onclick="switchTab('tab-users')" data-i18n="tab_users">Traders & Accounts</button>
-      <button class="admin-tab" onclick="switchTab('tab-payments')" data-i18n="tab_payments">Bakong Payments</button>
-      <button class="admin-tab" onclick="switchTab('tab-signals')" data-i18n="tab_signals">Signals & Consensus</button>
-      <button class="admin-tab" onclick="switchTab('tab-tickets')" data-i18n="tab_tickets">Support Inquiries</button>
-      <button class="admin-tab" onclick="switchTab('tab-audit')" data-i18n="tab_audit">Security Audit Log</button>
+      <button class="admin-tab active" onclick="switchTab('tab-users')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-users"></use></svg>
+        <span data-i18n="tab_users">Traders &amp; Accounts</span>
+      </button>
+      <button class="admin-tab" onclick="switchTab('tab-payments')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-credit-card"></use></svg>
+        <span data-i18n="tab_payments">Bakong Payments</span>
+      </button>
+      <button class="admin-tab" onclick="switchTab('tab-signals')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-activity"></use></svg>
+        <span data-i18n="tab_signals">Signals &amp; Consensus</span>
+      </button>
+      <button class="admin-tab" onclick="switchTab('tab-tickets')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-message-square"></use></svg>
+        <span data-i18n="tab_tickets">Support Inquiries</span>
+      </button>
+      <button class="admin-tab" onclick="switchTab('tab-audit')">
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-file-text"></use></svg>
+        <span data-i18n="tab_audit">Security Audit Log</span>
+      </button>
     </nav>
 
     <!-- TAB 1: USERS -->
@@ -349,8 +393,14 @@
         <div class="table-toolbar">
           <span class="table-toolbar-title" data-i18n="pay_table_title">Recent Bakong KHQR Transactions</span>
           <div>
-            <a href="/billing" class="btn-action nav-link-clean" data-i18n="pay_open_billing">Open /billing</a>
-            <button class="btn-action" onclick="loadAdminPayments()" data-i18n="pay_refresh">Refresh Payments</button>
+            <a href="/billing" class="btn-action nav-link-clean">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-credit-card"></use></svg>
+              <span data-i18n="pay_open_billing">Billing &amp; Plans</span>
+            </a>
+            <button class="btn-action" onclick="loadAdminPayments()">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-refresh"></use></svg>
+              <span data-i18n="pay_refresh">Refresh Payments</span>
+            </button>
           </div>
         </div>
         <table class="data-table">
@@ -377,8 +427,11 @@
     <section id="tab-signals" class="tab-content">
       <div class="data-table-card">
         <div class="table-toolbar">
-          <span class="table-toolbar-title">Institutional Consensus & Lifecycle Audits</span>
-          <button class="btn-action" onclick="loadSignals()">Refresh Signals</button>
+          <span class="table-toolbar-title">Institutional Consensus &amp; Lifecycle Audits</span>
+          <button class="btn-action" onclick="loadSignals()">
+            <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-refresh"></use></svg>
+            <span>Refresh Signals</span>
+          </button>
         </div>
         <table class="data-table">
           <thead>
@@ -542,9 +595,13 @@
           <td><span class="badge-status ${u.is_active ? 'badge-active' : 'badge-suspended'}">${u.is_active ? 'Active' : 'Suspended'}</span></td>
           <td>
             <button class="btn-action ${u.is_active ? 'btn-danger' : ''}" onclick="toggleUserStatus(${u.id}, ${!u.is_active})">
-              ${u.is_active ? 'Suspend' : 'Activate'}
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${u.is_active ? 'power' : 'check'}"></use></svg>
+              <span>${u.is_active ? 'Suspend' : 'Activate'}</span>
             </button>
-            <button class="btn-action" onclick="grantPlan(${u.id})">Upgrade Plan</button>
+            <button class="btn-action" onclick="grantPlan(${u.id})">
+              <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-crown"></use></svg>
+              <span>Upgrade Plan</span>
+            </button>
           </td>
         </tr>
       `).join('');
@@ -681,7 +738,10 @@
             <td><span class="badge-status ${t.status === 'RESOLVED' ? 'badge-active' : 'badge-suspended'}">${t.status}</span></td>
             <td>${t.created_at ? new Date(t.created_at).toLocaleDateString() : '—'}</td>
             <td>
-              <button class="btn-action" onclick="replyTicket('${t.id}')">Reply</button>
+              <button class="btn-action" onclick="replyTicket('${t.id}')">
+                <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-send"></use></svg>
+                <span>Reply</span>
+              </button>
             </td>
           </tr>
         `).join('');
@@ -737,7 +797,7 @@
     const ADMIN_I18N = {
       en: {
         verifying_session: "Verifying session...",
-        super_console: "Super Admin Console ⚡",
+        super_console: "Super Admin Console",
         back_trading: "Back to Trading",
         kpi_users: "Total Registered Traders",
         kpi_paid: "Active Paid Subscribers",
@@ -754,12 +814,12 @@
         pay_pending: "Pending Invoices",
         pay_expiring: "Expiring Within 7d",
         pay_table_title: "Recent Bakong KHQR Transactions",
-        pay_open_billing: "Open /billing",
+        pay_open_billing: "Billing & Plans",
         pay_refresh: "Refresh Payments"
       },
       kh: {
         verifying_session: "កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ...",
-        super_console: "ផ្ទាំងគ្រប់គ្រងជាន់ខ្ពស់ ⚡",
+        super_console: "ផ្ទាំងគ្រប់គ្រងជាន់ខ្ពស់",
         back_trading: "ត្រឡប់ទៅផ្ទាំងជួញដូរ",
         kpi_users: "អ្នកជួញដូរចុះឈ្មោះសរុប",
         kpi_paid: "សមាជិកបង់ប្រាក់សកម្ម",
@@ -776,7 +836,7 @@
         pay_pending: "វិក្កយបត្រកំពុងរង់ចាំ",
         pay_expiring: "ជិតផុតកំណត់ក្នុង ៧ ថ្ងៃ",
         pay_table_title: "ប្រតិបត្តិការ Bakong KHQR ថ្មីៗ",
-        pay_open_billing: "បើក /billing",
+        pay_open_billing: "វិក្កយបត្រ និងគម្រោង",
         pay_refresh: "ផ្ទុកទិន្នន័យឡើងវិញ"
       }
     };
@@ -789,7 +849,7 @@
         const key = el.getAttribute("data-i18n");
         if (dict[key]) el.textContent = dict[key];
       });
-      const btn = document.getElementById("admin-lang-btn");
+      const btn = document.getElementById("admin-lang-label");
       if (btn) btn.textContent = adminLang === "kh" ? "English" : "ភាសាខ្មែរ";
     }
     function toggleAdminLanguage() {

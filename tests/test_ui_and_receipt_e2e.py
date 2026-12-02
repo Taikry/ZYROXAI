@@ -209,6 +209,35 @@ def test_web_ui_files_contracts_and_no_stale_placeholders():
     assert "tab-payments" in admin_html
     assert 'id="super-lang-btn"' in super_admin_html
 
+    # Vector SVG icon library & zero emoji icons inside static HTML <button> elements
+    import re
+    landing_html = (ROOT / "taikry" / "web" / "landing.html").read_text(encoding="utf-8")
+    emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2300-\u23FF]")
+    for fname, content in [
+        ("index.html", index_html),
+        ("billing.html", billing_html),
+        ("admin.html", admin_html),
+        ("super_admin.html", super_admin_html),
+        ("landing.html", landing_html),
+    ]:
+        assert "/dashboard/assets/icons/zyrox-icons.svg#ico-" in content, f"{fname} missing vector sprite icons"
+        for m in re.finditer(r"<button\b[^>]*>.*?</button>", content, re.S | re.I):
+            assert not emoji_re.search(m.group(0)), f"Emoji found in button in {fname}: {m.group(0)[:120]}"
+
+
+def test_svg_icon_assets_are_served():
+    for asset in [
+        "/dashboard/assets/icons/zyrox-icons.svg",
+        "/dashboard/assets/icons/icons.js",
+        "/dashboard/assets/icons/zap.svg",
+        "/dashboard/assets/icons/receipt.svg",
+        "/dashboard/assets/icons/printer.svg",
+        "/dashboard/assets/icons/shield.svg",
+    ]:
+        res = client.get(asset)
+        assert res.status_code == 200, f"Expected 200 for {asset}, got {res.status_code}"
+        assert len(res.text) > 50
+
 
 def test_bakong_payment_sends_telegram_receipt_and_populates_invoice_metadata(e2e_accounts):
     client.cookies.clear()

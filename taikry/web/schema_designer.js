@@ -43,6 +43,14 @@
     'System & Audit'
   ];
 
+  function sIcon(name, size = 14, extraCls = '') {
+    if (window.ZyroxIcons && typeof window.ZyroxIcons.svg === 'function') {
+      return window.ZyroxIcons.svg(name, { size, className: extraCls });
+    }
+    const cls = extraCls ? `zyrox-ico ${extraCls}` : 'zyrox-ico';
+    return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${name}"></use></svg>`;
+  }
+
   // --- Initialization ---
   window.initSchemaStudio = async function () {
     const container = document.getElementById('schema-studio-root');
@@ -63,7 +71,7 @@
         <!-- Studio Header Navigation Bar -->
         <header class="studio-topbar">
           <div class="studio-brand">
-            <span class="studio-logo-icon">💠</span>
+            <span class="studio-logo-icon">${sIcon('layers', 18)}</span>
             <div class="studio-title-block">
               <span class="studio-title">ZYROX <span class="highlight-cyan">SCHEMA STUDIO</span></span>
               <span class="studio-subtitle">PostgreSQL Architecture & AI Database Intelligence</span>
@@ -77,35 +85,35 @@
           <!-- Studio Nav Tabs -->
           <nav class="studio-nav">
             <button class="s-nav-btn active" data-tab="designer" title="Visual Entity-Relationship Diagram">
-              📐 <span class="nav-text">Schema Designer</span>
+              ${sIcon('table', 14)} <span class="nav-text">Schema Designer</span>
             </button>
             <button class="s-nav-btn" data-tab="ai-assistant" title="AI-powered Schema Architect">
-              🤖 <span class="nav-text">AI Architect</span>
+              ${sIcon('bot', 14)} <span class="nav-text">AI Architect</span>
             </button>
             <button class="s-nav-btn" data-tab="sql-studio" title="PostgreSQL SQL Workspace">
-              ⚡ <span class="nav-text">SQL Studio</span>
+              ${sIcon('terminal', 14)} <span class="nav-text">SQL Studio</span>
             </button>
             <button class="s-nav-btn" data-tab="migrations" title="Migration Center & DDL">
-              🔄 <span class="nav-text">Migrations</span>
+              ${sIcon('refresh', 14)} <span class="nav-text">Migrations</span>
             </button>
             <button class="s-nav-btn" data-tab="explorer" title="Database Explorer">
-              🗄️ <span class="nav-text">DB Explorer</span>
+              ${sIcon('database', 14)} <span class="nav-text">DB Explorer</span>
             </button>
             <button class="s-nav-btn" data-tab="environments" title="Environment Manager">
-              🌐 <span class="nav-text">Environments</span>
+              ${sIcon('globe', 14)} <span class="nav-text">Environments</span>
             </button>
           </nav>
 
           <!-- Action Controls -->
           <div class="studio-topbar-actions">
             <button id="btn-save-layout" class="btn-s-action" title="Save visual node layout">
-              💾 <span class="action-text">Save Canvas</span>
+              ${sIcon('save', 14)} <span class="action-text">Save Canvas</span>
             </button>
             <button id="btn-export-ddl" class="btn-s-action btn-gold" title="Export complete PostgreSQL DDL">
-              📄 <span class="action-text">Export DDL</span>
+              ${sIcon('file-text', 14)} <span class="action-text">Export DDL</span>
             </button>
             <button id="btn-return-cockpit" class="btn-s-action btn-dark" title="Return to Market Cockpit">
-              ✕ <span class="action-text">Exit Studio</span>
+              ${sIcon('x', 14)} <span class="action-text">Exit Studio</span>
             </button>
           </div>
         </header>
@@ -115,7 +123,7 @@
           <!-- Left Domain & Table Sidebar -->
           <aside class="studio-sidebar" id="studio-sidebar">
             <div class="sidebar-search-box">
-              <span class="search-icon">🔍</span>
+              <span class="search-icon">${sIcon('search', 14)}</span>
               <input type="text" id="studio-table-search" placeholder="Search tables, columns..." autocomplete="off"/>
             </div>
 
@@ -141,10 +149,10 @@
             <section id="view-designer" class="studio-tab-view active">
               <!-- Canvas Toolbar -->
               <div class="canvas-floating-toolbar">
-                <button class="c-tool-btn" id="tool-zoom-in" title="Zoom In">➕</button>
-                <button class="c-tool-btn" id="tool-zoom-out" title="Zoom Out">➖</button>
-                <button class="c-tool-btn" id="tool-zoom-reset" title="Fit to Screen">🎯</button>
-                <button class="c-tool-btn" id="tool-auto-layout" title="Auto-Arrange Layout">✨ Auto-Layout</button>
+                <button class="c-tool-btn" id="tool-zoom-in" title="Zoom In" aria-label="Zoom In">${sIcon('plus', 14)}</button>
+                <button class="c-tool-btn" id="tool-zoom-out" title="Zoom Out" aria-label="Zoom Out">${sIcon('minus', 14)}</button>
+                <button class="c-tool-btn" id="tool-zoom-reset" title="Fit to Screen" aria-label="Fit to Screen">${sIcon('target', 14)}</button>
+                <button class="c-tool-btn" id="tool-auto-layout" title="Auto-Arrange Layout">${sIcon('sparkles', 14)}<span>Auto-Layout</span></button>
                 <span class="toolbar-sep"></span>
                 <span class="zoom-level-indicator" id="zoom-indicator">100%</span>
               </div>
@@ -178,7 +186,7 @@
               <aside class="table-properties-inspector" id="table-inspector">
                 <div class="inspector-header">
                   <h4 id="insp-table-name">Select a Table</h4>
-                  <button id="btn-close-inspector" class="btn-icon">✕</button>
+                  <button id="btn-close-inspector" class="btn-icon" aria-label="Close Inspector">${sIcon('x', 14)}</button>
                 </div>
                 <div class="inspector-body" id="inspector-body">
                   <div class="inspector-empty-state">
@@ -193,7 +201,7 @@
               <div class="ai-assistant-container">
                 <div class="ai-input-card">
                   <div class="ai-card-title">
-                    <span>🤖 ZYROX AI Database Architect</span>
+                    <span>${sIcon('bot', 16)} ZYROX AI Database Architect</span>
                     <span class="badge-pill badge-cyan">Natural Language to PostgreSQL</span>
                   </div>
                   <p class="ai-card-desc">
@@ -209,7 +217,7 @@
                         <option value="gemini">Google Gemini 2.0 Flash</option>
                       </select>
                       <button id="btn-generate-ai-schema" class="btn-s-action btn-gold">
-                        ✨ Generate Schema Proposal
+                        ${sIcon('sparkles', 14)}<span>Generate Schema Proposal</span>
                       </button>
                     </div>
                   </div>
@@ -218,11 +226,11 @@
                 <div id="ai-proposal-results" class="ai-results-area" style="display:none;">
                   <div class="ai-reasoning-grid">
                     <div class="reasoning-card card-en">
-                      <h5>🏛️ Architectural Rationale (English)</h5>
+                      <h5>${sIcon('layers', 14)} Architectural Rationale (English)</h5>
                       <div id="ai-res-en" class="reasoning-content"></div>
                     </div>
                     <div class="reasoning-card card-kh">
-                      <h5>🇰🇭 ការពន្យល់ស្ថាបត្យកម្មទិន្នន័យ (ភាសាខ្មែរ)</h5>
+                      <h5>${sIcon('globe', 14)} ការពន្យល់ស្ថាបត្យកម្មទិន្នន័យ (ភាសាខ្មែរ)</h5>
                       <div id="ai-res-kh" class="reasoning-content khmer-font"></div>
                     </div>
                   </div>
@@ -236,8 +244,8 @@
                     <div class="ddl-card-header">
                       <h5>Generated PostgreSQL DDL</h5>
                       <div class="ddl-header-buttons">
-                        <button id="btn-copy-ai-ddl" class="btn-s-small">📋 Copy SQL</button>
-                        <button id="btn-apply-ai-to-canvas" class="btn-s-small btn-gold">📐 Add to Canvas</button>
+                        <button id="btn-copy-ai-ddl" class="btn-s-small">${sIcon('copy', 13)}<span>Copy SQL</span></button>
+                        <button id="btn-apply-ai-to-canvas" class="btn-s-small btn-gold">${sIcon('table', 13)}<span>Add to Canvas</span></button>
                       </div>
                     </div>
                     <pre><code id="ai-ddl-code" class="sql-code-block"></code></pre>
@@ -252,11 +260,11 @@
                 <div class="sql-editor-card">
                   <div class="sql-toolbar">
                     <div class="sql-toolbar-left">
-                      <button id="btn-run-sql" class="btn-s-action btn-gold">▶ Run Query</button>
-                      <button id="btn-explain-sql" class="btn-s-action">🔍 EXPLAIN Plan</button>
+                      <button id="btn-run-sql" class="btn-s-action btn-gold">${sIcon('play', 14)}<span>Run Query</span></button>
+                      <button id="btn-explain-sql" class="btn-s-action">${sIcon('search', 14)}<span>EXPLAIN Plan</span></button>
                       <label class="sql-toggle-label">
                         <input type="checkbox" id="sql-readonly-toggle" checked />
-                        <span>🔒 Read-Only Safety Guard</span>
+                        <span>${sIcon('lock', 13)} Read-Only Safety Guard</span>
                       </label>
                     </div>
                     <div class="sql-toolbar-right">
@@ -279,8 +287,8 @@
                   <div class="results-header">
                     <h5>Query Results</h5>
                     <div class="results-actions">
-                      <button id="btn-export-csv" class="btn-s-small" style="display:none;">📥 Export CSV</button>
-                      <button id="btn-export-json" class="btn-s-small" style="display:none;">📥 Export JSON</button>
+                      <button id="btn-export-csv" class="btn-s-small" style="display:none;">${sIcon('download', 13)}<span>Export CSV</span></button>
+                      <button id="btn-export-json" class="btn-s-small" style="display:none;">${sIcon('download', 13)}<span>Export JSON</span></button>
                     </div>
                   </div>
                   <div class="results-table-wrapper" id="sql-results-table-wrapper">
@@ -299,7 +307,7 @@
                       <h4>Schema Diff & Versioned DDL Generator</h4>
                       <p>Compares visual diagram changes against live database schema.</p>
                     </div>
-                    <button id="btn-calc-diff" class="btn-s-action btn-gold">🔄 Calculate Live Diff</button>
+                    <button id="btn-calc-diff" class="btn-s-action btn-gold">${sIcon('refresh', 14)}<span>Calculate Live Diff</span></button>
                   </div>
                   <div id="migration-diff-content" class="diff-body">
                     <div class="results-empty-state">Click <b>Calculate Live Diff</b> to inspect differences between the visual canvas and database.</div>
@@ -322,7 +330,7 @@
                 <div class="explorer-card">
                   <div class="explorer-header">
                     <h4>PostgreSQL Introspected Schema Catalog</h4>
-                    <button id="btn-refresh-explorer" class="btn-s-action">🔄 Refresh Metadata</button>
+                    <button id="btn-refresh-explorer" class="btn-s-action">${sIcon('refresh', 14)}<span>Refresh Metadata</span></button>
                   </div>
                   <div class="explorer-grid" id="explorer-grid">
                     <div class="loading-spinner-small">Introspecting database objects...</div>
@@ -728,8 +736,8 @@
     if (btnCopyAiDdl) btnCopyAiDdl.addEventListener('click', () => {
       const code = document.getElementById('ai-ddl-code').innerText;
       navigator.clipboard.writeText(code);
-      btnCopyAiDdl.innerText = '✓ Copied!';
-      setTimeout(() => { btnCopyAiDdl.innerText = '📋 Copy SQL'; }, 2000);
+      btnCopyAiDdl.innerHTML = `${sIcon('check', 13)}<span>Copied</span>`;
+      setTimeout(() => { btnCopyAiDdl.innerHTML = `${sIcon('copy', 13)}<span>Copy SQL</span>`; }, 2000);
     });
 
     // 9. SQL Studio
@@ -794,7 +802,7 @@
 
   async function saveLayoutToServer() {
     const btn = document.getElementById('btn-save-layout');
-    if (btn) btn.innerText = '💾 Saving...';
+    if (btn) btn.innerHTML = `${sIcon('loader', 14, 'zyrox-ico-spin')}<span>Saving...</span>`;
     try {
       await fetch('/api/v1/schema/layout', {
         method: 'POST',
@@ -805,10 +813,10 @@
         })
       });
       state.unsavedChanges = false;
-      if (btn) btn.innerText = '✓ Saved!';
-      setTimeout(() => { if (btn) btn.innerText = '💾 Save Canvas'; }, 2000);
+      if (btn) btn.innerHTML = `${sIcon('check', 14)}<span>Saved</span>`;
+      setTimeout(() => { if (btn) btn.innerHTML = `${sIcon('save', 14)}<span>Save Canvas</span>`; }, 2000);
     } catch (err) {
-      if (btn) btn.innerText = '⚠️ Save Failed';
+      if (btn) btn.innerHTML = `${sIcon('alert-triangle', 14)}<span>Save Failed</span>`;
     }
   }
 
@@ -847,7 +855,7 @@
     }
 
     btn.disabled = true;
-    btn.innerText = '⏳ AI Architect Analyzing...';
+    btn.innerHTML = `${sIcon('loader', 14, 'zyrox-ico-spin')}<span>AI Architect Analyzing...</span>`;
 
     try {
       const res = await fetch('/api/v1/schema/ai/propose', {
@@ -880,7 +888,7 @@
       alert('AI Generation error: ' + err.message);
     } finally {
       btn.disabled = false;
-      btn.innerText = '✨ Generate Schema Proposal';
+      btn.innerHTML = `${sIcon('sparkles', 14)}<span>Generate Schema Proposal</span>`;
     }
   }
 
