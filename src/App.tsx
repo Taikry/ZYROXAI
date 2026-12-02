@@ -105,7 +105,7 @@ const MainApp: React.FC = () => {
       />
 
       {/* Floating System AI Quick Action Button */}
-      <div className="fixed bottom-6 right-6 z-40 flex items-center gap-2">
+      <div className="fixed bottom-6 right-6 z-30 flex items-center gap-2">
         <button
           onClick={() => setTerminalOpen(true)}
           className="px-4 py-2.5 rounded-full bg-[#090F0C]/95 hover:bg-[#00E59B] text-[#00E59B] hover:text-[#050807] border border-[#00E59B]/40 hover:border-[#00E59B] shadow-[0_0_25px_rgba(0,229,155,0.35)] backdrop-blur-xl flex items-center gap-2 transition-all duration-300 group cursor-pointer font-mono text-xs font-bold"

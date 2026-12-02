@@ -4130,14 +4130,14 @@ html, body {
 
 /* COLUMN 1: ICON NAV SIDEBAR */
 .terminal-icon-nav {
-  width: 54px;
+  width: 50px;
   background: rgba(7, 10, 19, 0.78);
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 0;
+  padding: 6px 0;
   flex-shrink: 0;
   z-index: 40;
   -webkit-backdrop-filter: blur(20px);
@@ -4148,14 +4148,14 @@ html, body {
 .nav-icon-group, .nav-bottom-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
   width: 100%;
 }
 
 .nav-icon-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
   background: transparent;
   border: 1px solid transparent;
@@ -6182,9 +6182,12 @@ html, body {
 .taikry-session-clock-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex: 0 0 auto;
-  min-height: 48px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 46px;
   padding: 5px 10px;
   background: linear-gradient(90deg, rgba(10, 16, 28, 0.98), rgba(11, 20, 33, 0.94));
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -6192,7 +6195,9 @@ html, body {
 }
 
 .session-clock-heading {
-  min-width: 112px;
+  min-width: 0;
+  max-width: 96px;
+  flex-shrink: 1;
   color: #94a3b8;
   font-size: 9px;
   font-weight: 800;
@@ -6205,13 +6210,15 @@ html, body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   flex: 1;
+  min-width: 0;
 }
 
 .session-clock-card {
   display: grid;
-  grid-template-columns: minmax(75px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 8px;
+  row-gap: 1px;
+  column-gap: 6px;
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -6234,6 +6241,7 @@ html, body {
   font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .session-clock-date {
@@ -6241,6 +6249,8 @@ html, body {
   color: #64748b;
   font-size: 9px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .session-clock-status {
@@ -6250,6 +6260,7 @@ html, body {
   font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .session-clock-card.is-open {
@@ -6262,7 +6273,7 @@ html, body {
 
 @media (min-width: 1100px) {
   .session-clock-date { display: block; }
-  .session-clock-status { grid-column: auto; }
+  .session-clock-status { grid-column: 2; justify-self: end; }
 }
 
 @media (max-width: 640px) {
@@ -12447,9 +12458,11 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
   }
 }
 
-.mob-nav-item, .nav-icon-btn, .top-action-btn, .btn-xs, .btn-sm {
-  min-height: 40px;
-  min-width: 40px;
+@media (max-width: 900px) {
+  .mob-nav-item, .nav-icon-btn, .top-action-btn, .btn-xs, .btn-sm {
+    min-height: 40px;
+    min-width: 40px;
+  }
 }
 
 /* ==========================================================================
@@ -14014,3 +14027,168 @@ button:focus-visible,
 
 
 
+
+
+/* ============================================================================
+   ZYROX V6.3.2 — DESKTOP & LAPTOP TOPBAR / NAV / CLOCK OVERFLOW GUARD
+   ============================================================================ */
+@media (min-width: 901px) {
+  .terminal-topbar {
+    height: auto !important;
+    min-height: 48px;
+    padding: 6px 14px !important;
+    gap: 6px 12px !important;
+    flex-wrap: wrap !important;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .terminal-topbar > .topbar-left,
+  .terminal-topbar > .topbar-center,
+  .terminal-topbar > .topbar-right {
+    min-width: 0;
+    max-width: 100%;
+    height: auto !important;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .regime-ticker-bar {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .topbar-center {
+    flex: 0 1 auto;
+  }
+
+  .active-symbol-pill {
+    white-space: nowrap;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    padding: 4px 11px;
+    gap: 6px;
+  }
+
+  .topbar-right {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 5px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .top-llm-wrapper {
+    padding: 2px 6px;
+  }
+
+  .top-llm-select {
+    max-width: 112px;
+    font-size: 10.5px;
+  }
+
+  .top-action-btn,
+  .top-cmd-trigger,
+  .bridge-status-pill,
+  .dev-profile-badge {
+    min-height: 0;
+    min-width: 0;
+    padding: 3px 6px;
+    font-size: 10.5px;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .btn-account-saas {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .terminal-icon-nav {
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+    padding: 6px 0;
+  }
+
+  .nav-icon-group,
+  .nav-bottom-group {
+    gap: 2px;
+  }
+
+  .nav-icon-btn {
+    width: 32px;
+    height: 28px;
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1560px) {
+  .dev-contact-sub,
+  .status-badge.status-badge-compact {
+    display: none;
+  }
+}
+
+@media (min-width: 2150px) {
+  .topbar-right {
+    flex: 0 1 auto;
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .terminal-topbar {
+    padding: 4px 8px !important;
+    gap: 4px !important;
+    min-height: 44px;
+    height: auto !important;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: visible !important;
+  }
+
+  .topbar-left {
+    min-width: 0;
+    flex: 0 1 auto;
+    gap: 5px;
+  }
+
+  .topbar-right {
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 3px !important;
+    flex-wrap: nowrap;
+  }
+
+  .terminal-topbar .top-action-btn,
+  .terminal-topbar .top-cmd-trigger,
+  .terminal-topbar .bridge-status-pill {
+    min-width: 0 !important;
+    min-height: 30px !important;
+    padding: 3px 6px !important;
+    font-size: 10.5px !important;
+  }
+
+  .btn-dashboard-tutorial,
+  .status-badge.status-badge-compact {
+    display: none !important;
+  }
+}

@@ -51,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
           : 'py-5 bg-transparent border-b border-white/5'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 xl:px-8">
         <div className="flex items-center justify-between">
           {/* Brand Logo */}
           <a
@@ -63,13 +63,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
           </a>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
             {navLinks.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleLinkClick(e, link.href)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#87938D] hover:text-[#39FFC0] hover:bg-white/5 transition-all cursor-pointer"
+                className="px-1.5 xl:px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-semibold text-[#87938D] hover:text-[#39FFC0] hover:bg-white/5 transition-all cursor-pointer whitespace-nowrap"
               >
                 {link.label}
               </a>
@@ -77,7 +77,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
           </nav>
 
           {/* Right Controls: Language Switcher, System AI Button, & Terminal */}
-          <div className="hidden sm:flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0 whitespace-nowrap">
             <LanguageSwitcher />
 
             {/* Dedicated System AI Highlight Button */}
@@ -94,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
             {/* Telegram Login Button */}
             <button
               onClick={() => onOpenAuth ? onOpenAuth('signin') : (window.location.href = '/api/v1/auth/telegram/login')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#229ED9]/15 hover:bg-[#229ED9]/25 text-xs font-mono font-medium text-[#229ED9] hover:text-[#52c1f7] border border-[#229ED9]/30 hover:border-[#229ED9]/60 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl bg-[#229ED9]/15 hover:bg-[#229ED9]/25 text-xs font-mono font-medium text-[#229ED9] hover:text-[#52c1f7] border border-[#229ED9]/30 hover:border-[#229ED9]/60 transition-all cursor-pointer"
               title={isKhmer ? 'ចូលប្រើប្រាស់តាម Telegram' : 'Continue with Telegram'}
             >
               <Send className="w-3.5 h-3.5" />
@@ -104,7 +104,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
             {/* General Sign In / Free Trial */}
             <button
               onClick={() => onOpenAuth && onOpenAuth('signin')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-mono font-medium text-[#F5F8F6] border border-white/10 hover:border-white/20 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-mono font-medium text-[#F5F8F6] border border-white/10 hover:border-white/20 transition-all cursor-pointer"
               title={isKhmer ? 'ចូលគណនី' : 'Sign In'}
             >
               <LogIn className="w-3.5 h-3.5 text-[#00E59B]" />
@@ -114,7 +114,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onLaunchTerminal, onOpenAuth }) 
             {/* Direct Link to Live Web Terminal Dashboard */}
             <a
               href="/dashboard/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-[#00E59B]/10 text-xs font-mono font-medium text-[#87938D] hover:text-[#39FFC0] border border-white/10 hover:border-[#00E59B]/30 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-[#00E59B]/10 text-xs font-mono font-medium text-[#87938D] hover:text-[#39FFC0] border border-white/10 hover:border-[#00E59B]/30 transition-all cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5 text-[#00E59B]" />
               <span>{isKhmer ? 'ផ្ទាំង Trade' : 'Terminal'}</span>

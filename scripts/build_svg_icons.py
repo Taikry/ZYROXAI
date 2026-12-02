@@ -166,6 +166,7 @@ def build_icons_js() -> str:
     SPRITE_URL: SPRITE_URL,
     names: Object.keys(PATHS),
     svg: iconMarkup,
+    html: iconMarkup,
     setButtonState: setButtonState
   }};
 }})(typeof window !== "undefined" ? window : globalThis);

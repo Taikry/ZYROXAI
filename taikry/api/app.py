@@ -203,6 +203,15 @@ def ping():
     return {"status": "pong", "app": APP_NAME, "version": APP_VERSION}
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    favicon_path = os.path.join(web_dir, "assets", "brand", "favicon.svg")
+    if os.path.exists(favicon_path):
+        return FileResponse(favicon_path, media_type="image/svg+xml")
+    from fastapi import Response
+    return Response(status_code=204)
+
+
 # Include API routes
 app.include_router(api_router)
 app.include_router(saas_router)
