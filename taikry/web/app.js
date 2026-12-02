@@ -39,36 +39,54 @@ let agentActivityPollTimer = null;
 let isAgentActivityPolling = false;
 
 // Watchlist Catalog (All Crypto & Forex)
+function _zBeacon(tone = "idle") {
+  return `<span class="status-beacon is-${tone}" aria-hidden="true"></span>`;
+}
+function _zAgentIcon(rawIcon, size = 14) {
+  const s = String(rawIcon || "");
+  if (s.includes("🏛") || s === "layers") return _zIcon("layers", size);
+  if (s.includes("📈") || s === "trending-up") return _zIcon("trending-up", size);
+  if (s.includes("🌐") || s === "globe") return _zIcon("globe", size);
+  if (s.includes("🛡") || s === "shield") return _zIcon("shield", size);
+  if (s.includes("🧠") || s === "brain") return _zIcon("brain", size);
+  if (s.includes("⚡") || s === "zap") return _zIcon("zap", size);
+  return _zIcon("bot", size);
+}
+function _zSymBadge(sym, size = 15) {
+  if (typeof getAssetRealLogoHTML === "function") return getAssetRealLogoHTML(sym);
+  return _zIcon("coins", size);
+}
+
 const WATCHLIST = [
   // Precious Metals & Commodities
-  { symbol: "XAUUSD", name: "Gold / US Dollar", category: "COMMODITIES", tv: "OANDA:XAUUSD", icon: "🪙" },
-  { symbol: "XAGUSD", name: "Silver / US Dollar", category: "COMMODITIES", tv: "OANDA:XAGUSD", icon: "🥈" },
+  { symbol: "XAUUSD", name: "Gold / US Dollar", category: "COMMODITIES", tv: "OANDA:XAUUSD", icon: "coins" },
+  { symbol: "XAGUSD", name: "Silver / US Dollar", category: "COMMODITIES", tv: "OANDA:XAGUSD", icon: "coins" },
   // Forex Majors & Crosses
-  { symbol: "EURUSD", name: "Euro / US Dollar", category: "FOREX", tv: "FX:EURUSD", icon: "💶" },
-  { symbol: "GBPUSD", name: "British Pound / USD", category: "FOREX", tv: "FX:GBPUSD", icon: "💷" },
-  { symbol: "USDJPY", name: "US Dollar / Japanese Yen", category: "FOREX", tv: "FX:USDJPY", icon: "💴" },
-  { symbol: "AUDUSD", name: "Aussie / US Dollar", category: "FOREX", tv: "FX:AUDUSD", icon: "🇦🇺" },
-  { symbol: "USDCAD", name: "US Dollar / Canadian Dollar", category: "FOREX", tv: "FX:USDCAD", icon: "🇨🇦" },
-  { symbol: "USDCHF", name: "US Dollar / Swiss Franc", category: "FOREX", tv: "FX:USDCHF", icon: "🇨🇭" },
-  { symbol: "NZDUSD", name: "New Zealand / US Dollar", category: "FOREX", tv: "FX:NZDUSD", icon: "🇳🇿" },
-  { symbol: "EURJPY", name: "Euro / Japanese Yen", category: "FOREX", tv: "FX:EURJPY", icon: "🇪🇺" },
-  { symbol: "GBPJPY", name: "British Pound / Yen", category: "FOREX", tv: "FX:GBPJPY", icon: "🇬🇧" },
+  { symbol: "EURUSD", name: "Euro / US Dollar", category: "FOREX", tv: "FX:EURUSD", icon: "globe" },
+  { symbol: "GBPUSD", name: "British Pound / USD", category: "FOREX", tv: "FX:GBPUSD", icon: "globe" },
+  { symbol: "USDJPY", name: "US Dollar / Japanese Yen", category: "FOREX", tv: "FX:USDJPY", icon: "globe" },
+  { symbol: "AUDUSD", name: "Aussie / US Dollar", category: "FOREX", tv: "FX:AUDUSD", icon: "globe" },
+  { symbol: "USDCAD", name: "US Dollar / Canadian Dollar", category: "FOREX", tv: "FX:USDCAD", icon: "globe" },
+  { symbol: "USDCHF", name: "US Dollar / Swiss Franc", category: "FOREX", tv: "FX:USDCHF", icon: "globe" },
+  { symbol: "NZDUSD", name: "New Zealand / US Dollar", category: "FOREX", tv: "FX:NZDUSD", icon: "globe" },
+  { symbol: "EURJPY", name: "Euro / Japanese Yen", category: "FOREX", tv: "FX:EURJPY", icon: "globe" },
+  { symbol: "GBPJPY", name: "British Pound / Yen", category: "FOREX", tv: "FX:GBPJPY", icon: "globe" },
   // Major Cryptocurrencies
-  { symbol: "BTCUSDT", name: "Bitcoin / Tether", category: "CRYPTO", tv: "BINANCE:BTCUSDT", icon: "⚡" },
-  { symbol: "ETHUSDT", name: "Ethereum / Tether", category: "CRYPTO", tv: "BINANCE:ETHUSDT", icon: "💠" },
-  { symbol: "SOLUSDT", name: "Solana / Tether", category: "CRYPTO", tv: "BINANCE:SOLUSDT", icon: "🟣" },
-  { symbol: "BNBUSDT", name: "BNB / Tether", category: "CRYPTO", tv: "BINANCE:BNBUSDT", icon: "🟡" },
-  { symbol: "XRPUSDT", name: "Ripple / Tether", category: "CRYPTO", tv: "BINANCE:XRPUSDT", icon: "🌊" },
-  { symbol: "DOGEUSDT", name: "Dogecoin / Tether", category: "CRYPTO", tv: "BINANCE:DOGEUSDT", icon: "🐶" },
-  { symbol: "ADAUSDT", name: "Cardano / Tether", category: "CRYPTO", tv: "BINANCE:ADAUSDT", icon: "🔷" },
-  { symbol: "AVAXUSDT", name: "Avalanche / Tether", category: "CRYPTO", tv: "BINANCE:AVAXUSDT", icon: "🔺" },
-  { symbol: "LINKUSDT", name: "Chainlink / Tether", category: "CRYPTO", tv: "BINANCE:LINKUSDT", icon: "🔗" },
-  { symbol: "SUIUSDT", name: "Sui / Tether", category: "CRYPTO", tv: "BINANCE:SUIUSDT", icon: "💧" }
+  { symbol: "BTCUSDT", name: "Bitcoin / Tether", category: "CRYPTO", tv: "BINANCE:BTCUSDT", icon: "zap" },
+  { symbol: "ETHUSDT", name: "Ethereum / Tether", category: "CRYPTO", tv: "BINANCE:ETHUSDT", icon: "layers" },
+  { symbol: "SOLUSDT", name: "Solana / Tether", category: "CRYPTO", tv: "BINANCE:SOLUSDT", icon: "sparkles" },
+  { symbol: "BNBUSDT", name: "BNB / Tether", category: "CRYPTO", tv: "BINANCE:BNBUSDT", icon: "star" },
+  { symbol: "XRPUSDT", name: "Ripple / Tether", category: "CRYPTO", tv: "BINANCE:XRPUSDT", icon: "activity" },
+  { symbol: "DOGEUSDT", name: "Dogecoin / Tether", category: "CRYPTO", tv: "BINANCE:DOGEUSDT", icon: "coins" },
+  { symbol: "ADAUSDT", name: "Cardano / Tether", category: "CRYPTO", tv: "BINANCE:ADAUSDT", icon: "compass" },
+  { symbol: "AVAXUSDT", name: "Avalanche / Tether", category: "CRYPTO", tv: "BINANCE:AVAXUSDT", icon: "trending-up" },
+  { symbol: "LINKUSDT", name: "Chainlink / Tether", category: "CRYPTO", tv: "BINANCE:LINKUSDT", icon: "link" },
+  { symbol: "SUIUSDT", name: "Sui / Tether", category: "CRYPTO", tv: "BINANCE:SUIUSDT", icon: "activity" }
 ];
 
 // Real Logos Generator for Crypto, Metals and Forex Currency Pairs
 function getAssetRealLogoHTML(sym) {
-  if (!sym) return "🪙";
+  if (!sym) return _zIcon("coins", 15);
   const s = String(sym).toUpperCase().trim();
 
   // 1. Precious Metals
@@ -121,7 +139,7 @@ function getAssetRealLogoHTML(sym) {
 
   // Fallback to Watchlist Icon
   const match = WATCHLIST.find(w => w.symbol === s);
-  return match?.icon || "🪙";
+  return _zIcon(match?.icon || "coins", 15);
 }
 
 // Khmer UI Dictionary
@@ -255,7 +273,7 @@ function initTelegramWebApp() {
       }
 
       if (tg.MainButton) {
-        tg.MainButton.setText("⚡ SCAN GOLD (XAUUSD)");
+        tg.MainButton.setText("SCAN GOLD (XAUUSD)");
         tg.MainButton.show();
         tg.MainButton.onClick(() => {
           if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
@@ -658,7 +676,7 @@ function selectSymbol(sym, tvSymbol, runAnalysis = true) {
     switchMobileView("chart");
   }
 
-  const asset = WATCHLIST.find(w => w.symbol === sym) || { symbol: sym, name: sym, icon: "🪙" };
+  const asset = WATCHLIST.find(w => w.symbol === sym) || { symbol: sym, name: sym, icon: "coins" };
   const tfMap = { "1": "1m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", "D": "1d" };
   const tfText = tfMap[currentTimeframe] || "15m";
 
@@ -956,14 +974,14 @@ function updateLLMFleetStatus(data) {
   const activeMetaEl = document.getElementById("llm-active-meta");
   if (activeMetaEl) {
     if (meta.llm_call_made === false) {
-      activeMetaEl.innerText = "🤖 Deterministic agents · no cloud LLM call";
+      activeMetaEl.innerText = "Deterministic agents · no cloud LLM call";
     } else if (meta.model) {
       const providerName = String(meta.provider || "provider not reported").toUpperCase();
       const latency = Number(meta.latency_ms);
       const latencyLabel = Number.isFinite(latency) && latency > 0 ? ` [${latency}ms]` : "";
-      activeMetaEl.innerText = `🤖 LLM call: ${providerName} (${meta.model})${latencyLabel}`;
+      activeMetaEl.innerText = `LLM call: ${providerName} (${meta.model})${latencyLabel}`;
     } else {
-      activeMetaEl.innerText = `🤖 LLM call status: ${meta.status || "not reported"}`;
+      activeMetaEl.innerText = `LLM call status: ${meta.status || "not reported"}`;
     }
   }
 
@@ -1063,10 +1081,10 @@ function setChecklistPill(id, passed, label) {
   if (!el) return;
   if (passed) {
     el.className = "chk-pill chk-pass";
-    el.innerText = `✓ ${label}`;
+    el.innerHTML = `${_zBeacon("bull")}<span>${escapeHtml(label)}</span>`;
   } else {
     el.className = "chk-pill chk-fail";
-    el.innerText = `✗ ${label}`;
+    el.innerHTML = `${_zBeacon("idle")}<span>${escapeHtml(label)}</span>`;
   }
 }
 
@@ -1121,8 +1139,8 @@ function updateExecutionCard(data) {
         ? "សញ្ញាត្រូវបានចាក់សោ រហូតដល់ការត្រួតពិនិត្យហានិភ័យអនុម័ត។"
         : "Execution remains locked until all risk checks approve.";
       notice.innerHTML = scanUnavailable
-        ? `⚠️ <b>${isKhmer ? "មិនអាចទទួលលទ្ធផលវិភាគ:" : "Analysis unavailable:"}</b> ${escapeHtml(data.error_message_kh && isKhmer ? data.error_message_kh : (data.error_message || reasons[0] || "Unknown scan error"))}`
-        : `🛡️ <b>${isKhmer ? "ការពារដើមទុន:" : "Capital Protection:"}</b> ${hasCandidatePlan ? `${previewNotice} ` : ""}${escapeHtml(lockNotice)} <span>${reasons.map(escapeHtml).join(" · ")}</span>`;
+        ? `${_zIcon("alert-triangle", 13)} <b>${isKhmer ? "មិនអាចទទួលលទ្ធផលវិភាគ:" : "Analysis unavailable:"}</b> ${escapeHtml(data.error_message_kh && isKhmer ? data.error_message_kh : (data.error_message || reasons[0] || "Unknown scan error"))}`
+        : `${_zIcon("shield", 13)} <b>${isKhmer ? "ការពារដើមទុន:" : "Capital Protection:"}</b> ${hasCandidatePlan ? `${previewNotice} ` : ""}${escapeHtml(lockNotice)} <span>${reasons.map(escapeHtml).join(" · ")}</span>`;
     }
 
     document.getElementById("exec-entry").innerText = hasCandidatePlan ? formatCandidateLevel(candidate.entry_price) : (data.verified_price || "---");
@@ -1149,7 +1167,7 @@ function updateSmcHud(data) {
   const zones = a2.key_price_zones || {};
 
   // 1. Killzone Status & Pulse Badge
-  const kzText = analysisUnavailable ? unavailableLabel : (zones.killzone_status || smc.killzones || "⚪ STANDBY (Interbank Range)");
+  const kzText = analysisUnavailable ? unavailableLabel : (zones.killzone_status || smc.killzones || "STANDBY (Interbank Range)");
   const kzEl = document.getElementById("kz-status-text");
   if (kzEl) kzEl.innerText = kzText;
 
@@ -1617,7 +1635,7 @@ function updateMacroCatalystUI(catalyst) {
       badgeEl.classList.remove("pill-blackout-active");
       badgeEl.title = isKhmer ? "មិនមានព្រឹត្តិការណ៍ដែលបានផ្ទៀងផ្ទាត់" : "No verified upcoming high-impact event";
       const iconEl = badgeEl.querySelector(".macro-fire-icon");
-      if (iconEl) iconEl.innerText = "📅";
+      if (iconEl) iconEl.innerHTML = _zIcon("calendar", 13);
     }
     return;
   }
@@ -1632,11 +1650,11 @@ function updateMacroCatalystUI(catalyst) {
   const iconEl = badgeEl.querySelector(".macro-fire-icon");
   if (iconEl) {
     if (catalyst.is_blackout || (catalyst.countdown_seconds >= -1800 && catalyst.countdown_seconds <= 1800)) {
-      iconEl.innerText = "🔥";
+      iconEl.innerHTML = _zIcon("flame", 13);
     } else if (catalyst.countdown_seconds < -1800) {
-      iconEl.innerText = "✅";
+      iconEl.innerHTML = _zIcon("check-circle", 13);
     } else {
-      iconEl.innerText = "⚡";
+      iconEl.innerHTML = _zIcon("zap", 13);
     }
   }
 
@@ -1668,17 +1686,17 @@ function startMacroCountdownTimer() {
 
     if (s < -1800) {
       const passedHrs = Math.abs((s / 3600).toFixed(1));
-      currentXauusdCatalyst.badge_en = `✅ ${cat} Completed ${passedHrs}h ago`;
-      currentXauusdCatalyst.badge_kh = `✅ ${cat} បានបញ្ចប់ ${passedHrs}ម៉ោងមុន`;
+      currentXauusdCatalyst.badge_en = `${cat} Completed ${passedHrs}h ago`;
+      currentXauusdCatalyst.badge_kh = `${cat} បានបញ្ចប់ ${passedHrs}ម៉ោងមុន`;
       currentXauusdCatalyst.is_blackout = false;
     } else if (s >= -1800 && s <= 0) {
-      currentXauusdCatalyst.badge_en = `🔥 ${cat} RELEASING NOW · Extreme Volatility`;
-      currentXauusdCatalyst.badge_kh = `🔥 ${cat} កំពុងចេញផ្សាយ · ប្រែប្រួលខ្លាំង`;
+      currentXauusdCatalyst.badge_en = `${cat} RELEASING NOW · Extreme Volatility`;
+      currentXauusdCatalyst.badge_kh = `${cat} កំពុងចេញផ្សាយ · ប្រែប្រួលខ្លាំង`;
       currentXauusdCatalyst.is_blackout = true;
     } else if (s > 0 && s <= 1800) {
       const mins = Math.max(1, Math.floor(s / 60));
-      currentXauusdCatalyst.badge_en = `⚡ ${cat} in ${mins}m · Blackout Active`;
-      currentXauusdCatalyst.badge_kh = `⚡ ${cat} ក្នុង ${mins}នាទី · បំរាមជួញដូរ`;
+      currentXauusdCatalyst.badge_en = `${cat} in ${mins}m · Blackout Active`;
+      currentXauusdCatalyst.badge_kh = `${cat} ក្នុង ${mins}នាទី · បំរាមជួញដូរ`;
       currentXauusdCatalyst.is_blackout = true;
     } else if (s > 1800 && s < 86400) {
       const hrs = Math.floor(s / 3600);
@@ -1694,16 +1712,16 @@ function startMacroCountdownTimer() {
         tEn = `${remM}m`;
         tKh = `${remM}នាទី`;
       }
-      currentXauusdCatalyst.badge_en = `⚡ ${cat} in ${tEn} · High Impact`;
-      currentXauusdCatalyst.badge_kh = `⚡ ${cat} ក្នុង ${tKh} · ឥទ្ធិពលខ្លាំងលើមាស`;
+      currentXauusdCatalyst.badge_en = `${cat} in ${tEn} · High Impact`;
+      currentXauusdCatalyst.badge_kh = `${cat} ក្នុង ${tKh} · ឥទ្ធិពលខ្លាំងលើមាស`;
       currentXauusdCatalyst.is_blackout = false;
     } else {
       const days = Math.floor(s / 86400);
       const remH = Math.floor((s % 86400) / 3600);
       const tEn = remH > 0 ? `${days}d ${remH}h` : `${days}d`;
       const tKh = remH > 0 ? `${days}ថ្ងៃ ${remH}ម៉ោង` : `${days}ថ្ងៃ`;
-      currentXauusdCatalyst.badge_en = `⚡ ${cat} in ${tEn} · High Impact`;
-      currentXauusdCatalyst.badge_kh = `⚡ ${cat} ក្នុង ${tKh} · ឥទ្ធិពលខ្លាំងលើមាស`;
+      currentXauusdCatalyst.badge_en = `${cat} in ${tEn} · High Impact`;
+      currentXauusdCatalyst.badge_kh = `${cat} ក្នុង ${tKh} · ឥទ្ធិពលខ្លាំងលើមាស`;
       currentXauusdCatalyst.is_blackout = false;
     }
 
@@ -1724,7 +1742,7 @@ function renderCockpitNewsQuickList(catalyst, events) {
     html += `
       <div class="cockpit-catalyst-hero ${isBlackout ? 'card-blackout-active' : ''}" onclick="toggleMacroDrawer()" title="Click to view full Macro Calendar">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="font-size:10px; font-weight:800; color:#fb7185; letter-spacing:0.4px;">🥇 XAUUSD HIGH-IMPACT CATALYST</span>
+          <span style="font-size:10px; font-weight:800; color:#fb7185; letter-spacing:0.4px; display:inline-flex; align-items:center; gap:5px;">${_zIcon("trophy", 12)} XAUUSD HIGH-IMPACT CATALYST</span>
           <span style="font-size:10px; font-weight:800; padding:2px 6px; border-radius:10px; background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">${safe(catalyst.volatility_risk)}</span>
         </div>
         <div style="font-size:12px; font-weight:800; color:#fff; margin-bottom:3px;">
@@ -1732,7 +1750,7 @@ function renderCockpitNewsQuickList(catalyst, events) {
         </div>
         ${catalyst.title_kh ? `<div style="font-size:11px; color:#fce79f; margin-bottom:4px; font-family:var(--font-khmer);">${safe(catalyst.title_kh)}</div>` : ''}
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px; color:#cbd5e1; margin-bottom:4px;">
-          <span>⏱️ ${safe(catBadge)}</span>
+          <span style="display:inline-flex; align-items:center; gap:4px;">${_zIcon("calendar", 11)} ${safe(catBadge)}</span>
           <span>Forecast: <b>${safe(catalyst.forecast || 'N/A')}</b></span>
         </div>
         <div style="font-size:10px; color:#94a3b8; line-height:1.35; border-top:1px solid rgba(255,255,255,0.08); padding-top:4px;">
@@ -1752,7 +1770,7 @@ function renderCockpitNewsQuickList(catalyst, events) {
       html += `
         <div class="cockpit-news-card ${isBlk ? 'card-blackout-active' : ''}" onclick="toggleMacroDrawer()" title="Click to view macro details">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-            <span style="font-size:9.5px; font-weight:800; color:#fca5a5; background:rgba(239,68,68,0.18); padding:1px 5px; border-radius:4px;">🔴 ${escapeHtml(String(ev.country ?? 'N/A'))} HIGH</span>
+            <span style="font-size:9.5px; font-weight:800; color:#fca5a5; background:rgba(239,68,68,0.18); padding:1px 5px; border-radius:4px; display:inline-flex; align-items:center; gap:4px;">${_zBeacon("bear")} ${escapeHtml(String(ev.country ?? 'N/A'))} HIGH</span>
             <span style="font-size:10px; font-weight:700; color:#ffd700;">${timeUntil}</span>
           </div>
           <div style="font-size:11px; font-weight:700; color:#e2e8f0;">${title}</div>
@@ -1808,8 +1826,8 @@ async function fetchMacroEvents(forceRefresh = false) {
         blackoutBanner.style.display = "block";
         if (blackoutHeadline) {
           blackoutHeadline.innerText = blackout.status === "UNAVAILABLE"
-            ? (isKhmer ? "⚠️ មិនអាចផ្ទៀងផ្ទាត់ប្រតិទិនព័ត៌មានបានទេ" : "⚠️ CALENDAR FEED UNAVAILABLE")
-            : (isKhmer ? "⚠️ បំរាមជួញដូរពេលចេញព័ត៌មាន (News Lockout)" : "⚠️ PRE-NEWS BLACKOUT ACTIVE");
+            ? (isKhmer ? "មិនអាចផ្ទៀងផ្ទាត់ប្រតិទិនព័ត៌មានបានទេ" : "CALENDAR FEED UNAVAILABLE")
+            : (isKhmer ? "បំរាមជួញដូរពេលចេញព័ត៌មាន (News Lockout)" : "PRE-NEWS BLACKOUT ACTIVE");
         }
         if (blackoutDesc) {
           blackoutDesc.innerText = isKhmer ? blackout.advisory_kh : blackout.advisory_en;
@@ -1843,12 +1861,12 @@ async function fetchMacroEvents(forceRefresh = false) {
           card.innerHTML = `
             <div class="event-header-row">
               <div class="event-title-badge">
-                <span class="event-impact-pill">🔴 ${safeEventText(ev.country)} HIGH</span>
+                <span class="event-impact-pill">${_zBeacon("bear")} ${safeEventText(ev.country)} HIGH</span>
                 <span>${safeEventText(ev.title)}</span>
               </div>
               <span class="${countdownClass}">${safeEventText(ev.time_until)}</span>
             </div>
-            <div class="event-khmer-title">🇰🇭 ${safeEventText(ev.title_kh)}</div>
+            <div class="event-khmer-title">${safeEventText(ev.title_kh)}</div>
             <div class="event-metrics-row">
               <span>Forecast: <b class="event-metric-val">${safeEventText(ev.forecast)}</b></span>
               <span>Previous: <b class="event-metric-val">${safeEventText(ev.previous)}</b></span>
@@ -1953,7 +1971,7 @@ function copyReport(ev) {
       window.ZyroxToast.success(isKhmer ? "បានចម្លងរបាយការណ៍" : "Copied", isKhmer ? "បានចម្លងរបាយការណ៍វិភាគទៅ Clipboard" : "Intelligence report copied to clipboard.");
     }
   }).catch(() => {
-    alert("Intelligence report copied to clipboard!");
+    window.ZyroxToast?.success(isKhmer ? "បានចម្លង" : "Copied", isKhmer ? "របាយការណ៍វិភាគត្រូវបានចម្លង!" : "Intelligence report copied to clipboard!");
   });
 }
 
@@ -2187,9 +2205,9 @@ async function triggerSelfTrainingEpoch() {
     const result = await res.json();
     if (!res.ok) throw new Error(result.detail || result.message || "Training request failed.");
     await fetchSelfTrainingData();
-    alert(isKhmer ? `វគ្គបណ្តុះបណ្តាលខ្លួនឯង (Epoch ${result.epoch}) បានបញ្ចប់ដោយជោគជ័យ! ទម្ងន់របស់ AI ត្រូវបានកែសម្រួល។` : `Self-training Epoch ${result.epoch} completed successfully! Ensemble voting weights updated.`);
+    window.ZyroxToast?.success(isKhmer ? "បណ្តុះបណ្តាលជោគជ័យ" : "Self-Training Complete", isKhmer ? `វគ្គបណ្តុះបណ្តាលខ្លួនឯង (Epoch ${result.epoch}) បានបញ្ចប់ដោយជោគជ័យ! ទម្ងន់របស់ AI ត្រូវបានកែសម្រួល។` : `Self-training Epoch ${result.epoch} completed successfully! Ensemble voting weights updated.`);
   } catch (err) {
-    alert(isKhmer ? `វគ្គហ្វឹកហាត់បរាជ័យ៖ ${err.message}` : `Self-training failed: ${err.message}`);
+    window.ZyroxToast?.error(isKhmer ? "វគ្គហ្វឹកហាត់បរាជ័យ" : "Self-Training Failed", isKhmer ? `វគ្គហ្វឹកហាត់បរាជ័យ៖ ${err.message}` : `Self-training failed: ${err.message}`);
   } finally {
     isTrainingRunning = false;
     buttonBusyState?.restore();
@@ -2270,9 +2288,9 @@ async function triggerSystemAutoFixAction() {
     if (elWebhook) elWebhook.innerText = "Not checked by this diagnostic";
 
     await fetchAutoFixAlerts();
-    alert(isKhmer ? result.message_kh : result.message);
+    window.ZyroxToast?.info(isKhmer ? "លទ្ធផលវិនិច្ឆ័យ" : "Diagnostic Result", isKhmer ? result.message_kh : result.message, 6000);
   } catch (err) {
-    alert(err.message || "Diagnostic request failed.");
+    window.ZyroxToast?.error(isKhmer ? "បរាជ័យ" : "Diagnostic Error", err.message || "Diagnostic request failed.");
   } finally {
     isAutoFixRunning = false;
     buttonBusyState?.restore();
@@ -2507,13 +2525,13 @@ async function runCockpitLiveDebate(isRetry = false) {
     card.innerHTML = `
       <div class="cockpit-debate-turn-head">
         <div class="cockpit-debate-turn-agent">
-          <span>${t.agent_avatar || "🤖"}</span>
+          <span>${_zAgentIcon(t.agent_avatar, 14)}</span>
           <span style="color:${t.badge_color || 'var(--theme-accent)'}">${escapeHtml(t.agent_name || "Agent")}</span>
         </div>
         <span class="cockpit-debate-turn-stance">${escapeHtml(t.stance || "NEUTRAL")}</span>
       </div>
       <div class="cockpit-debate-turn-msg-en">${escapeHtml(t.message_en || "")}</div>
-      <div class="cockpit-debate-turn-msg-kh">🇰🇭 ${escapeHtml(t.message_kh || "")}</div>
+      <div class="cockpit-debate-turn-msg-kh">${escapeHtml(t.message_kh || "")}</div>
     `;
     container.appendChild(card);
   });
@@ -2524,7 +2542,7 @@ async function runCockpitLiveDebate(isRetry = false) {
     const isApproved = decision === "APPROVE" || data.status === "CONSENSUS_REACHED";
     const isRejected = decision === "REJECT" || data.status === "RISK_VETOED";
     const statusColor = isApproved ? "#10b981" : (isRejected ? "#ef4444" : "#f59e0b");
-    const verdictIcon = isApproved ? "✅" : (isRejected ? "🛡️" : "⏳");
+    const verdictIcon = isApproved ? _zIcon("check-circle", 14) : (isRejected ? _zIcon("shield", 14) : _zIcon("loader", 14));
     const vCard = document.createElement("div");
     vCard.className = "cockpit-debate-turn-card";
     vCard.style.borderLeft = `3px solid ${statusColor}`;
@@ -2606,11 +2624,22 @@ async function pollRealtimePrices() {
         const isForex = !isCrypto && !currentSymbol.includes("XAU") && !currentSymbol.includes("XAG");
         const formatted = isForex ? Number(p).toFixed(4) : (Number(p) > 100 ? `$${Number(p).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}` : `$${Number(p)}`);
 
+        const flashTick = (el, clsPrefix) => {
+          if (!el || !tickDir) return;
+          const fCls = tickDir === "tick-up" ? "flash-up" : "flash-down";
+          el.classList.remove("flash-up", "flash-down");
+          void el.offsetWidth;
+          el.classList.add(fCls);
+          if (el._flashTimer) clearTimeout(el._flashTimer);
+          el._flashTimer = window.setTimeout(() => el.classList.remove("flash-up", "flash-down"), 300);
+        };
+
         const badgeP = document.getElementById("cockpit-asset-live-price");
         if (badgeP) {
           badgeP.innerText = formatted;
           if (tickDir) {
             badgeP.className = `asset-live-badge-price ${tickDir}`;
+            flashTick(badgeP);
             setTimeout(() => { if (badgeP) badgeP.className = "asset-live-badge-price"; }, 1000);
           }
         }
@@ -2630,17 +2659,18 @@ async function pollRealtimePrices() {
         }
 
         const ftPrice = document.getElementById("ft-price-display");
-        if (ftPrice) ftPrice.innerText = formatted;
+        if (ftPrice) { ftPrice.innerText = formatted; flashTick(ftPrice); }
 
         const chartP = document.getElementById("chart-verified-price");
-        if (chartP) chartP.innerText = formatted;
+        if (chartP) { chartP.innerText = formatted; flashTick(chartP); }
 
         const dispP = document.getElementById("display-verified-price");
-        if (dispP) dispP.innerText = Number(p).toLocaleString();
+        if (dispP) { dispP.innerText = Number(p).toLocaleString(); flashTick(dispP); }
         const analysisPrice = document.getElementById("disp-verified-price");
         if (analysisPrice) {
           const analysisDecimals = currentSymbol.includes("JPY") ? 3 : (isForex ? 4 : (Number(p) < 1 ? 6 : 2));
           analysisPrice.innerText = Number(p).toLocaleString(undefined, { maximumFractionDigits: analysisDecimals });
+          flashTick(analysisPrice);
         }
 
         lastKnownPrices[currentSymbol] = p;
@@ -2663,7 +2693,7 @@ async function pollRealtimePrices() {
         }
 
         const ovPrice = document.getElementById("ov-active-price");
-        if (ovPrice) ovPrice.innerText = formatted;
+        if (ovPrice) { ovPrice.innerText = formatted; flashTick(ovPrice); }
         const ovChg = document.getElementById("ov-active-change");
         if (ovChg) {
           const c = activeData.change_24h !== undefined && activeData.change_24h !== null ? Number(activeData.change_24h) : null;
@@ -3001,7 +3031,7 @@ async function runCockpitAnalyze() {
     if (result) {
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) {
-        toast.innerHTML = `<span class="toast-clock">⚡</span> <b>${escapeHtml(currentSymbol)} Multi-Timeframe Scan Completed · All AI Gates Evaluated</b>`;
+        toast.innerHTML = `<span class="toast-clock">${_zIcon("zap", 13)}</span> <b>${escapeHtml(currentSymbol)} Multi-Timeframe Scan Completed · All AI Gates Evaluated</b>`;
       }
     }
   } catch (err) {
@@ -3044,7 +3074,7 @@ async function runCockpitBestSetup() {
           : (approved
             ? `Best qualified setup: ${best.symbol} · score ${best.ai_score}`
             : `No setup is approved. Showing the highest-ranked option: ${best.symbol} · ${best.setup_status}`);
-        toast.innerHTML = `<span class="toast-clock">${approved ? "🏆" : "🛡️"}</span> <b>${escapeHtml(message)}</b>`;
+        toast.innerHTML = `<span class="toast-clock">${approved ? _zIcon("trophy", 13) : _zIcon("shield", 13)}</span> <b>${escapeHtml(message)}</b>`;
       }
     } else {
       const toast = document.getElementById("cockpit-status-toast");
@@ -3084,7 +3114,7 @@ function updateRiskProfileDisplay() {
   if (pill) pill.innerText = s.label;
   if (badge) badge.innerText = s.desc;
   const label = document.getElementById("t-cockpit-risk-label");
-  if (label) label.innerText = isKhmer ? "🛡️ កម្រិតហានិភ័យ" : "🛡️ Risk Profile";
+  if (label) label.innerText = isKhmer ? "កម្រិតហានិភ័យ" : "Risk Profile";
 }
 
 window.selectCockpitRiskProfile = selectCockpitRiskProfile;
@@ -3176,7 +3206,7 @@ async function executeCockpitSmartTrade() {
 
   const analysis = latestAnalysisData;
   if (!analysis) {
-    alert("No analysis is loaded. Please analyze or run Best Setup first.");
+    window.ZyroxToast?.warning("Setup Required", "No analysis is loaded. Please analyze or run Best Setup first.");
     return;
   }
 
@@ -3185,7 +3215,7 @@ async function executeCockpitSmartTrade() {
               ((rawDir.includes("SELL") || rawDir.includes("SHORT") || rawDir.includes("BEAR")) ? "SELL" : null);
 
   if (!dir) {
-    alert("Cannot determine trade direction (BUY/SELL) for this setup.");
+    window.ZyroxToast?.warning("Direction Missing", "Cannot determine trade direction (BUY/SELL) for this setup.");
     return;
   }
 
@@ -3194,7 +3224,7 @@ async function executeCockpitSmartTrade() {
   const tp1 = Number(analysis.take_profit_1);
 
   if (![entry, sl, tp1].every(v => Number.isFinite(v) && v > 0)) {
-    alert("Setup is missing valid entry, SL, or TP levels.");
+    window.ZyroxToast?.warning("Invalid Levels", "Setup is missing valid entry, SL, or TP levels.");
     return;
   }
 
@@ -3227,7 +3257,7 @@ async function executeCockpitSmartTrade() {
       const tradeId = data.paper_trade?.trade_id || "";
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) {
-        toast.innerHTML = `<span class="toast-clock">⚡</span> <b>Smart Trade #${tradeId} placed: ${dir} ${currentSymbol} @ ${entry} (Risk ${riskPct}%)</b>`;
+        toast.innerHTML = `<span class="toast-clock">${_zIcon("zap", 13)}</span> <b>Smart Trade #${tradeId} placed: ${dir} ${currentSymbol} @ ${entry} (Risk ${riskPct}%)</b>`;
       }
       if (btn) {
         btn.innerHTML = `${_zIcon("check", 15)}<span>Smart Trade #${escapeHtml(String(tradeId))} Placed</span>`;
@@ -3237,12 +3267,12 @@ async function executeCockpitSmartTrade() {
         fetchHealthAndPaper();
       }
     } else {
-      alert(data.detail || data.message || "Could not execute smart paper trade.");
+      window.ZyroxToast?.error("Paper Trade Blocked", data.detail || data.message || "Could not execute smart paper trade.");
       restoreBtn();
     }
   } catch (err) {
     console.error("Smart execute error:", err);
-    alert("Connection error executing smart trade.");
+    window.ZyroxToast?.error("Connection Error", "Connection error executing smart trade.");
     restoreBtn();
   }
 }
@@ -3304,7 +3334,7 @@ function renderCockpitBestSetups(data) {
     const longHtml = bestLong ? `
       <div class="hero-pick hero-long" onclick="selectCockpitBestSetup('${bestLong.symbol}')">
         <div class="hero-pick-title">
-          <span>🟢 Top Long Opportunity</span>
+          <span>${_zBeacon("bull")} Top Long Opportunity</span>
           <span class="adv-badge adv-badge-emerald">${escapeHtml(bestLong.setup_status || "APPROVE")}</span>
         </div>
         <div class="hero-pick-body">
@@ -3325,7 +3355,7 @@ function renderCockpitBestSetups(data) {
     const shortHtml = bestShort ? `
       <div class="hero-pick hero-short" onclick="selectCockpitBestSetup('${bestShort.symbol}')">
         <div class="hero-pick-title">
-          <span>🔴 Top Short Opportunity</span>
+          <span>${_zBeacon("bear")} Top Short Opportunity</span>
           <span class="adv-badge adv-badge-rose">${escapeHtml(bestShort.setup_status || "APPROVE")}</span>
         </div>
         <div class="hero-pick-body">
@@ -3375,8 +3405,8 @@ function renderCockpitBestSetups(data) {
     const isBuy = rawDir.includes("BUY") || rawDir.includes("LONG") || rawDir.includes("BULLISH");
     const isSell = rawDir.includes("SELL") || rawDir.includes("SHORT") || rawDir.includes("BEARISH");
     const sidePill = isBuy
-      ? `<span class="cockpit-side-badge badge-buy">🟢 BUY</span>`
-      : (isSell ? `<span class="cockpit-side-badge badge-sell">🔴 SELL</span>` : `<span class="cockpit-side-badge badge-neutral">⚡ ${rawDir}</span>`);
+      ? `<span class="cockpit-side-badge badge-buy">${_zBeacon("bull")} BUY</span>`
+      : (isSell ? `<span class="cockpit-side-badge badge-sell">${_zBeacon("bear")} SELL</span>` : `<span class="cockpit-side-badge badge-neutral">${_zIcon("zap", 11)} ${rawDir}</span>`);
 
     const entryVal = item.entry_price ?? candidate?.entry_price;
     const slVal = item.stop_loss ?? candidate?.stop_loss;
@@ -3439,7 +3469,7 @@ function renderCockpitBestSetups(data) {
 function updateCockpitPlanCard(data) {
   if (!data) return;
 
-  const asset = WATCHLIST.find(w => w.symbol === currentSymbol) || { symbol: currentSymbol, icon: "🪙", name: currentSymbol };
+  const asset = WATCHLIST.find(w => w.symbol === currentSymbol) || { symbol: currentSymbol, icon: "coins", name: currentSymbol };
   const tfMap = { "5": "5m", "15": "15m", "60": "1h", "240": "4h", "D": "1d" };
   const tfText = tfMap[currentTimeframe] || "15m";
 
@@ -3450,7 +3480,7 @@ function updateCockpitPlanCard(data) {
   const statBadge = document.getElementById("cockpit-status-badge");
   const statText = document.getElementById("cockpit-status-text");
 
-  if (iconEl) iconEl.innerText = asset.icon || "🪙";
+  if (iconEl) iconEl.innerHTML = _zSymBadge(asset.symbol, 16);
   if (dispEl) dispEl.innerText = `${currentSymbol} · ${tfText}`;
   if (priceEl && data.verified_price) {
     const isCrypto = currentSymbol.includes("USDT") || currentSymbol.includes("BTC");
@@ -3487,10 +3517,10 @@ function updateCockpitPlanCard(data) {
   }
   if (narrWarn) {
     const warning = data.error || data.data_quality?.warning || "";
-    narrWarn.innerText = warning ? `⚠️ ${warning}` : "";
+    narrWarn.innerText = warning ? String(warning) : "";
   }
   if (narrTip) {
-    narrTip.innerHTML = `💡 Try: <b>BTCUSDT</b> · <b>${currentSymbol}</b> · or wait for the London/NY session open.`;
+    narrTip.innerHTML = `${_zIcon("sparkles", 13)} Try: <b>BTCUSDT</b> · <b>${currentSymbol}</b> · or wait for the London/NY session open.`;
   }
   if (narrRung) {
     narrRung.innerText = `From the ${tfText} rung of this scan.`;
@@ -3907,7 +3937,7 @@ async function executePlanTradeBridge() {
     btn.innerHTML = `${_zIcon("receipt", 15)}<span id="t-cockpit-execute">${ticketButtonLabel()}</span>`;
   };
   const reportError = (message) => {
-    alert(message);
+    window.ZyroxToast?.error("Execution Notice", message);
     restoreButton();
   };
 
@@ -3966,7 +3996,7 @@ async function executePlanTradeBridge() {
       const paperStatus = `Paper trade #${paperTrade.trade_id || ""} recorded`;
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) {
-        toast.innerHTML = `<span class="toast-clock">⚡</span> <b>${escapeHtml(paperStatus)} · ${escapeHtml(String(dir))} ${escapeHtml(String(currentSymbol))}</b>`;
+        toast.innerHTML = `<span class="toast-clock">${_zIcon("zap", 13)}</span> <b>${escapeHtml(paperStatus)} · ${escapeHtml(String(dir))} ${escapeHtml(String(currentSymbol))}</b>`;
       }
       if (btn) {
         btn.innerHTML = `${_zIcon("check", 15)}<span>${escapeHtml(paperStatus)}</span>`;
@@ -3994,7 +4024,7 @@ async function broadcastDailyDigest() {
   btns.forEach(b => {
     if (b) {
       b.disabled = true;
-      b.innerText = "⏳ Dispatching Briefing...";
+      b.innerHTML = `${_zIcon("loader", 13)}<span>Dispatching Briefing...</span>`;
     }
   });
 
@@ -4010,14 +4040,14 @@ async function broadcastDailyDigest() {
       const dispatchMessage = data.success
         ? `Briefing sent · ${Number(data.setups_included) || 0} approved setups`
         : "Telegram delivery is not configured or did not succeed.";
-      toast.innerHTML = `<span class="toast-clock">📢</span> <b>${escapeHtml(dispatchMessage)}</b>`;
+      toast.innerHTML = `<span class="toast-clock">${_zIcon("send", 13)}</span> <b>${escapeHtml(dispatchMessage)}</b>`;
     }
 
     btns.forEach(b => {
       if (b) {
-        b.innerText = data.success ? "✓ Sent to Telegram" : "Delivery unavailable";
+        b.innerHTML = data.success ? `${_zIcon("check", 13)}<span>Sent to Telegram</span>` : `<span>Delivery unavailable</span>`;
         setTimeout(() => {
-          b.innerText = b.id && b.id.includes("pane") ? "🚀 Broadcast Digest to Telegram Now" : "📢 Daily Digest";
+          b.innerHTML = b.id && b.id.includes("pane") ? `${_zIcon("rocket", 13)}<span>Broadcast Digest to Telegram Now</span>` : `${_zIcon("send", 13)}<span>Daily Digest</span>`;
           b.disabled = false;
         }, 3000);
       }
@@ -4027,7 +4057,7 @@ async function broadcastDailyDigest() {
     btns.forEach(b => {
       if (b) {
         b.disabled = false;
-        b.innerText = "📢 Daily Digest";
+        b.innerHTML = `${_zIcon("send", 13)}<span>Daily Digest</span>`;
       }
     });
   }
@@ -4447,12 +4477,12 @@ function renderMarketExplorer() {
     const favorite = document.createElement("button");
     favorite.type = "button";
     favorite.className = marketExplorerFavorites.has(item.symbol) ? "is-favorite" : "";
-    favorite.textContent = marketExplorerFavorites.has(item.symbol) ? "★" : "☆";
+    favorite.innerHTML = _zIcon("star", 13);
     favorite.title = isKhmer ? "បន្ថែម/ដកពី Favorites" : "Add or remove favorite";
     favorite.addEventListener("click", event => { event.stopPropagation(); toggleMarketFavorite(item); });
     const chart = document.createElement("button");
     chart.type = "button";
-    chart.textContent = "↗";
+    chart.innerHTML = _zIcon("external-link", 13);
     chart.title = isKhmer ? "បើកក្នុង chart" : "Open chart";
     chart.addEventListener("click", event => {
       event.stopPropagation();
@@ -4462,7 +4492,7 @@ function renderMarketExplorer() {
     });
     const addToList = document.createElement("button");
     addToList.type = "button";
-    addToList.textContent = "+";
+    addToList.innerHTML = _zIcon("plus", 13);
     addToList.title = isKhmer ? "បន្ថែមទៅ watchlist ដែលបានជ្រើស" : "Add to selected personal watchlist";
     addToList.addEventListener("click", event => { event.stopPropagation(); saveExplorerSymbolToWatchlist(item); });
     actions.append(favorite, addToList, chart);
@@ -4500,7 +4530,7 @@ function selectMarketExplorerSymbol(item) {
       name: item.name || item.symbol,
       category: item.asset_class === "METALS" ? "COMMODITIES" : item.asset_class,
       tv: item.tv_symbol || (item.asset_class === "CRYPTO" ? `BINANCE:${item.symbol}` : `FX:${item.symbol}`),
-      icon: "🪙",
+      icon: "coins",
     });
   }
   const timeframeSelect = document.getElementById("market-analysis-timeframe");
@@ -4555,7 +4585,14 @@ async function loadMarketExplorerWatchlists() {
 }
 
 async function createMarketExplorerWatchlist() {
-  const name = window.prompt(isKhmer ? "បញ្ចូលឈ្មោះ watchlist ថ្មី៖" : "Name your new watchlist:");
+  const dlg = await window.ZyroxUI?.promptForm({
+    title: isKhmer ? "បង្កើត Watchlist ថ្មី" : "Create Watchlist",
+    icon: "star",
+    submitLabel: isKhmer ? "បង្កើត" : "Create",
+    language: isKhmer ? "kh" : "en",
+    fields: [{ name: "name", label: isKhmer ? "ឈ្មោះ Watchlist" : "Watchlist Name", type: "text", required: true }]
+  });
+  const name = dlg?.name;
   if (!name) return;
   try {
     const response = await fetch(`${API_BASE}/api/v1/me/watchlists`, {
@@ -4875,7 +4912,7 @@ async function loadSignalsCenterData() {
     if (sigs.length === 0) {
       container.innerHTML = `
         <div class="empty-state-card" style="grid-column: 1 / -1; text-align:center; padding: 40px 20px;">
-          <div style="font-size:32px; margin-bottom:12px;">🛡️</div>
+          <div style="margin-bottom:12px; color:#00D99A;">${_zIcon("shield", 30)}</div>
           <div style="font-size:16px; font-weight:700; color:var(--zyrox-text);">No Qualified Active Signals</div>
           <div style="color:var(--zyrox-text-secondary); max-width:480px; margin:8px auto 20px auto; font-size:13px; line-height:1.6;">
             No active signal records are currently available. Check that a verified market-data source is configured before generating a new analysis.
@@ -4986,14 +5023,14 @@ async function triggerGenerateSignalAction(ev) {
     });
     const data = await res.json();
     if (data.status === "ACTIVE" || data.status === "CANDIDATE") {
-      alert(`✅ New Qualified Signal Generated!\nDirection: ${data.direction}\nEntry: $${data.entry_zone_min} - $${data.entry_zone_max}\nSL: $${data.stop_loss}\nTP1: $${data.take_profit_1}`);
+      window.ZyroxToast?.success("New Qualified Signal Generated", `${data.direction} · Entry $${data.entry_zone_min} - $${data.entry_zone_max} · SL $${data.stop_loss} · TP1 $${data.take_profit_1}`, 7000);
     } else {
-      alert(`🛡️ Evaluation Result: ${data.status || 'WAIT / NO TRADE'}\nReason: ${data.reason || data.invalidation_condition || 'Strict institutional R:R and multi-agent gating maintained.'}`);
+      window.ZyroxToast?.info(`Evaluation Result: ${data.status || 'WAIT / NO TRADE'}`, data.reason || data.invalidation_condition || 'Strict institutional R:R and multi-agent gating maintained.', 6000);
     }
     loadSignalsCenterData();
     loadSignalsHistoryData();
   } catch (err) {
-    alert(`❌ Signal generation error: ${err.message}`);
+    window.ZyroxToast?.error("Signal Generation Error", err.message);
   } finally {
     busy?.restore();
     if (!busy && btn) {
@@ -5197,13 +5234,13 @@ async function sendTelegramTestSignalAction(ev) {
     const res = await fetch(`${API_BASE}/api/v1/telegram/send-test-signal`, { method: "POST" });
     const data = await res.json();
     if (data.status === "SUCCESS") {
-      alert("✅ Test Signal successfully dispatched to Telegram channel via official Bot API!");
+      window.ZyroxToast?.success("Telegram Dispatched", "Test Signal successfully dispatched to Telegram channel via official Bot API!");
     } else {
-      alert(`⚠️ Telegram dispatch result: ${data.message || JSON.stringify(data)}`);
+      window.ZyroxToast?.warning("Telegram Dispatch Result", data.message || JSON.stringify(data));
     }
     loadTelegramStatusData();
   } catch (err) {
-    alert(`❌ Telegram dispatch error: ${err.message}`);
+    window.ZyroxToast?.error("Telegram Dispatch Error", err.message);
   } finally {
     busy?.restore();
     if (!busy && btn) {
@@ -5435,7 +5472,7 @@ function saveSettingsData() {
     document.body.classList.remove("density-dense");
   }
 
-  alert("✅ Terminal preferences saved to local profile!");
+  window.ZyroxToast?.success("Preferences Saved", "Terminal preferences saved to local profile!");
 }
 
 function onSettingLanguageChange(val) {
@@ -5673,7 +5710,7 @@ function onPhotoSelected(event) {
 
 function processChatImageFile(file) {
   if (!file.type.startsWith("image/")) {
-    alert("Please select an image file (PNG, JPG, WEBP).");
+    window.ZyroxToast?.warning("Unsupported File", "Please select an image file (PNG, JPG, WEBP).");
     return;
   }
   const reader = new FileReader();
@@ -5811,7 +5848,7 @@ function copySetupToClipboard(text, btnElement) {
       toast.innerHTML = `<span class="toast-clock">${chatIcon("copy")}</span> <b>Setup copied to clipboard</b>`;
     }
   }).catch(() => {
-    alert("Trade Setup:\n" + text);
+    window.ZyroxUI?.copyDialog("Trade Setup", text, isKhmer ? "kh" : "en");
   });
 }
 
@@ -6243,7 +6280,7 @@ Model: ${providerTag}
         const safeName = escapeHtml(ag.name || ag.id);
         const safeRat = escapeHtml(ag.rationale || "");
         const safeBias = escapeHtml(ag.bias || "NEUTRAL");
-        const icon = escapeHtml(ag.icon || "🤖");
+        const icon = _zAgentIcon(ag.icon, 13);
         return `
           <div class="chat-agent-pill ${biasClass}" title="${safeName}: ${safeRat}">
             <span class="chat-agent-pill-icon">${icon}</span>
@@ -6257,7 +6294,7 @@ Model: ${providerTag}
         <div class="chat-agents-fleet-box">
           <div class="chat-agents-fleet-top">
             <div class="chat-agents-fleet-title">
-              <span class="chat-agents-fleet-bot-icon">🤖</span>
+              <span class="chat-agents-fleet-bot-icon">${_zIcon("bot", 14)}</span>
               <b>${isKhmer ? "ក្រុមភ្នាក់ងារ AI ទាំងអស់" : "Multi-Agent Fleet"}</b>
               <span class="chat-agents-count-badge">${agents.length} Agents</span>
             </div>
@@ -6519,10 +6556,10 @@ function setFastTradeDir(dir) {
 function armCurrentAlert() {
   const price = document.getElementById("top-active-price")?.innerText || "---";
   const message = "Price alerts are not connected yet. No background alert has been armed.";
-  alert(message);
+  window.ZyroxToast?.info("Price Alerts", message);
   const toast = document.getElementById("cockpit-status-toast");
   if (toast) {
-    toast.innerHTML = `<span class="toast-clock">🔔</span> <b>${message}</b>`;
+    toast.innerHTML = `<span class="toast-clock">${_zIcon("bell", 13)}</span> <b>${escapeHtml(message)}</b>`;
   }
 }
 
@@ -6553,7 +6590,7 @@ async function loadSignalLifecycles() {
   const container = document.getElementById("cockpit-history-container");
   if (!container) return;
 
-  container.innerHTML = `<div style="font-size:12px; color:#94a3b8; text-align:center; padding:12px;">⏳ Loading persistent signals from lifecycle state machine...</div>`;
+  container.innerHTML = `<div style="font-size:12px; color:#94a3b8; text-align:center; padding:12px; display:flex; align-items:center; justify-content:center; gap:6px;">${_zIcon("loader", 13)} <span>Loading persistent signals from lifecycle state machine...</span></div>`;
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/signals/lifecycle?limit=20`);
@@ -6636,7 +6673,7 @@ async function loadAgentRegistryStatus() {
 
     let html = `
       <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.25); border-radius:8px; padding:10px; margin-bottom:8px; font-size:11.5px;">
-        <div style="font-weight:700; color:#38bdf8; margin-bottom:4px;">⚡ Hybrid AI Routing Cascade</div>
+        <div style="font-weight:700; color:#38bdf8; margin-bottom:4px; display:flex; align-items:center; gap:6px;">${_zIcon("zap", 13)} Hybrid AI Routing Cascade</div>
         <div style="color:#cbd5e1;"><b>Order:</b> ${escapeHtml((Array.isArray(routerData.routing_policy?.priority_order) ? routerData.routing_policy.priority_order : []).join(" ➔ ") || "Not reported")}</div>
         <div style="color:#94a3b8; font-size:10.5px; margin-top:3px;">Provider availability is checked per request.</div>
       </div>
@@ -6798,15 +6835,15 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
     const sampleSize = allStats.resolved_sample_size || 0;
 
     let stanceClass = "xauusd-stance-wait";
-    let stanceIcon = "⏳";
+    let stanceIcon = _zBeacon("warn");
     let stanceLabel = kh ? "រង់ចាំឱកាស / ផ្សារដើរបញ្ឈរ" : "WAIT / CONSOLIDATION";
     if (decision === "BUY") {
       stanceClass = "xauusd-stance-buy";
-      stanceIcon = "🟢";
+      stanceIcon = _zBeacon("bull");
       stanceLabel = kh ? "ទិញខ្លាំង (BUY CONFLUENCE)" : "STRONG BUY CONFLUENCE";
     } else if (decision === "SELL") {
       stanceClass = "xauusd-stance-sell";
-      stanceIcon = "🔴";
+      stanceIcon = _zBeacon("bear");
       stanceLabel = kh ? "លក់ខ្លាំង (SELL CONFLUENCE)" : "STRONG SELL CONFLUENCE";
     }
 
@@ -6897,8 +6934,8 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
       <!-- ALL AGENT AI FLEET MATRIX SECTION -->
       <div style="margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span style="font-size:12px; font-weight:800; color:#f8fafc; letter-spacing:0.02em;">
-            🤖 ${kh ? "ស្ថានភាពភ្នាក់ងារ AI ទាំងអស់ (" + agents.length + " ភ្នាក់ងារ)" : "All Agent AI Quorum Telemetry (" + agents.length + " Active Agents)"}
+          <span style="font-size:12px; font-weight:800; color:#f8fafc; letter-spacing:0.02em; display:inline-flex; align-items:center; gap:6px;">
+            ${_zIcon("bot", 14)} ${kh ? "ស្ថានភាពភ្នាក់ងារ AI ទាំងអស់ (" + agents.length + " ភ្នាក់ងារ)" : "All Agent AI Quorum Telemetry (" + agents.length + " Active Agents)"}
           </span>
           <span style="font-size:10px; color:#64748b;">
             ${kh ? "វិភាគស្របគ្នាដោយផ្ទាល់" : "Parallel Real-Time Consensus"}
@@ -6910,7 +6947,7 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
             const isBull = String(a.bias || "").includes("BULL");
             const isBear = String(a.bias || "").includes("BEAR");
             const badgeCls = isBull ? "xauusd-agent-badge-bull" : (isBear ? "xauusd-agent-badge-bear" : "xauusd-agent-badge-neutral");
-            const biasLabel = isBull ? (kh ? "🟢 ឡើង (BULL)" : "🟢 BULLISH") : (isBear ? (kh ? "🔴 ចុះ (BEAR)" : "🔴 BEARISH") : (kh ? "⚪ អព្យាក្រឹត" : "⚪ NEUTRAL"));
+            const biasLabel = isBull ? (kh ? `${_zBeacon("bull")} ឡើង (BULL)` : `${_zBeacon("bull")} BULLISH`) : (isBear ? (kh ? `${_zBeacon("bear")} ចុះ (BEAR)` : `${_zBeacon("bear")} BEARISH`) : (kh ? `${_zBeacon("idle")} អព្យាក្រឹត` : `${_zBeacon("idle")} NEUTRAL`));
             const conf = Math.min(100, Math.max(0, Number(a.confidence || 50)));
             const isExpanded = xauusdExpandedAgents.has(a.id);
             const evidenceList = Array.isArray(a.evidence) ? a.evidence : [];
@@ -6919,7 +6956,7 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
               <div class="xauusd-agent-card">
                 <div class="xauusd-agent-top">
                   <div class="xauusd-agent-name">
-                    <span>${escapeHtml(String(a.icon || "🤖"))}</span>
+                    <span>${_zAgentIcon(a.icon, 14)}</span>
                     <span>${escapeHtml(String(a.name || a.id))}</span>
                   </div>
                   <span class="xauusd-agent-badge ${badgeCls}">${biasLabel}</span>
@@ -6978,7 +7015,7 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
 
       <!-- Signals Feed Header -->
       <div style="font-size:11px; font-weight:700; color:#cbd5e1; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
-        <span>📜 ${kh ? "ប្រវត្តិនៃសញ្ញាជួញដូរ XAUUSD ផ្ទៀងផ្ទាត់" : "Verified XAUUSD Telegram Signals History"}</span>
+        <span style="display:inline-flex; align-items:center; gap:6px;">${_zIcon("file-text", 13)} ${kh ? "ប្រវត្តិនៃសញ្ញាជួញដូរ XAUUSD ផ្ទៀងផ្ទាត់" : "Verified XAUUSD Telegram Signals History"}</span>
         <span style="font-size:10px; color:#64748b;">${kh ? "រូបមន្ត៖ Wins / (Wins + Losses) · ម៉ោងកម្ពុជា" : "Formula: Wins / (Wins + Losses) · Cambodia TZ"}</span>
       </div>
     `;
@@ -6986,7 +7023,7 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
     if (signals.length === 0) {
       html += `
         <div style="text-align:center; padding:24px 12px; background:rgba(0,0,0,0.2); border-radius:8px; border:1px dashed rgba(255,255,255,0.08);">
-          <div style="font-size:24px; margin-bottom:6px;">🥇</div>
+          <div style="margin-bottom:6px; color:#fbbf24;">${_zIcon("trophy", 24)}</div>
           <div style="font-weight:700; color:#cbd5e1; font-size:12px;">${kh ? "មិនទាន់មានសញ្ញា XAUUSD ផ្ញើនៅថ្ងៃនេះទេ" : "No XAUUSD signals sent yet today"}</div>
           <div style="font-size:11px; color:#64748b; margin-top:4px;">${kh ? "សញ្ញានឹងបង្កើតឡើងនៅពេលមាន setup គ្រប់លក្ខខណ្ឌ 80%-95% និងឆ្លងកាត់ការផ្ទៀងផ្ទាត់។" : "Signals are generated only when multi-agent setup satisfies the 80%-95% gate."}</div>
         </div>
@@ -6996,18 +7033,18 @@ async function fetchXAUUSDSignalsAndStats(isSilent = false) {
       signals.forEach(s => {
         const isBuy = s.direction === "BUY";
         const dirColor = isBuy ? "#22c55e" : "#ef4444";
-        const dirIcon = isBuy ? "🟢 BUY" : "🔴 SELL";
+        const dirIcon = isBuy ? `${_zBeacon("bull")} BUY` : `${_zBeacon("bear")} SELL`;
 
         const pnlR = s.pnl_r_multiple == null || !Number.isFinite(Number(s.pnl_r_multiple)) ? "N/A" : `${Number(s.pnl_r_multiple) > 0 ? "+" : ""}${Number(s.pnl_r_multiple)}R`;
         let outcomeBadge = `<span style="background:rgba(148,163,184,0.15); color:#94a3b8; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">${escapeHtml(String(s.outcome || s.signal_status || "N/A"))}</span>`;
-        if (s.outcome === "WIN") outcomeBadge = `<span style="background:rgba(34,197,94,0.15); color:#22c55e; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">🏆 WIN (${pnlR})</span>`;
-        else if (s.outcome === "LOSS") outcomeBadge = `<span style="background:rgba(239,68,68,0.15); color:#ef4444; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">❌ LOSS (${pnlR})</span>`;
-        else if (s.outcome === "AMBIGUOUS") outcomeBadge = `<span style="background:rgba(234,179,8,0.15); color:#eab308; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">⚠️ AMBIGUOUS</span>`;
-        else if (s.outcome === "EXPIRED_NO_ENTRY") outcomeBadge = `<span style="background:rgba(100,116,139,0.15); color:#64748b; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">🚫 EXPIRED</span>`;
+        if (s.outcome === "WIN") outcomeBadge = `<span style="background:rgba(34,197,94,0.15); color:#22c55e; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">${_zIcon("trophy", 11)} WIN (${pnlR})</span>`;
+        else if (s.outcome === "LOSS") outcomeBadge = `<span style="background:rgba(239,68,68,0.15); color:#ef4444; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">${_zIcon("x", 11)} LOSS (${pnlR})</span>`;
+        else if (s.outcome === "AMBIGUOUS") outcomeBadge = `<span style="background:rgba(234,179,8,0.15); color:#eab308; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">${_zIcon("alert-triangle", 11)} AMBIGUOUS</span>`;
+        else if (s.outcome === "EXPIRED_NO_ENTRY") outcomeBadge = `<span style="background:rgba(100,116,139,0.15); color:#64748b; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">${_zIcon("alert-octagon", 11)} EXPIRED</span>`;
 
         const tgStatus = s.telegram_delivery_status === "SENT"
-          ? `<span style="color:#38bdf8;" title="Message ID: ${escapeHtml(String(s.telegram_message_id || 'N/A'))}">✈️ Sent #${escapeHtml(String(s.telegram_message_id || ''))}</span>`
-          : `<span style="color:#94a3b8;">⏳ ${escapeHtml(String(s.telegram_delivery_status || "N/A"))}</span>`;
+          ? `<span style="color:#38bdf8; display:inline-flex; align-items:center; gap:4px;" title="Message ID: ${escapeHtml(String(s.telegram_message_id || 'N/A'))}">${_zIcon("send", 11)} Sent #${escapeHtml(String(s.telegram_message_id || ''))}</span>`
+          : `<span style="color:#94a3b8; display:inline-flex; align-items:center; gap:4px;">${_zIcon("loader", 11)} ${escapeHtml(String(s.telegram_delivery_status || "N/A"))}</span>`;
         const fmtSignalPrice = value => value != null && Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "N/A";
 
         html += `
@@ -7052,23 +7089,23 @@ async function triggerManualXAUUSDSignal(ev) {
     });
     const data = await res.json();
     if (data.status === "APPROVED") {
-      alert(kh
-        ? `✅ សញ្ញា XAUUSD ត្រូវបានអនុម័ត និងបញ្ជូនទៅ Telegram!
-Signal ID: ${data.signal?.signal_id}
-Telegram Msg ID: ${data.telegram_message_id || 'Sent'}`
-        : `✅ XAUUSD Signal Approved and Dispatched to Telegram!
-Signal ID: ${data.signal?.signal_id}
-Telegram Msg ID: ${data.telegram_message_id || 'Sent'}`
+      window.ZyroxToast?.success(
+        kh ? "សញ្ញា XAUUSD ត្រូវបានអនុម័ត" : "XAUUSD Signal Approved",
+        kh
+          ? `បានបញ្ជូនទៅ Telegram រួចរាល់ (Signal #${data.signal?.signal_id} · Msg ${data.telegram_message_id || 'Sent'})`
+          : `Dispatched to Telegram (Signal #${data.signal?.signal_id} · Msg ${data.telegram_message_id || 'Sent'})`,
+        7000
       );
     } else {
       const reason = data.reason || (kh ? "លក្ខខណ្ឌទីផ្សារមិនទាន់គ្រប់ 80%-95% ឬកូតាបានដល់កម្រិត។" : "Market conditions do not satisfy 80%-95% multi-agent confluence or daily quota.");
-      alert(kh
-        ? `ℹ️ ការស្កេន AI បានបញ្ចប់៖ ${reason}`
-        : `ℹ️ Real-time Scan Result: ${reason}`
+      window.ZyroxToast?.info(
+        kh ? "លទ្ធផលស្កេន AI" : "Real-time Scan Result",
+        reason,
+        6000
       );
     }
   } catch (err) {
-    alert(kh ? `❌ បរាជ័យក្នុងការស្កេន៖ ${err.message}` : `❌ Failed to trigger scan: ${err.message}`);
+    window.ZyroxToast?.error(kh ? "បរាជ័យក្នុងការស្កេន" : "Scan Error", err.message);
   } finally {
     busy?.restore();
     if (!busy && btn) btn.disabled = false;
@@ -7088,19 +7125,20 @@ async function triggerDispatchXAUUSDDailyReport(ev) {
     });
     const data = await res.json();
     if (data.success) {
-      alert(kh
-        ? `✅ របាយការណ៍សង្ខេបប្រចាំថ្ងៃបានបញ្ជូនទៅ Telegram រួចរាល់!
-Report Date: ${data.report_date}
-Telegram Message ID: ${data.telegram_message_id}`
-        : `✅ Daily Telegram Performance Report successfully dispatched!
-Report Date: ${data.report_date}
-Telegram Message ID: ${data.telegram_message_id}`
+      window.ZyroxToast?.success(
+        kh ? "បានផ្ញើរបាយការណ៍ប្រចាំថ្ងៃ" : "Daily Report Dispatched",
+        kh
+          ? `របាយការណ៍សង្ខេបប្រចាំថ្ងៃបានបញ្ជូនទៅ Telegram! (${data.report_date} · ID ${data.telegram_message_id})`
+          : `Daily Telegram Performance Report sent (${data.report_date} · ID ${data.telegram_message_id}).`
       );
     } else {
-      alert(kh ? `⚠️ ស្ថានភាពរបាយការណ៍៖ ${data.error || "បានបញ្ចប់"}` : `⚠️ Daily report dispatch status: ${data.error || "Completed"}`);
+      window.ZyroxToast?.warning(
+        kh ? "ស្ថានភាពរបាយការណ៍" : "Daily Report Status",
+        data.error || (kh ? "បានបញ្ចប់" : "Completed")
+      );
     }
   } catch (err) {
-    alert(kh ? `❌ បរាជ័យក្នុងការផ្ញើរបាយការណ៍៖ ${err.message}` : `❌ Error dispatching daily report: ${err.message}`);
+    window.ZyroxToast?.error(kh ? "បរាជ័យក្នុងការផ្ញើរបាយការណ៍" : "Daily Report Error", err.message);
   } finally {
     busy?.restore();
     if (!busy && btn) btn.disabled = false;
@@ -7137,12 +7175,12 @@ function copyDeveloperTelegram() {
 function copyTextToClipboard(text, label = "Item") {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      showCyberToast(`📋 ${label} copied: ${text}`);
+      showCyberToast(`${label} copied: ${text}`, "success");
     }).catch(() => {
-      prompt(`Copy ${label}:`, text);
+      window.ZyroxUI?.copyDialog(`Copy ${label}`, text, isKhmer ? "kh" : "en");
     });
   } else {
-    prompt(`Copy ${label}:`, text);
+    window.ZyroxUI?.copyDialog(`Copy ${label}`, text, isKhmer ? "kh" : "en");
   }
 }
 
@@ -7159,7 +7197,7 @@ function showCyberToast(msg, type = "info") {
   toast.id = "cyber-toast-notification";
   toast.className = "cyber-toast";
   const icon = document.createElement("span");
-  icon.textContent = "✨";
+  icon.innerHTML = _zIcon("sparkles", 14);
   const text = document.createElement("span");
   text.textContent = String(msg ?? "");
   toast.append(icon, text);
@@ -7339,7 +7377,7 @@ async function loadVipSubscribers() {
     tbody.innerHTML = subs.map(s => {
       const badgeCls = s.tier === "VIP" ? "badge-vip" : (s.tier === "LIFETIME" ? "badge-lifetime" : "badge-pro");
       const statusCls = s.status === "ACTIVE" ? "vip-status-active" : (s.status === "EXPIRED" ? "vip-status-expired" : "vip-status-revoked");
-      const expiresStr = s.is_lifetime ? "👑 Lifetime" : (s.expires_at ? new Date(s.expires_at).toLocaleDateString() : "N/A");
+      const expiresStr = s.is_lifetime ? `${_zIcon("crown", 12)} Lifetime` : (s.expires_at ? new Date(s.expires_at).toLocaleDateString() : "N/A");
       let safeInviteLink = "";
       try {
         const parsedInvite = new URL(s.invite_link || "");
@@ -7349,7 +7387,7 @@ async function loadVipSubscribers() {
       const safeUserId = String(s.user_id ?? "");
       const encodedUserId = encodeURIComponent(safeUserId);
       const revokeBtn = s.status === "ACTIVE"
-        ? `<button class="btn btn-outline btn-xs" style="color: #f87171; border-color: rgba(239,68,68,0.4);" onclick="revokeVipSubscriber(decodeURIComponent('${encodedUserId}'))">Revoke</button>`
+        ? `<button class="btn btn-outline btn-xs" style="color: #f87171; border-color: rgba(239,68,68,0.4);" onclick="revokeVipSubscriber(decodeURIComponent('${encodedUserId}'))">${_zIcon("trash", 12)}<span>Revoke</span></button>`
         : `<span style="color: #64748b;">—</span>`;
 
       return `
@@ -7378,7 +7416,7 @@ async function submitGrantVip() {
   const duration = parseInt((document.getElementById("admin-grant-duration") || document.getElementById("grant-duration"))?.value || "30", 10);
 
   if (!userId) {
-    alert("Please enter a valid Telegram User ID (e.g. 849201948)!");
+    window.ZyroxToast?.warning("Telegram User ID Required", "Please enter a valid Telegram User ID (e.g. 849201948)!");
     return;
   }
 
@@ -7404,14 +7442,18 @@ async function submitGrantVip() {
         linkEl.textContent = data.subscription.invite_link || "N/A";
         banner.style.display = "flex";
       }
-      alert(`✅ VIP Access Granted to ${userId}!\nTier: ${tier}\nDuration: ${duration} Days\nLink: ${data.subscription.invite_link}`);
+      window.ZyroxToast?.success(
+        "VIP Access Granted",
+        `User ${userId} · Tier: ${tier} · ${duration} Days · ${data.subscription.invite_link || ""}`,
+        7000
+      );
       loadVipStats();
       loadVipSubscribers();
     } else {
-      alert(`⚠️ Could not grant VIP: ${JSON.stringify(data)}`);
+      window.ZyroxToast?.warning("Could Not Grant VIP", JSON.stringify(data));
     }
   } catch (err) {
-    alert(`❌ Error granting VIP: ${err.message}`);
+    window.ZyroxToast?.error("Error Granting VIP", err.message);
   }
 }
 window.submitAdminGrantVip = submitGrantVip;
@@ -7421,9 +7463,9 @@ function copyVipLink() {
   const linkEl = document.getElementById("admin-grant-result-link") || document.getElementById("grant-result-link");
   if (linkEl && linkEl.textContent) {
     navigator.clipboard.writeText(linkEl.textContent).then(() => {
-      alert("📋 VIP Invite Link copied to clipboard!");
+      window.ZyroxToast?.success("Copied", "VIP Invite Link copied to clipboard!");
     }).catch(() => {
-      prompt("Copy invite link:", linkEl.textContent);
+      window.ZyroxUI?.copyDialog("Copy Invite Link", linkEl.textContent, isKhmer ? "kh" : "en");
     });
   }
 }
@@ -7431,7 +7473,14 @@ window.copyAdminVipLink = copyVipLink;
 function copyAdminVipLink() { return copyVipLink(); }
 
 async function revokeVipSubscriber(userId) {
-  if (!confirm(`Are you sure you want to revoke VIP access for user ${userId}?\nThis will evict the member from the VIP channel and invalidate their invite link.`)) {
+  const confirmed = await window.ZyroxUI?.confirm({
+    title: "Revoke VIP Access",
+    message: `Are you sure you want to revoke VIP access for user ${userId}?\nThis will evict the member from the VIP channel and invalidate their invite link.`,
+    danger: true,
+    confirmLabel: "Revoke Access",
+    language: isKhmer ? "kh" : "en"
+  });
+  if (!confirmed) {
     return;
   }
 
@@ -7443,14 +7492,14 @@ async function revokeVipSubscriber(userId) {
     });
     const data = await res.json();
     if (data.status === "SUCCESS") {
-      alert(`✅ VIP subscription revoked for ${userId}. Member kicked from channel.`);
+      window.ZyroxToast?.success("VIP Revoked", `VIP subscription revoked for ${userId}. Member kicked from channel.`);
       loadVipStats();
       loadVipSubscribers();
     } else {
-      alert(`⚠️ Could not revoke: ${JSON.stringify(data)}`);
+      window.ZyroxToast?.warning("Could Not Revoke", JSON.stringify(data));
     }
   } catch (err) {
-    alert(`❌ Error revoking subscription: ${err.message}`);
+    window.ZyroxToast?.error("Revoke Error", err.message);
   }
 }
 
@@ -7458,11 +7507,15 @@ async function runVipExpirationAudit() {
   try {
     const res = await fetch(`${API_BASE}/api/v1/vip/check-expirations`, { method: "POST" });
     const data = await res.json();
-    alert(`🛡️ VIP Expiration Sweep Completed!\nChecked: ${data.checked_count}\nExpired & Evicted: ${data.expired_count}\nReminders Sent: ${data.reminded_count}`);
+    window.ZyroxToast?.info(
+      "VIP Expiration Sweep Completed",
+      `Checked: ${data.checked_count} · Expired & Evicted: ${data.expired_count} · Reminders Sent: ${data.reminded_count}`,
+      6000
+    );
     loadVipStats();
     loadVipSubscribers();
   } catch (err) {
-    alert(`❌ Error running expiration sweep: ${err.message}`);
+    window.ZyroxToast?.error("Expiration Sweep Error", err.message);
   }
 }
 
@@ -7633,7 +7686,7 @@ async function saveAnyRouterRoles() {
       console.error(`Failed to assign role ${item.role}:`, e);
     }
   }
-  alert(`✓ Updated ${successCount} multi-agent role assignments.`);
+  window.ZyroxToast?.success("Roles Updated", `Updated ${successCount} multi-agent role assignments.`);
 }
 
 async function loadAnyRouterBudget() {
@@ -7921,7 +7974,14 @@ async function loadAccountProfile() {
       fetch("/api/v1/subscriptions/me", { credentials: "include" }).catch(() => null),
     ]);
     if (!userRes.ok) {
-      if (confirm("You are currently not signed in. Would you like to sign in to your account?")) {
+      const goSignIn = await window.ZyroxUI?.confirm({
+        title: isKhmer ? "មិនទាន់បានចូលគណនី" : "Sign In Required",
+        message: isKhmer ? "អ្នកមិនទាន់បានចូលគណនីនៅឡើយទេ។ តើអ្នកចង់ចូលគណនីឥឡូវនេះឬទេ?" : "You are currently not signed in. Would you like to sign in to your account?",
+        confirmLabel: isKhmer ? "ចូលគណនី" : "Sign In",
+        icon: "log-in",
+        language: isKhmer ? "kh" : "en"
+      });
+      if (goSignIn) {
         window.location.href = "/?auth=signin&return_to=/dashboard/";
       }
       return;
@@ -8182,7 +8242,7 @@ async function startTelegramLinking(options = {}) {
     });
     if (!res.ok) {
       const err = await res.json();
-      if (!options.silent) alert("Failed to generate linking token: " + (err.detail || "Unknown error"));
+      if (!options.silent) window.ZyroxToast?.error("Telegram Linking Failed", err.detail || "Unknown error");
       return;
     }
     const data = await res.json();
@@ -8196,7 +8256,7 @@ async function startTelegramLinking(options = {}) {
     startTelegramPairingStatusPolling();
 
   } catch (err) {
-    if (!options.silent) alert("Connection error: " + err.message);
+    if (!options.silent) window.ZyroxToast?.error("Connection Error", err.message);
   }
 }
 
@@ -8217,12 +8277,21 @@ function copyTelegramLink() {
   const urlInput = document.getElementById("saas-telegram-link-url");
   if (urlInput && urlInput.value) {
     navigator.clipboard.writeText(urlInput.value);
-    alert("Telegram pairing link copied to clipboard! Paste it into your browser or send to your Telegram bot.");
+    window.ZyroxToast?.success("Telegram Link Copied", "Paste it into your browser or send it to your Telegram bot.");
   }
 }
 
 async function unlinkTelegramAccount() {
-  if (!confirm("Are you sure you want to disconnect your Telegram account from ZYROX AI? Real-time mobile alerts will stop.")) {
+  const ok = await window.ZyroxUI?.confirm({
+    title: isKhmer ? "ផ្តាច់គណនី Telegram" : "Disconnect Telegram",
+    message: isKhmer
+      ? "តើអ្នកប្រាកដជាចង់ផ្តាច់គណនី Telegram ពី ZYROX AI ឬទេ? ការជូនដំណឹងរហ័សលើទូរស័ព្ទនឹងត្រូវបញ្ឈប់។"
+      : "Are you sure you want to disconnect your Telegram account from ZYROX AI? Real-time mobile alerts will stop.",
+    danger: true,
+    confirmLabel: isKhmer ? "ផ្តាច់គណនី" : "Disconnect",
+    language: isKhmer ? "kh" : "en"
+  });
+  if (!ok) {
     return;
   }
   try {
@@ -8231,14 +8300,14 @@ async function unlinkTelegramAccount() {
       credentials: "include"
     });
     if (res.ok) {
-      alert("Telegram account successfully disconnected.");
+      window.ZyroxToast?.success("Telegram Disconnected", "Telegram account successfully disconnected.");
       await loadTelegramLinkUI();
     } else {
       const err = await res.json();
-      alert("Unlink failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Unlink Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
@@ -8259,13 +8328,13 @@ async function saveNotificationPreferences() {
       body: JSON.stringify(payload)
     });
     if (res.ok) {
-      alert("Notification preferences saved successfully!");
+      window.ZyroxToast?.success("Preferences Saved", "Notification preferences saved successfully!");
     } else {
       const err = await res.json();
-      alert("Save failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Save Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Save error: " + err.message);
+    window.ZyroxToast?.error("Save Error", err.message);
   }
 }
 
@@ -8289,16 +8358,16 @@ async function saveUserProfile() {
       })
     });
     if (res.ok) {
-      alert("Profile updated successfully!");
+      window.ZyroxToast?.success("Profile Updated", "Profile updated successfully!");
       if (typeof closeAccountSettingsModal === "function") closeAccountSettingsModal();
       await loadAccountProfile();
       await checkSaasSession();
     } else {
       const err = await res.json();
-      alert("Update failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Update Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
@@ -8307,11 +8376,11 @@ async function updateUserPassword() {
   const newPassword = document.getElementById("acc-new-pass")?.value;
 
   if (!oldPassword || !newPassword) {
-    alert("Please enter both current and new password.");
+    window.ZyroxToast?.warning("Missing Credentials", "Please enter both current and new password.");
     return;
   }
   if (newPassword.length < 8) {
-    alert("New password must be at least 8 characters long.");
+    window.ZyroxToast?.warning("Weak Password", "New password must be at least 8 characters long.");
     return;
   }
 
@@ -8326,20 +8395,27 @@ async function updateUserPassword() {
       })
     });
     if (res.ok) {
-      alert("Password changed successfully! Please keep your new credentials safe.");
+      window.ZyroxToast?.success("Password Updated", "Password changed successfully! Please keep your new credentials safe.");
       document.getElementById("acc-old-pass").value = "";
       document.getElementById("acc-new-pass").value = "";
     } else {
       const err = await res.json();
-      alert("Password update failed: " + (err.detail || "Incorrect current password"));
+      window.ZyroxToast?.error("Password Update Failed", err.detail || "Incorrect current password");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
 async function handleUserLogout() {
-  if (!confirm("Are you sure you want to sign out of ZYROX AI?")) return;
+  const ok = await window.ZyroxUI?.confirm({
+    title: isKhmer ? "ចាកចេញពីប្រព័ន្ធ" : "Sign Out",
+    message: isKhmer ? "តើអ្នកប្រាកដជាចង់ចាកចេញពី ZYROX AI ឬទេ?" : "Are you sure you want to sign out of ZYROX AI?",
+    confirmLabel: isKhmer ? "ចាកចេញ" : "Sign Out",
+    icon: "log-out",
+    language: isKhmer ? "kh" : "en"
+  });
+  if (!ok) return;
   try {
     await fetch("/api/v1/auth/logout", {
       method: "POST",
@@ -8354,9 +8430,20 @@ async function handleUserLogout() {
 }
 
 async function confirmDeleteAccount() {
-  const confirmation = prompt("To permanently delete your ZYROX AI account and cancel all subscriptions, type 'DELETE' below:");
-  if (confirmation !== "DELETE") {
-    alert("Account deletion canceled.");
+  const dlg = await window.ZyroxUI?.promptForm({
+    title: isKhmer ? "លុបគណនីជាអចិន្ត្រៃយ៍" : "Permanently Delete Account",
+    subtitle: isKhmer
+      ? "សកម្មភាពនេះនឹងលុបគណនី ZYROX AI និងបញ្ឈប់ការជាវទាំងអស់។ សូមវាយពាក្យ DELETE ដើម្បីបញ្ជាក់។"
+      : "To permanently delete your ZYROX AI account and cancel all subscriptions, type 'DELETE' below.",
+    danger: true,
+    icon: "alert-triangle",
+    submitLabel: isKhmer ? "លុបគណនី" : "Delete Account",
+    language: isKhmer ? "kh" : "en",
+    fields: [{ name: "confirmText", label: isKhmer ? "វាយ DELETE ដើម្បីបញ្ជាក់" : "Confirmation", type: "text", placeholder: "DELETE", required: true }],
+    validate: (vals) => vals.confirmText === "DELETE" ? null : (isKhmer ? "សូមវាយពាក្យ DELETE ឱ្យបានត្រឹមត្រូវ" : "You must type DELETE in uppercase to confirm.")
+  });
+  if (!dlg) {
+    window.ZyroxToast?.info("Canceled", "Account deletion canceled.");
     return;
   }
   try {
@@ -8365,14 +8452,14 @@ async function confirmDeleteAccount() {
       credentials: "include"
     });
     if (res.ok) {
-      alert("Your account has been deleted.");
+      window.ZyroxToast?.success("Account Deleted", "Your account has been deleted.");
       window.location.href = "/";
     } else {
       const err = await res.json();
-      alert("Deletion failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Deletion Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
@@ -8422,7 +8509,7 @@ async function submitSupportTicket() {
   const message = document.getElementById("ticket-message")?.value?.trim();
 
   if (!subject || !message) {
-    alert("Please provide both a subject and detailed description.");
+    window.ZyroxToast?.warning("Missing Details", "Please provide both a subject and detailed description.");
     return;
   }
 
@@ -8441,16 +8528,16 @@ async function submitSupportTicket() {
 
     if (res.ok) {
       const created = await res.json();
-      alert(`Support Ticket #${created.ticket_number} created successfully! Our engineering team will review your inquiry.`);
+      window.ZyroxToast?.success("Ticket Submitted", `Support Ticket #${created.ticket_number} created successfully! Our engineering team will review your inquiry.`);
       document.getElementById("ticket-subject").value = "";
       document.getElementById("ticket-message").value = "";
       await loadSupportTickets();
     } else {
       const err = await res.json();
-      alert("Ticket submission failed: " + (err.detail || "Please sign in first"));
+      window.ZyroxToast?.error("Ticket Submission Failed", err.detail || "Please sign in first");
     }
   } catch (err) {
-    alert("Submission error: " + err.message);
+    window.ZyroxToast?.error("Submission Error", err.message);
   }
 }
 
@@ -8577,10 +8664,34 @@ function renderAdminUsersTable(users) {
 }
 
 async function promptOverridePlan(userId) {
-  const plan = prompt("Enter new plan slug (free_trial, pro, premium):", "pro");
-  if (!plan) return;
-  const daysStr = prompt("Enter duration in days (e.g. 30):", "30");
-  const days = parseInt(daysStr, 10) || 30;
+  const dlg = await window.ZyroxUI?.promptForm({
+    title: `Override Plan for User #${userId}`,
+    icon: "crown",
+    submitLabel: "Update Plan",
+    language: isKhmer ? "kh" : "en",
+    fields: [
+      {
+        name: "plan",
+        label: "Plan Slug",
+        type: "select",
+        defaultValue: "pro",
+        options: ["free_trial", "pro", "premium"]
+      },
+      {
+        name: "days",
+        label: "Duration (Days)",
+        type: "number",
+        defaultValue: 30,
+        min: 1,
+        max: 3650,
+        step: 1,
+        required: true
+      }
+    ]
+  });
+  if (!dlg || !dlg.plan) return;
+  const plan = dlg.plan;
+  const days = parseInt(dlg.days, 10) || 30;
 
   try {
     const res = await fetch(`/api/v1/admin/users/${userId}/subscription`, {
@@ -8594,20 +8705,27 @@ async function promptOverridePlan(userId) {
       })
     });
     if (res.ok) {
-      alert(`User plan successfully updated to ${plan} for ${days} days!`);
+      window.ZyroxToast?.success("Plan Updated", `User plan successfully updated to ${plan} for ${days} days!`);
       await loadAdminSaaSData();
     } else {
       const err = await res.json();
-      alert("Override failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Override Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
 async function toggleUserSuspension(userId, currentStatus) {
   const newStatus = currentStatus === "suspended" ? "active" : "suspended";
-  if (!confirm(`Are you sure you want to change user status to '${newStatus}'?`)) return;
+  const ok = await window.ZyroxUI?.confirm({
+    title: newStatus === "suspended" ? "Suspend User" : "Activate User",
+    message: `Are you sure you want to change user status to '${newStatus}'?`,
+    danger: newStatus === "suspended",
+    confirmLabel: newStatus === "suspended" ? "Suspend" : "Activate",
+    language: isKhmer ? "kh" : "en"
+  });
+  if (!ok) return;
 
   try {
     const res = await fetch(`/api/v1/admin/users/${userId}/status`, {
@@ -8620,14 +8738,14 @@ async function toggleUserSuspension(userId, currentStatus) {
       })
     });
     if (res.ok) {
-      alert(`User status updated to ${newStatus}.`);
+      window.ZyroxToast?.success("Status Updated", `User status updated to ${newStatus}.`);
       await loadAdminSaaSData();
     } else {
       const err = await res.json();
-      alert("Status update failed: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Status Update Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
@@ -8724,7 +8842,7 @@ function selectFreeLLMAPIModel(modelId) {
   const modelInput = document.getElementById("freellmapi-default-model");
   if (modelInput) {
     modelInput.value = modelId;
-    alert(`Selected FreeLLMAPI default model: ${modelId}`);
+    window.ZyroxToast?.info("Model Selected", `Selected FreeLLMAPI default model: ${modelId}`);
   }
 }
 
@@ -8745,14 +8863,14 @@ async function saveFreeLLMAPIConfig() {
     });
     if (res.ok) {
       const data = await res.json();
-      alert(`FreeLLMAPI configuration saved!\nBase URL: ${data.base_url}\nModel: ${data.default_model}`);
+      window.ZyroxToast?.success("FreeLLMAPI Configured", `Base URL: ${data.base_url} · Model: ${data.default_model}`);
       await pingFreeLLMAPI();
     } else {
       const err = await res.json();
-      alert("Failed to save: " + (err.detail || "Server error"));
+      window.ZyroxToast?.error("Save Failed", err.detail || "Server error");
     }
   } catch (err) {
-    alert("Network error: " + err.message);
+    window.ZyroxToast?.error("Network Error", err.message);
   }
 }
 
@@ -8763,7 +8881,7 @@ async function testFreeLLMAPIInference() {
   const title = document.getElementById("freellmapi-telemetry-title");
 
   if (box) box.style.display = "block";
-  if (title) title.innerHTML = `<span class="text-gold">⚡ SENDING INFERENCE PROBE TO FREELLMAPI...</span>`;
+  if (title) title.innerHTML = `<span class="text-gold">${_zIcon("zap", 12)} SENDING INFERENCE PROBE TO FREELLMAPI...</span>`;
   if (output) output.textContent = "Connecting to FreeLLMAPI proxy...\nSending test payload: 'Analyze market volatility and response latency in one sentence.'";
   if (timeLabel) timeLabel.textContent = new Date().toLocaleTimeString();
 
@@ -8784,7 +8902,7 @@ async function testFreeLLMAPIInference() {
       }
       await pingFreeLLMAPI();
     } else {
-      if (title) title.innerHTML = `<span class="text-gold">⚠ PROXY STANDBY / FALLBACK</span>`;
+      if (title) title.innerHTML = `<span class="text-gold">${_zIcon("alert-triangle", 12)} PROXY STANDBY / FALLBACK</span>`;
       if (output) {
         output.textContent = `Endpoint: ${data.endpoint}\nNotice: ${data.error_message || data.response || "Server returned non-200"}\nTip: Ensure Docker container is running (docker run -d -p 4000:4000 tashfeenahmed/freellmapi) or cloud URL is set.`;
       }
@@ -8892,7 +9010,7 @@ async function triggerV6BestSetupFlow() {
 
     const toast = document.getElementById("cockpit-status-toast");
     if (toast) {
-      toast.innerHTML = `<span class="toast-clock">⚡</span> <b>V6 Best Setup: ${escapeHtml(setupData.symbol)} · ${setupData.direction} · Score ${setupData.quality_score?.total_score || 0}/100</b>`;
+      toast.innerHTML = `<span class="toast-clock">${_zIcon("zap", 13)}</span> <b>V6 Best Setup: ${escapeHtml(setupData.symbol)} · ${setupData.direction} · Score ${setupData.quality_score?.total_score || 0}/100</b>`;
     }
 
   } catch (err) {
@@ -9160,7 +9278,7 @@ function closeDedicatedJournalModal() {
 async function refreshDedicatedJournalData() {
   const container = document.getElementById("journal-trades-container");
   if (container) {
-    container.innerHTML = `<div class="journal-loading-state"><span>🔄 Loading institutional trade ledger & PnL metrics...</span></div>`;
+    container.innerHTML = `<div class="journal-loading-state">${_zIcon("loader", 14, "zyrox-ico-spin")} <span>Loading institutional trade ledger & PnL metrics...</span></div>`;
   }
   try {
     const res = await fetch(`${API_BASE}/api/v1/me/paper-trades`);
@@ -9315,13 +9433,13 @@ function renderDedicatedJournalGrid() {
         const isLoss = !isOpen && pnlNum < 0;
 
         let statusClass = "status-open";
-        let statusText = "🟢 OPEN ACTIVE";
+        let statusText = `${_zBeacon("bull")} OPEN ACTIVE`;
         if (isWin) {
           statusClass = "status-win";
-          statusText = `🏆 WINNER · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
+          statusText = `${_zIcon("trophy", 12)} WINNER · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
         } else if (isLoss) {
           statusClass = "status-loss";
-          statusText = `🛑 LOSS · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
+          statusText = `${_zIcon("alert-octagon", 12)} LOSS · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
         }
 
         const dateStr = t.created_at ? new Date(t.created_at).toLocaleString() : "Recent";
@@ -9352,8 +9470,8 @@ function renderDedicatedJournalGrid() {
 
           <div class="jt-psychology-row">
             ${t.emotion_tag ? `<span class="jt-tag emotion-tag">${emotionIcon} ${escapeHtml(t.emotion_tag)}</span>` : `<span class="jt-tag tag-empty">+ Add Emotion</span>`}
-            ${t.mistake_tag ? `<span class="jt-tag mistake-tag">⚠️ ${escapeHtml(t.mistake_tag)}</span>` : ''}
-            ${(t.journal_tags || []).map(tg => `<span class="jt-tag strategy-tag">🏷️ ${escapeHtml(tg)}</span>`).join("")}
+            ${t.mistake_tag ? `<span class="jt-tag mistake-tag">${_zIcon("alert-triangle", 11)} ${escapeHtml(t.mistake_tag)}</span>` : ''}
+            ${(t.journal_tags || []).map(tg => `<span class="jt-tag strategy-tag">${_zIcon("file-text", 11)} ${escapeHtml(tg)}</span>`).join("")}
           </div>
 
           <div class="jt-notes-preview">
@@ -9386,7 +9504,7 @@ function getEmotionBadgeIcon(emotion) {
 function exportJournalToCSV() {
   const trades = window.paperTradeCache || [];
   if (trades.length === 0) {
-    alert("No trades found in journal to export.");
+    window.ZyroxToast?.info("Journal Empty", "No trades found in journal to export.");
     return;
   }
 
@@ -9595,7 +9713,7 @@ function renderMtfHeatmapMatrix() {
       <tr class="zyrox-mtf-row" onclick="selectSymbol('${item.symbol}', '${item.tv}'); switchNavPane('charts');">
         <td>
           <div class="zyrox-mtf-sym-cell">
-            <span>${item.icon}</span>
+            <span>${_zSymBadge(item.symbol, 15)}</span>
             <div>
               <div style="font-weight: 700;">${item.symbol}</div>
               <div style="font-size: 10px; color: var(--zyrox-text-muted);">${item.name}</div>
@@ -9614,7 +9732,7 @@ function renderMtfHeatmapMatrix() {
     <div class="zyrox-mtf-matrix-card">
       <div class="zyrox-mtf-header">
         <div class="zyrox-mtf-title">
-          <span>⚡</span>
+          <span>${_zIcon("zap", 14)}</span>
           <span>${isKh ? "ម៉ាទ្រីសនិន្នាការពហុពេលវេលា (Multi-Timeframe Heatmap Matrix)" : "Multi-Timeframe Trend & Alignment Matrix"}</span>
         </div>
         <div class="zyrox-mtf-legend">
@@ -9643,8 +9761,145 @@ function renderMtfHeatmapMatrix() {
           <tbody>
             ${rowsHtml}
           </tbody>
-        </table>
+      </table>
       </div>
     </div>
   `;
 }
+
+/* ==========================================================================
+   V6.3 QUICK COMMAND PALETTE (Ctrl+K / Cmd+K)
+   ========================================================================== */
+let cmdPaletteActiveIdx = 0;
+let cmdPaletteFilteredItems = [];
+
+function _getCommandPaletteItems() {
+  const kh = !!isKhmer;
+  const navItems = [
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-overview", icon: "bar-chart", title: kh ? "ទិដ្ឋភាពទូទៅ (Overview)" : "Dashboard Overview", sub: "overview", badge: "Pane", run: () => switchNavPane("overview") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-charts", icon: "candlestick", title: kh ? "ក្រាហ្វ និង AI Terminal" : "Terminal Charts & AI Cockpit", sub: "charts terminal", badge: "Pane", run: () => switchNavPane("terminal") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-markets", icon: "compass", title: kh ? "ស្វែងរកទីផ្សារ (Markets Explorer)" : "Market Universe Explorer", sub: "markets search pairs", badge: "Pane", run: () => switchNavPane("markets") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-signals", icon: "zap", title: kh ? "មជ្ឈមណ្ឌលសញ្ញា (Signals Center)" : "Signals Center & XAUUSD Quorum", sub: "signals xauusd", badge: "Pane", run: () => switchNavPane("signals") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-portfolio", icon: "briefcase", title: kh ? "ផលប័ត្រជួញដូរសាកល្បង (Portfolio)" : "Paper Portfolio & Health Audit", sub: "portfolio paper", badge: "Pane", run: () => switchNavPane("portfolio") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-debate", icon: "message-square", title: kh ? "ការជជែកដេញដោល AI (Debate)" : "Multi-Agent Debate", sub: "debate consensus", badge: "Pane", run: () => switchNavPane("debate") },
+    { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-macro", icon: "calendar", title: kh ? "ប្រតិទិនសេដ្ឋកិច្ច (Macro Calendar)" : "Economic Calendar & Blackout", sub: "macro news calendar", badge: "Pane", run: () => switchNavPane("macro") },
+    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-scan", icon: "zap", title: kh ? "ស្កេនទីផ្សារដោយ AI ឥឡូវនេះ" : "Run AI Market Scan Now", sub: "analyze scan", badge: "Run", run: () => { if (typeof triggerScan === "function") triggerScan(); } },
+    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-lang", icon: "globe", title: kh ? "ប្តូរភាសា (English / ភាសាខ្មែរ)" : "Toggle Language (English / Khmer)", sub: "language khmer english", badge: "EN/KH", run: () => { if (typeof toggleLanguage === "function") toggleLanguage(); } },
+    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-journal", icon: "book-open", title: kh ? "បើកសៀវភៅកត់ត្រាការជួញដូរ (Journal)" : "Open Trading Journal", sub: "journal pnl", badge: "Modal", run: () => { if (typeof openDedicatedJournalModal === "function") openDedicatedJournalModal(); } },
+    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-billing", icon: "credit-card", title: kh ? "គម្រោងសមាជិក និង Bakong KHQR" : "Billing Plans & Bakong KHQR", sub: "billing plans khqr", badge: "/billing", run: () => { window.location.href = "/billing"; } }
+  ];
+  const assetItems = (WATCHLIST || []).map((w) => ({
+    group: kh ? "ឧបករណ៍ជួញដូរ (Instruments)" : "Instruments",
+    id: `sym-${w.symbol}`,
+    icon: w.icon || "coins",
+    title: `${w.symbol}`,
+    sub: `${w.name} ${w.category}`,
+    badge: w.category,
+    run: () => {
+      if (typeof selectSymbol === "function") selectSymbol(w.symbol, w.tv, true);
+      if (typeof switchNavPane === "function") switchNavPane("terminal");
+    }
+  }));
+  return [...navItems, ...assetItems];
+}
+
+function openCommandPalette() {
+  const backdrop = document.getElementById("zyrox-cmd-backdrop");
+  const input = document.getElementById("zyrox-cmd-input");
+  const hint = document.getElementById("zyrox-cmd-hint");
+  if (!backdrop || !input) return;
+  if (input) {
+    input.placeholder = isKhmer ? "វាយឈ្មោះគូប្រាក់ (XAUUSD, BTCUSDT), ផ្ទាំង ឬសកម្មភាព..." : "Jump to symbol (XAUUSD, BTCUSDT), workspace, or action...";
+  }
+  if (hint) {
+    hint.textContent = isKhmer ? "ប្រើ Up/Down ដើម្បីរំកិល · Enter ដើម្បីបើក · Esc ដើម្បីបិទ" : "Navigate with Up/Down · Enter to run · Esc to close";
+  }
+  backdrop.classList.remove("cmd-hidden");
+  input.value = "";
+  cmdPaletteActiveIdx = 0;
+  filterCommandPalette("");
+  requestAnimationFrame(() => input.focus());
+}
+
+function closeCommandPalette() {
+  const backdrop = document.getElementById("zyrox-cmd-backdrop");
+  if (backdrop) backdrop.classList.add("cmd-hidden");
+}
+
+function filterCommandPalette(query) {
+  const q = String(query || "").trim().toLowerCase();
+  const all = _getCommandPaletteItems();
+  cmdPaletteFilteredItems = q
+    ? all.filter((it) => `${it.title} ${it.sub} ${it.badge}`.toLowerCase().includes(q))
+    : all.slice(0, 14);
+  cmdPaletteActiveIdx = Math.min(cmdPaletteActiveIdx, Math.max(0, cmdPaletteFilteredItems.length - 1));
+  _renderCommandPaletteResults();
+}
+
+function _renderCommandPaletteResults() {
+  const box = document.getElementById("zyrox-cmd-results");
+  if (!box) return;
+  if (!cmdPaletteFilteredItems.length) {
+    box.innerHTML = `<div style="padding:20px; text-align:center; color:#7EA392; font-size:13px;">${isKhmer ? "មិនមានលទ្ធផលត្រូវគ្នាទេ។" : "No matching commands or symbols."}</div>`;
+    return;
+  }
+  let html = "";
+  let lastGroup = "";
+  cmdPaletteFilteredItems.forEach((it, idx) => {
+    if (it.group !== lastGroup) {
+      lastGroup = it.group;
+      html += `<div class="zyrox-cmd-group">${escapeHtml(lastGroup)}</div>`;
+    }
+    const activeCls = idx === cmdPaletteActiveIdx ? " is-active" : "";
+    html += `
+      <button type="button" class="zyrox-cmd-item${activeCls}" data-cmd-idx="${idx}" onclick="runCommandPaletteIndex(${idx})">
+        <span class="zyrox-cmd-item-left">
+          ${_zIcon(it.icon, 15)}
+          <span>${escapeHtml(it.title)}</span>
+          <span class="zyrox-cmd-item-sub">${escapeHtml(it.sub)}</span>
+        </span>
+        <span class="zyrox-cmd-item-badge">${escapeHtml(it.badge)}</span>
+      </button>
+    `;
+  });
+  box.innerHTML = html;
+}
+
+function runCommandPaletteIndex(idx) {
+  const item = cmdPaletteFilteredItems[idx];
+  if (!item) return;
+  closeCommandPalette();
+  try { item.run(); } catch (err) { console.error("Command palette error:", err); }
+}
+
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    const backdrop = document.getElementById("zyrox-cmd-backdrop");
+    if (backdrop && !backdrop.classList.contains("cmd-hidden")) closeCommandPalette();
+    else openCommandPalette();
+    return;
+  }
+  const backdrop = document.getElementById("zyrox-cmd-backdrop");
+  if (!backdrop || backdrop.classList.contains("cmd-hidden")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    closeCommandPalette();
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (cmdPaletteFilteredItems.length) {
+      cmdPaletteActiveIdx = (cmdPaletteActiveIdx + 1) % cmdPaletteFilteredItems.length;
+      _renderCommandPaletteResults();
+    }
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (cmdPaletteFilteredItems.length) {
+      cmdPaletteActiveIdx = (cmdPaletteActiveIdx - 1 + cmdPaletteFilteredItems.length) % cmdPaletteFilteredItems.length;
+      _renderCommandPaletteResults();
+    }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    runCommandPaletteIndex(cmdPaletteActiveIdx);
+  }
+}, true);

@@ -414,7 +414,7 @@
 
     list.innerHTML = filtered.map(t => `
       <div class="sidebar-table-item ${state.selectedTable === t.name ? 'selected' : ''}" data-table="${t.name}">
-        <span class="tbl-item-icon">🗂️</span>
+        <span class="tbl-item-icon">${window.ZyroxIcons ? window.ZyroxIcons.html('table-2', { size: 13 }) : ''}</span>
         <div class="tbl-item-info">
           <span class="tbl-item-name">${escapeHtml(t.name)}</span>
           <span class="tbl-item-meta">${t.columns.length} cols · ${t.row_count || 0} rows</span>
@@ -467,7 +467,9 @@
         <g class="erd-node-columns" transform="translate(0, ${headerHeight + 6})">
           ${t.columns.map((c, i) => {
             const y = i * colHeight + 16;
-            const pkIcon = c.is_primary_key ? '🔑' : (c.is_foreign_key ? '🔗' : '•');
+            const pkIcon = window.ZyroxIcons
+        ? (c.is_primary_key ? window.ZyroxIcons.html('key', { size: 11 }) : (c.is_foreign_key ? window.ZyroxIcons.html('link', { size: 11 }) : '&bull;'))
+        : (c.is_primary_key ? 'PK' : (c.is_foreign_key ? 'FK' : '&bull;'));
             const typeStr = (c.type || '').replace(/\(.*\)/, '');
             return `
               <g class="erd-col-row" transform="translate(0, ${i * colHeight})">
@@ -581,7 +583,7 @@
               <div class="insp-col-card">
                 <div class="insp-col-head">
                   <span class="col-name ${c.is_primary_key ? 'gold' : ''}">
-                    ${c.is_primary_key ? '🔑 ' : (c.is_foreign_key ? '🔗 ' : '')}${escapeHtml(c.name)}
+                    ${c.is_primary_key && window.ZyroxIcons ? window.ZyroxIcons.html('key', { size: 11 }) + ' ' : (c.is_foreign_key && window.ZyroxIcons ? window.ZyroxIcons.html('link', { size: 11 }) + ' ' : '')}${escapeHtml(c.name)}
                   </span>
                   <span class="col-badge">${escapeHtml(c.type)}</span>
                 </div>
@@ -591,7 +593,7 @@
                   ${c.is_unique ? `<span class="badge-unique">UNIQUE</span>` : ''}
                 </div>
                 ${c.foreign_key_target ? `
-                  <div class="insp-fk-note">➜ References: <b>${escapeHtml(c.foreign_key_target.target_table)}.${escapeHtml(c.foreign_key_target.target_column)}</b></div>
+                  <div class="insp-fk-note">&rarr; References: <b>${escapeHtml(c.foreign_key_target.target_table)}.${escapeHtml(c.foreign_key_target.target_column)}</b></div>
                 ` : ''}
               </div>
             `).join('')}
@@ -830,7 +832,7 @@
       a.download = `zyrox_schema_${new Date().toISOString().slice(0, 10)}.sql`;
       a.click();
     } catch (err) {
-      alert('Failed to export DDL');
+      window.ZyroxToast?.error('DDL Export Failed', 'Failed to export database DDL.');
     }
   }
 
@@ -850,7 +852,7 @@
 
     const promptText = promptInput.value.trim();
     if (!promptText) {
-      alert('Please enter a description for the proposed schema.');
+      window.ZyroxToast?.warning('Schema Description Required', 'Please enter a description for the proposed schema.');
       return;
     }
 
@@ -885,7 +887,7 @@
       resultsArea.style.display = 'block';
 
     } catch (err) {
-      alert('AI Generation error: ' + err.message);
+      window.ZyroxToast?.error('AI Schema Generation Error', err.message);
     } finally {
       btn.disabled = false;
       btn.innerHTML = `${sIcon('sparkles', 14)}<span>Generate Schema Proposal</span>`;
@@ -920,13 +922,13 @@
       durationText.innerText = `[${res.execution_time_ms || 0}ms]`;
 
       if (res.status === 'FORBIDDEN') {
-        statusText.innerHTML = `<span style="color:var(--accent-red)">⚠️ ${escapeHtml(res.error)}</span>`;
+        statusText.innerHTML = `<span class="sql-inline-err">${window.ZyroxIcons ? window.ZyroxIcons.html('alert-triangle', { size: 13 }) : ''} ${escapeHtml(res.error)}</span>`;
         tableWrapper.innerHTML = `<div class="sql-error-box">${escapeHtml(res.suggestion || res.error)}</div>`;
         return;
       }
 
       if (res.status === 'ERROR') {
-        statusText.innerHTML = `<span style="color:var(--accent-red)">❌ Execution Error</span>`;
+        statusText.innerHTML = `<span class="sql-inline-err">${window.ZyroxIcons ? window.ZyroxIcons.html('x', { size: 13 }) : ''} Execution Error</span>`;
         tableWrapper.innerHTML = `<div class="sql-error-box">${escapeHtml(res.error)}</div>`;
         return;
       }
@@ -981,7 +983,7 @@
           <span class="badge-pill ${diff.has_changes ? 'badge-cyan' : 'badge-gold'}">
             ${diff.has_changes ? 'CHANGES DETECTED' : 'LIVE DB IS IN SYNC'}
           </span>
-          ${diff.is_destructive ? '<span class="badge-pill badge-red">⚠️ DESTRUCTIVE OPERATIONS DETECTED</span>' : ''}
+          ${diff.is_destructive ? `<span class="badge-pill badge-red">${window.ZyroxIcons ? window.ZyroxIcons.html('alert-triangle', { size: 12 }) : ''} DESTRUCTIVE OPERATIONS DETECTED</span>` : ''}
         </div>
 
         ${diff.destructive_warnings && diff.destructive_warnings.length ? `
@@ -998,7 +1000,7 @@
 
         <div class="diff-actions">
           <button id="btn-apply-migration-action" class="btn-s-action btn-gold" ${!diff.has_changes ? 'disabled' : ''}>
-            🚀 Apply Migration
+            ${window.ZyroxIcons ? window.ZyroxIcons.html('zap', { size: 14 }) : ''} Apply Migration
           </button>
         </div>
       `;
@@ -1006,7 +1008,13 @@
       const applyBtn = document.getElementById('btn-apply-migration-action');
       if (applyBtn) {
         applyBtn.addEventListener('click', async () => {
-          if (!confirm('Apply this migration to the active database?')) return;
+          const ok = await window.ZyroxUI.confirm({
+            title: 'Apply Database Migration',
+            message: 'Apply this migration to the active database?',
+            danger: !!diff.is_destructive,
+            confirmLabel: 'Apply Migration'
+          });
+          if (!ok) return;
           const applyRes = await fetch('/api/v1/schema/migrations/apply', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1018,7 +1026,11 @@
             })
           }).then(r => r.json());
 
-          alert(applyRes.status === 'SUCCESS' ? 'Migration applied successfully!' : 'Migration failed: ' + applyRes.error);
+          if (applyRes.status === 'SUCCESS') {
+            window.ZyroxToast?.success('Migration Applied', 'Migration applied successfully!');
+          } else {
+            window.ZyroxToast?.error('Migration Failed', applyRes.error || 'Unknown error');
+          }
           loadMigrationHistory();
         });
       }
@@ -1080,7 +1092,7 @@
     grid.innerHTML = (schema.tables || []).map(t => `
       <div class="explorer-card-item">
         <div class="exp-card-header">
-          <span class="exp-tbl-name">📊 ${escapeHtml(t.name)}</span>
+          <span class="exp-tbl-name">${window.ZyroxIcons ? window.ZyroxIcons.html('table', { size: 14 }) : ''} ${escapeHtml(t.name)}</span>
           <span class="exp-tbl-domain">${escapeHtml(t.domain)}</span>
         </div>
         <div class="exp-card-meta">
@@ -1090,7 +1102,7 @@
         <div class="exp-card-cols">
           ${t.columns.slice(0, 6).map(c => `
             <div class="exp-col-chip ${c.is_primary_key ? 'pk' : ''}">
-              ${c.is_primary_key ? '🔑 ' : ''}${escapeHtml(c.name)}: <i>${escapeHtml(c.type.split('(')[0])}</i>
+              ${c.is_primary_key && window.ZyroxIcons ? window.ZyroxIcons.html('key', { size: 11 }) + ' ' : ''}${escapeHtml(c.name)}: <i>${escapeHtml(c.type.split('(')[0])}</i>
             </div>
           `).join('')}
           ${t.columns.length > 6 ? `<div class="exp-col-chip more">+${t.columns.length - 6} more</div>` : ''}

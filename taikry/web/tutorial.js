@@ -20,7 +20,7 @@
   const ZYROX_TUTORIAL_STEPS = [
     {
       id: "overview",
-      icon: "📊",
+      icon: "bar-chart",
       selector: ["#btn-nav-overview", "#top-btn-account"],
       pane: "overview",
       title_en: "1. Dashboard Overview",
@@ -48,7 +48,7 @@
     },
     {
       id: "market_data",
-      icon: "💰",
+      icon: "coins",
       selector: [".active-symbol-pill", "#top-active-ticker"],
       pane: "charts",
       title_en: "2. XAUUSD Live Market Data",
@@ -76,7 +76,7 @@
     },
     {
       id: "mt5_connection",
-      icon: "🔌",
+      icon: "plug",
       selector: ["#top-bridge-status-pill"],
       pane: null,
       title_en: "3. Exness MT5 Connection Status",
@@ -104,7 +104,7 @@
     },
     {
       id: "ai_analysis",
-      icon: "🧠",
+      icon: "brain",
       selector: ["#btn-cockpit-analyze", "#btn-nav-analysis"],
       pane: "charts",
       title_en: "4. AI Market Analysis",
@@ -132,7 +132,7 @@
     },
     {
       id: "best_setup",
-      icon: "🎯",
+      icon: "target",
       selector: ["#disp-best-setup-box", "#disp-setup-status"],
       pane: "charts",
       title_en: "5. Best Setup Recommendations",
@@ -160,7 +160,7 @@
     },
     {
       id: "live_chart",
-      icon: "📈",
+      icon: "trending-up",
       selector: ["#tv_chart_container", "#btn-nav-charts"],
       pane: "charts",
       title_en: "6. Live Interactive Trading Chart",
@@ -188,7 +188,7 @@
     },
     {
       id: "ai_agents",
-      icon: "🤖",
+      icon: "bot",
       selector: ["#cockpit-agents-strip", "#btn-nav-debate"],
       pane: "charts",
       title_en: "7. AI Agents Consensus Fleet",
@@ -216,7 +216,7 @@
     },
     {
       id: "signals",
-      icon: "⚡",
+      icon: "zap",
       selector: ["#btn-nav-signals"],
       pane: "signals",
       title_en: "8. Trading Signals Center",
@@ -244,7 +244,7 @@
     },
     {
       id: "risk_mgmt",
-      icon: "🛡️",
+      icon: "shield",
       selector: ["#cockpit-risk-profile", "#btn-nav-risk"],
       pane: "charts",
       title_en: "9. Risk Management Engine",
@@ -272,7 +272,7 @@
     },
     {
       id: "backtesting",
-      icon: "🧪",
+      icon: "microscope",
       selector: ["#btn-nav-analytics"],
       pane: "analytics",
       title_en: "10. Backtesting & Walk-Forward Validation",
@@ -300,7 +300,7 @@
     },
     {
       id: "trading_journal",
-      icon: "📓",
+      icon: "book-open",
       selector: ["#btn-open-trade-journal"],
       pane: null,
       title_en: "11. Institutional Trading Journal",
@@ -328,7 +328,7 @@
     },
     {
       id: "ai_copilot",
-      icon: "💬",
+      icon: "message-square",
       selector: [".btn-ask-ai"],
       pane: null,
       title_en: "12. AI Copilot Chat Assistant",
@@ -356,7 +356,7 @@
     },
     {
       id: "telegram",
-      icon: "✈️",
+      icon: "send",
       selector: ["#btn-nav-telegram"],
       pane: "telegram",
       title_en: "13. Telegram Signals & Bot Integration",
@@ -384,7 +384,7 @@
     },
     {
       id: "account_settings",
-      icon: "⚙️",
+      icon: "sliders",
       selector: ["#top-btn-account", "#btn-nav-account"],
       pane: "account",
       title_en: "14. Account, Profile & Settings",
@@ -483,7 +483,7 @@
 
     // 3. Update icon, title, subtitle
     const iconEl = document.getElementById("tutorial-step-icon");
-    if (iconEl) iconEl.textContent = step.icon || "💡";
+    if (iconEl) iconEl.innerHTML = window.ZyroxIcons ? window.ZyroxIcons.html(step.icon || "sparkles", { size: 18 }) : "";
 
     const titleEl = document.getElementById("tutorial-card-title");
     if (titleEl) titleEl.textContent = isKhmer ? step.title_kh : step.title_en;
@@ -513,8 +513,8 @@
         <div style="font-size: 11.5px; color: #9CA3AF; margin-top: 6px;">
           <b style="color: #E5E7EB;">${isKhmer ? "លទ្ធផលរំពឹងទុក៖ " : "Expected Output: "}</b>${expected}
         </div>
-        ${tip ? `<div class="tutorial-tip-box">💡 <b>${isKhmer ? "គន្លឹះស្ថាប័ន៖ " : "Pro Tip: "}</b>${tip}</div>` : ""}
-        ${warning ? `<div class="tutorial-warn-box">⚠️ <b>${isKhmer ? "ការប្រុងប្រយ័ត្ន៖ " : "Risk Warning: "}</b>${warning}</div>` : ""}
+        ${tip ? `<div class="tutorial-tip-box">${window.ZyroxIcons ? window.ZyroxIcons.html("sparkles", { size: 14 }) : ""} <b>${isKhmer ? "គន្លឹះស្ថាប័ន៖ " : "Pro Tip: "}</b>${tip}</div>` : ""}
+        ${warning ? `<div class="tutorial-warn-box">${window.ZyroxIcons ? window.ZyroxIcons.html("alert-triangle", { size: 14 }) : ""} <b>${isKhmer ? "ការប្រុងប្រយ័ត្ន៖ " : "Risk Warning: "}</b>${warning}</div>` : ""}
       `;
     }
 

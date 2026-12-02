@@ -42,8 +42,8 @@
       drawings: "ឧបករណ៍គូសវាស (Drawing Tools)",
       fullscreen: "ពេញអេក្រង់ (Fullscreen)",
       reset_view: "កំណត់ឡើងវិញ (Reset View)",
-      engine_native: "⚡ ម៉ាស៊ីន Native Pro",
-      engine_tv: "🌐 TradingView Cloud",
+      engine_native: "ម៉ាស៊ីន Native Pro",
+      engine_tv: "TradingView Cloud",
       cursor: "ទ្រនិច (Cursor)",
       trendline: "បន្ទាត់និន្នាការ (Trendline)",
       ray: "កាំរស្មីផ្តេក (Horizontal Ray)",
@@ -57,8 +57,8 @@
       vol: "បរិមាណ (Vol)",
       live_fresh: "● ផ្សាយផ្ទាល់ LIVE (Fresh)",
       delayed: "▲ ពន្យារពេលបន្តិច (Delayed)",
-      stale: "⚠️ ទិន្នន័យចាស់ (Stale)",
-      weekend_closed: "🔒 ទីផ្សារចុងសប្តាហ៍បិទ (Weekend Closed)",
+      stale: "ទិន្នន័យចាស់ (Stale)",
+      weekend_closed: "ទីផ្សារចុងសប្តាហ៍បិទ (Weekend Closed)",
       provider: "ប្រភព",
       asia_session: "អាស៊ី · តូក្យូ",
       london_session: "ឡុងដ៍",
@@ -88,8 +88,8 @@
       drawings: "Drawing Tools",
       fullscreen: "Fullscreen",
       reset_view: "Reset View",
-      engine_native: "⚡ Native Pro Engine",
-      engine_tv: "🌐 TV Cloud Embed",
+      engine_native: "Native Pro Engine",
+      engine_tv: "TV Cloud Embed",
       cursor: "Cursor",
       trendline: "Trendline",
       ray: "Horizontal Ray",
@@ -103,8 +103,8 @@
       vol: "Vol",
       live_fresh: "● LIVE (Fresh)",
       delayed: "▲ Delayed",
-      stale: "⚠️ Stale Data",
-      weekend_closed: "🔒 Weekend Closed",
+      stale: "Stale Data",
+      weekend_closed: "Weekend Closed",
       provider: "Provider",
       asia_session: "Asia · Tokyo",
       london_session: "London",
@@ -414,29 +414,29 @@
           <!-- Left: Symbol & Type Selector -->
           <div class="pro-toolbar-left">
             <div class="pro-sym-badge" id="pro-sym-badge">
-              <span class="pro-sym-icon">🪙</span>
+              <span class="pro-sym-icon">${window.ZyroxIcons ? window.ZyroxIcons.html('coins', { size: 15 }) : ''}</span>
               <span class="pro-sym-name" id="pro-sym-display">${this.currentSymbol} · ${this.currentTimeframe}</span>
             </div>
 
             <!-- Chart Style Dropdown -->
             <div class="pro-tool-group">
               <select id="pro-chart-type-select" class="pro-select" onchange="window.taikryChart.switchChartType(this.value)">
-                <option value="candles" ${this.currentChartType === 'candles' ? 'selected' : ''}>🕯️ ${this.t('candles')}</option>
-                <option value="bars" ${this.currentChartType === 'bars' ? 'selected' : ''}>📊 ${this.t('bars')}</option>
-                <option value="line" ${this.currentChartType === 'line' ? 'selected' : ''}>📈 ${this.t('line')}</option>
-                <option value="area" ${this.currentChartType === 'area' ? 'selected' : ''}>🌊 ${this.t('area')}</option>
+                <option value="candles" ${this.currentChartType === 'candles' ? 'selected' : ''}>${this.t('candles')}</option>
+                <option value="bars" ${this.currentChartType === 'bars' ? 'selected' : ''}>${this.t('bars')}</option>
+                <option value="line" ${this.currentChartType === 'line' ? 'selected' : ''}>${this.t('line')}</option>
+                <option value="area" ${this.currentChartType === 'area' ? 'selected' : ''}>${this.t('area')}</option>
               </select>
             </div>
 
             <!-- Indicator Manager Button -->
             <button class="pro-toolbar-btn ${this.hasActiveIndicators() ? 'active' : ''}" id="btn-open-indicators" onclick="window.taikryChart.openIndicatorModal()" title="Configure Technical Indicators">
-              <span>📈</span>
+              ${window.ZyroxIcons ? window.ZyroxIcons.html('trending-up', { size: 14 }) : ''}
               <span id="t-toolbar-indicators">${this.t('indicators')}</span>
             </button>
 
             <!-- SMC Overlays Button -->
             <button class="pro-toolbar-btn ${this.indicatorSettings.smc_fvg ? 'active' : ''}" id="btn-toggle-smc" onclick="window.taikryChart.toggleSMCOverlaysModal()" title="Configure Smart Money Concepts (BOS, FVG, OB)">
-              <span>🏛️</span>
+              ${window.ZyroxIcons ? window.ZyroxIcons.html('layers', { size: 14 }) : ''}
               <span id="t-toolbar-smc">${this.t('smc_overlays')}</span>
             </button>
           </div>
@@ -444,12 +444,12 @@
           <!-- Center: Drawing Tools Palette -->
           <div class="pro-toolbar-center">
             <div class="pro-draw-tools-group">
-              <button class="pro-tool-icon-btn ${this.activeTool === 'cursor' ? 'active' : ''}" onclick="window.taikryChart.setDrawingTool('cursor', this)" title="${this.t('cursor')}">✛</button>
-              <button class="pro-tool-icon-btn ${this.activeTool === 'trendline' ? 'active' : ''}" onclick="window.taikryChart.setDrawingTool('trendline', this)" title="${this.t('trendline')}">╱</button>
-              <button class="pro-tool-icon-btn ${this.activeTool === 'ray' ? 'active' : ''}" onclick="window.taikryChart.setDrawingTool('ray', this)" title="${this.t('ray')}">⟶</button>
-              <button class="pro-tool-icon-btn ${this.activeTool === 'fibo' ? 'active' : ''}" onclick="window.taikryChart.setDrawingTool('fibo', this)" title="${this.t('fibo')}">≣</button>
-              <button class="pro-tool-icon-btn ${this.activeTool === 'ruler' ? 'active' : ''}" onclick="window.taikryChart.setDrawingTool('ruler', this)" title="${this.t('ruler')}">📐</button>
-              <button class="pro-tool-icon-btn pro-tool-btn-danger" onclick="window.taikryChart.clearDrawings()" title="${this.t('clear_draw')}">🗑️</button>
+              <button class="pro-tool-icon-btn ${this.activeTool === 'cursor' ? 'active' : ''}" data-tool="cursor" onclick="window.taikryChart.setDrawingTool('cursor', this)" title="${this.t('cursor')}">${window.ZyroxIcons ? window.ZyroxIcons.html('target', { size: 14 }) : '+'}</button>
+              <button class="pro-tool-icon-btn ${this.activeTool === 'trendline' ? 'active' : ''}" data-tool="trendline" onclick="window.taikryChart.setDrawingTool('trendline', this)" title="${this.t('trendline')}">${window.ZyroxIcons ? window.ZyroxIcons.html('trending-up', { size: 14 }) : '/'}</button>
+              <button class="pro-tool-icon-btn ${this.activeTool === 'ray' ? 'active' : ''}" data-tool="ray" onclick="window.taikryChart.setDrawingTool('ray', this)" title="${this.t('ray')}">${window.ZyroxIcons ? window.ZyroxIcons.html('arrow-right', { size: 14 }) : '->'}</button>
+              <button class="pro-tool-icon-btn ${this.activeTool === 'fibo' ? 'active' : ''}" data-tool="fibo" onclick="window.taikryChart.setDrawingTool('fibo', this)" title="${this.t('fibo')}">${window.ZyroxIcons ? window.ZyroxIcons.html('sliders', { size: 14 }) : 'Fib'}</button>
+              <button class="pro-tool-icon-btn ${this.activeTool === 'ruler' ? 'active' : ''}" data-tool="ruler" onclick="window.taikryChart.setDrawingTool('ruler', this)" title="${this.t('ruler')}">${window.ZyroxIcons ? window.ZyroxIcons.html('bar-chart', { size: 14 }) : 'R'}</button>
+              <button class="pro-tool-icon-btn pro-tool-btn-danger" onclick="window.taikryChart.clearDrawings()" title="${this.t('clear_draw')}">${window.ZyroxIcons ? window.ZyroxIcons.html('trash', { size: 14 }) : 'Del'}</button>
             </div>
           </div>
 
@@ -463,15 +463,15 @@
 
             <!-- Engine Mode Switcher -->
             <button class="pro-engine-btn" onclick="window.taikryChart.switchEngineMode('tv_cloud')" title="Switch to TradingView Cloud Widget Embed">
-              <span>🌐</span>
+              ${window.ZyroxIcons ? window.ZyroxIcons.html('globe', { size: 14 }) : ''}
               <span class="engine-text">TV Cloud</span>
             </button>
 
             <!-- Reset Chart View -->
-            <button class="pro-icon-btn" onclick="window.taikryChart.resetView()" title="${this.t('reset_view')}">↺</button>
+            <button class="pro-icon-btn" onclick="window.taikryChart.resetView()" title="${this.t('reset_view')}">${window.ZyroxIcons ? window.ZyroxIcons.html('rotate', { size: 14 }) : 'R'}</button>
 
             <!-- Fullscreen Toggle -->
-            <button class="pro-icon-btn" onclick="window.taikryChart.toggleFullscreen()" title="${this.t('fullscreen')}">⛶</button>
+            <button class="pro-icon-btn" onclick="window.taikryChart.toggleFullscreen()" title="${this.t('fullscreen')}">${window.ZyroxIcons ? window.ZyroxIcons.html('maximize', { size: 14 }) : '[ ]'}</button>
           </div>
         </div>
 
@@ -1495,12 +1495,12 @@
           break;
         case "WEEKEND_CLOSED":
           dot.className = "freshness-dot gray";
-          text.innerText = `🔒 WEEKEND CLOSED · ${provider}`;
+          text.innerText = `WEEKEND CLOSED · ${provider}`;
           break;
         case "STALE":
         default:
           dot.className = "freshness-dot red";
-          text.innerText = `⚠️ STALE DATA · ${provider}`;
+          text.innerText = `STALE DATA · ${provider}`;
           break;
       }
     }
@@ -1574,7 +1574,7 @@
               <line x1="${x1}" y1="${yMid}" x2="${x1 + width}" y2="${yMid}" stroke="${strokeColor}" stroke-width="1" opacity="0.6" stroke-dasharray="2,2" />
               <!-- FVG Tag -->
               <text x="${x1 + 4}" y="${topY + 12}" fill="${strokeColor}" font-size="9" font-family="'Inter', sans-serif" font-weight="600">
-                ${isBull ? '+FVG' : '-FVG'} ${fvg.status === 'OPEN' ? '⚡' : '✓'}
+                ${isBull ? '+FVG' : '-FVG'} [${fvg.status === 'OPEN' ? 'OPEN' : 'MITIGATED'}]
               </text>
             `;
           }
@@ -1615,7 +1615,7 @@
             svgElements += `
               <rect x="${x1}" y="${topY}" width="${width}" height="${height}" fill="${boxColor}" stroke="${strokeColor}" stroke-width="1.2" rx="3" />
               <text x="${x1 + 4}" y="${topY + 12}" fill="${strokeColor}" font-size="9" font-weight="bold">
-                ${isBull ? '🟢 BULL OB' : '🟣 BEAR OB'} [${ob.status}]
+                ${isBull ? 'BULL OB' : 'BEAR OB'} [${ob.status}]
               </text>
             `;
           }
@@ -1751,7 +1751,7 @@
                 svgElements += `
                   <rect x="${boxX1}" y="${riskTop}" width="${boxW}" height="${riskH}" fill="rgba(244, 63, 94, 0.12)" stroke="rgba(244, 63, 94, 0.35)" stroke-dasharray="3,3" stroke-width="1" rx="3" />
                   <text x="${boxX1 + 8}" y="${riskTop + Math.min(14, riskH - 2)}" fill="#f43f5e" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
-                    🛡️ RISK ZONE (SL: ${this.formatPrice(sl)})
+                    RISK ZONE (SL: ${this.formatPrice(sl)})
                   </text>
                 `;
               }
@@ -1764,7 +1764,7 @@
                   svgElements += `
                     <rect x="${boxX1}" y="${profitTop}" width="${boxW}" height="${profitH}" fill="rgba(16, 185, 129, 0.12)" stroke="rgba(16, 185, 129, 0.35)" stroke-dasharray="3,3" stroke-width="1" rx="3" />
                     <text x="${boxX1 + 8}" y="${profitTop + Math.min(14, profitH - 2)}" fill="#10b981" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
-                      🎯 PROFIT ZONE (TP1: ${this.formatPrice(tp1)}${rr ? ` · R:R ${rr}` : ''})
+                      PROFIT ZONE (TP1: ${this.formatPrice(tp1)}${rr ? ` · R:R ${rr}` : ''})
                     </text>
                   `;
                 }
@@ -1790,7 +1790,7 @@
                 <line x1="0" y1="${ySL}" x2="${paneWidth}" y2="${ySL}" stroke="${slColor}" stroke-width="1.8" stroke-dasharray="6,4" opacity="0.95" />
                 <rect x="${tagX}" y="${ySL - 10}" width="${tagW}" height="20" fill="#200a12" stroke="${slColor}" stroke-width="1.2" rx="4" />
                 <text x="${tagX + 8}" y="${ySL + 4}" fill="${slColor}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                  ✕ STOP LOSS: ${this.formatPrice(sl)}
+                  SL: ${this.formatPrice(sl)}
                 </text>
               `;
 
@@ -1801,7 +1801,7 @@
                   <line x1="0" y1="${yTP1}" x2="${paneWidth}" y2="${yTP1}" stroke="${tpColor}" stroke-width="1.8" stroke-dasharray="6,4" opacity="0.95" />
                   <rect x="${tagX}" y="${yTP1 - 10}" width="${tagW}" height="20" fill="#042014" stroke="${tpColor}" stroke-width="1.2" rx="4" />
                   <text x="${tagX + 8}" y="${yTP1 + 4}" fill="${tpColor}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                    ★ TP1: ${this.formatPrice(tp1)}
+                    TP1: ${this.formatPrice(tp1)}
                   </text>
                 `;
               }
@@ -1813,7 +1813,7 @@
                   <line x1="0" y1="${yTP2}" x2="${paneWidth}" y2="${yTP2}" stroke="${tp2Color}" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.85" />
                   <rect x="${tagX}" y="${yTP2 - 10}" width="${tagW}" height="20" fill="#241a04" stroke="${tp2Color}" stroke-width="1.2" rx="4" />
                   <text x="${tagX + 8}" y="${yTP2 + 4}" fill="${tp2Color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                    ★★ TP2: ${this.formatPrice(tp2)}
+                    TP2: ${this.formatPrice(tp2)}
                   </text>
                 `;
               }
@@ -1828,7 +1828,7 @@
                   <rect x="14" y="14" width="260" height="28" fill="#090d16" stroke="${badgeColor}" stroke-width="1.2" rx="6" />
                   <rect x="15" y="15" width="258" height="26" fill="${badgeBg}" rx="5" />
                   <text x="24" y="32" fill="${badgeColor}" font-size="11" font-family="'Inter', sans-serif" font-weight="800">
-                    ${isBuy ? '🟢' : (isSell ? '🔴' : '⚡')} ${side} [${status}]${scoreText}${rrText}
+                    ${side} [${status}]${scoreText}${rrText}
                   </text>
                 </g>
               `;
@@ -1880,7 +1880,7 @@
       this.activeTool = "cursor";
       this.drawingPoints = [];
       document.querySelectorAll(".pro-tool-icon-btn").forEach(b => {
-        b.classList.toggle("active", b.getAttribute("title") === this.t("cursor") || b.innerText === "✛");
+        b.classList.toggle("active", b.dataset.tool === "cursor" || b.getAttribute("title") === this.t("cursor"));
       });
       if (this.drawingSvg) {
         this.drawingSvg.style.pointerEvents = "none";
@@ -2078,8 +2078,8 @@
       modal.innerHTML = `
         <div class="modal-card pro-indicator-modal-card">
           <div class="modal-header">
-            <div class="modal-title">📈 <span>${this.t('indicators')} Manager</span></div>
-            <button class="modal-close-btn" onclick="window.taikryChart.closeIndicatorModal()">✕</button>
+            <div class="modal-title">${window.ZyroxIcons ? window.ZyroxIcons.html('trending-up', { size: 16 }) : ''} <span>${this.t('indicators')} Manager</span></div>
+            <button class="modal-close-btn" onclick="window.taikryChart.closeIndicatorModal()" aria-label="Close">${window.ZyroxIcons ? window.ZyroxIcons.html('x', { size: 15 }) : ''}</button>
           </div>
           <div class="indicator-settings-body">
             <!-- Trend Indicators -->
@@ -2236,8 +2236,8 @@
       modal.innerHTML = `
         <div class="modal-card pro-indicator-modal-card">
           <div class="modal-header">
-            <div class="modal-title">🏛️ <span>Smart Money Concepts (ICT/SMC)</span></div>
-            <button class="modal-close-btn" onclick="document.getElementById('pro-smc-settings-modal').classList.add('modal-hidden')">✕</button>
+            <div class="modal-title">${window.ZyroxIcons ? window.ZyroxIcons.html('layers', { size: 16 }) : ''} <span>Smart Money Concepts (ICT/SMC)</span></div>
+            <button class="modal-close-btn" onclick="document.getElementById('pro-smc-settings-modal').classList.add('modal-hidden')" aria-label="Close">${window.ZyroxIcons ? window.ZyroxIcons.html('x', { size: 15 }) : ''}</button>
           </div>
           <div class="indicator-settings-body">
             <div class="ind-options-grid">
@@ -2336,9 +2336,9 @@
 
       this.tvEmbedWrapper.innerHTML = `
         <div class="tv-embed-header-bar">
-          <div class="tv-embed-title">🌐 TradingView Cloud Embed · ${this.currentSymbol}</div>
+          <div class="tv-embed-title">${window.ZyroxIcons ? window.ZyroxIcons.html('globe', { size: 14 }) : ''} TradingView Cloud Embed · ${this.currentSymbol}</div>
           <button class="pro-engine-btn btn-engine-native" onclick="window.taikryChart.switchEngineMode('native')" title="Switch to Native Interactive Pro Chart">
-            <span>⚡</span>
+            ${window.ZyroxIcons ? window.ZyroxIcons.html('zap', { size: 14 }) : ''}
             <span>Switch to Native Pro</span>
           </button>
         </div>

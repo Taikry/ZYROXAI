@@ -13742,6 +13742,236 @@ button:focus-visible,
   gap: 5px;
 }
 
+/* ==========================================================================
+   V6.3 STATUS BEACONS, TABULAR NUMBERS, PRICE FLASH & COMMAND PALETTE
+   ========================================================================== */
+
+.status-beacon {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  vertical-align: middle;
+  margin-right: 4px;
+  background: #64748B;
+}
+.status-beacon.is-bull {
+  background: #00D99A;
+  box-shadow: 0 0 8px rgba(0, 217, 154, 0.75);
+}
+.status-beacon.is-bear {
+  background: #F43F5E;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.72);
+}
+.status-beacon.is-warn {
+  background: #F59E0B;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+}
+.status-beacon.is-idle {
+  background: #64748B;
+}
+
+.watch-price,
+.watch-change,
+.cockpit-asset-price,
+.v6-target-val,
+.exec-val,
+.pro-quote-hud b,
+.jt-metrics-grid strong,
+.j-kpi-value,
+.metric-value,
+#top-active-price,
+#ft-price-display,
+#chart-verified-price,
+#display-verified-price,
+#ov-active-price {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes zyroxFlashUp {
+  0% { color: #34D399; text-shadow: 0 0 12px rgba(16, 185, 129, 0.75); }
+  100% { color: inherit; text-shadow: none; }
+}
+@keyframes zyroxFlashDown {
+  0% { color: #FB7185; text-shadow: 0 0 12px rgba(244, 63, 94, 0.75); }
+  100% { color: inherit; text-shadow: none; }
+}
+.flash-up {
+  animation: zyroxFlashUp 0.28s ease-out;
+}
+.flash-down {
+  animation: zyroxFlashDown 0.28s ease-out;
+}
+
+.sql-inline-err {
+  color: var(--accent-red, #FB7185);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.zyrox-mtf-sym-cell .real-asset-logo-wrap,
+.zyrox-mtf-sym-cell .real-asset-logo {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toast-clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.top-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(36, 72, 56, 0.9);
+  background: rgba(11, 22, 17, 0.85);
+  color: #9FC4B3;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.top-cmd-trigger:hover {
+  border-color: #00D99A;
+  color: #EAFFF5;
+  background: rgba(0, 217, 154, 0.08);
+}
+.top-cmd-kbd {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #B8D4C7;
+}
+@media (max-width: 768px) {
+  .top-cmd-trigger .top-cmd-text,
+  .top-cmd-trigger .top-cmd-kbd {
+    display: none;
+  }
+}
+
+.zyrox-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100400;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 24px;
+  background: rgba(4, 9, 7, 0.78);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.zyrox-cmd-backdrop.cmd-hidden {
+  display: none;
+}
+.zyrox-cmd-modal {
+  width: 100%;
+  max-width: 600px;
+  background: linear-gradient(165deg, rgba(15, 25, 21, 0.98), rgba(8, 15, 12, 0.99));
+  border: 1px solid rgba(0, 217, 154, 0.35);
+  border-radius: 16px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 217, 154, 0.08) inset;
+  overflow: hidden;
+  color: #EAFFF5;
+}
+.zyrox-cmd-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.zyrox-cmd-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #F0FFF8;
+  font-size: 14.5px;
+  font-family: inherit;
+  outline: none;
+}
+.zyrox-cmd-input::placeholder {
+  color: #6B8D7E;
+}
+.zyrox-cmd-results {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.zyrox-cmd-group {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6B8D7E;
+  padding: 8px 10px 4px;
+}
+.zyrox-cmd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #DCEFE6;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+}
+.zyrox-cmd-item:hover,
+.zyrox-cmd-item.is-active {
+  background: rgba(0, 217, 154, 0.11);
+  border-color: rgba(0, 217, 154, 0.28);
+  color: #FFFFFF;
+}
+.zyrox-cmd-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.zyrox-cmd-item-sub {
+  font-size: 11px;
+  color: #7EA392;
+  margin-left: 4px;
+}
+.zyrox-cmd-item-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #9FC4B3;
+}
+.zyrox-cmd-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  color: #6B8D7E;
+}
+
 
 
 

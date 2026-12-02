@@ -488,7 +488,7 @@
         error: "✕",
         warning: "⚠",
         info: "ℹ",
-        signal: isGold ? "🥇" : "⚡"
+        signal: isGold ? "★" : "◆"
       };
 
       const icon = element("span", "zyrox-toast-icon", iconMap[type] || "ℹ");
@@ -620,12 +620,381 @@
     return box;
   }
 
+  function _dlgIsKh(lang) {
+    if (lang === 'kh' || lang === 'km') return true;
+    if (lang === 'en') return false;
+    try {
+      const saved = (localStorage.getItem('zyrox_lang') || localStorage.getItem('zyrox_language') || document.documentElement.lang || '').toLowerCase();
+      return saved === 'kh' || saved === 'km';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _dlgEsc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function _dlgIcon(name, size) {
+    const px = size || 18;
+    if (root.ZyroxIcons && typeof root.ZyroxIcons.html === 'function') {
+      return root.ZyroxIcons.html(name, { size: px });
+    }
+    if (name === 'alert-triangle' || name === 'shield-alert') {
+      return '<svg class="zyrox-ico" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+    }
+    if (name === 'x' || name === 'close') {
+      return '<svg class="zyrox-ico" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    }
+    if (name === 'check') {
+      return '<svg class="zyrox-ico" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    }
+    return '<svg class="zyrox-ico" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+  }
+
+  function _ensureDialogStyles() {
+    if (document.getElementById('zyrox-uikit-dialog-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'zyrox-uikit-dialog-styles';
+    const hasMainCss = !!document.querySelector('link[href*="styles.css"]');
+    let css = [
+      '.zyrox-dialog-backdrop{position:fixed;inset:0;z-index:100500;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,9,7,0.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;transition:opacity .18s ease;}',
+      '.zyrox-dialog-backdrop.is-open{opacity:1;}',
+      '.zyrox-dialog-card{width:100%;max-width:460px;background:linear-gradient(165deg,rgba(16,27,22,0.97),rgba(10,17,14,0.98));border:1px solid rgba(36,72,56,0.95);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,0.65),0 0 0 1px rgba(0,217,154,0.08) inset;color:#EAFFF5;font-family:"Plus Jakarta Sans","Kantumruy Pro",system-ui,sans-serif;overflow:hidden;transform:translateY(10px) scale(0.98);transition:transform .2s cubic-bezier(.16,1,.3,1);}',
+      '.zyrox-dialog-backdrop.is-open .zyrox-dialog-card{transform:translateY(0) scale(1);}',
+      '.zyrox-dialog-card.is-danger{border-color:rgba(244,63,94,0.45);box-shadow:0 24px 64px rgba(0,0,0,0.68),0 0 0 1px rgba(244,63,94,0.12) inset;}',
+      '.zyrox-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid rgba(255,255,255,0.07);}',
+      '.zyrox-dialog-title-wrap{display:flex;align-items:center;gap:10px;min-width:0;}',
+      '.zyrox-dialog-badge{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,217,154,0.14);color:#00D99A;border:1px solid rgba(0,217,154,0.3);}',
+      '.zyrox-dialog-card.is-danger .zyrox-dialog-badge{background:rgba(244,63,94,0.14);color:#FB7185;border-color:rgba(244,63,94,0.34);}',
+      '.zyrox-dialog-card.is-gold .zyrox-dialog-badge{background:rgba(245,158,11,0.14);color:#FBBF24;border-color:rgba(245,158,11,0.34);}',
+      '.zyrox-dialog-title{margin:0;font-size:15px;font-weight:700;line-height:1.35;color:#F0FFF8;}',
+      '.zyrox-dialog-close{background:transparent;border:1px solid transparent;color:#87A99A;width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,color .15s;}',
+      '.zyrox-dialog-close:hover{background:rgba(255,255,255,0.06);color:#EAFFF5;}',
+      '.zyrox-dialog-body{padding:16px 20px 8px;display:flex;flex-direction:column;gap:12px;max-height:70vh;overflow-y:auto;}',
+      '.zyrox-dialog-msg{margin:0;font-size:13.5px;line-height:1.6;color:#B8D4C7;white-space:pre-line;word-break:break-word;}',
+      '.zyrox-dialog-field{display:flex;flex-direction:column;gap:6px;}',
+      '.zyrox-dialog-label{font-size:12px;font-weight:600;color:#9FC4B3;letter-spacing:.02em;}',
+      '.zyrox-dialog-hint{font-size:11px;color:#789889;}',
+      '.zyrox-dialog-input,.zyrox-dialog-select,.zyrox-dialog-textarea{width:100%;box-sizing:border-box;background:#08100D;border:1px solid rgba(40,76,60,0.95);border-radius:10px;padding:10px 12px;color:#EAFFF5;font-size:13.5px;font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;}',
+      '.zyrox-dialog-textarea{min-height:84px;resize:vertical;font-family:"JetBrains Mono",monospace;font-size:12.5px;}',
+      '.zyrox-dialog-input:focus,.zyrox-dialog-select:focus,.zyrox-dialog-textarea:focus{border-color:#00D99A;box-shadow:0 0 0 3px rgba(0,217,154,0.14);}',
+      '.zyrox-dialog-check-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(40,76,60,0.6);cursor:pointer;font-size:13px;color:#CFE7DC;}',
+      '.zyrox-dialog-check-row input{accent-color:#00D99A;width:16px;height:16px;margin:0;cursor:pointer;}',
+      '.zyrox-dialog-error{font-size:12px;color:#FB7185;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.28);border-radius:8px;padding:8px 10px;display:none;}',
+      '.zyrox-dialog-error.is-visible{display:block;}',
+      '.zyrox-dialog-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px 18px;}',
+      '.zyrox-dialog-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid transparent;transition:transform .12s ease,background .15s ease,border-color .15s ease;}',
+      '.zyrox-dialog-btn:active{transform:scale(0.98);}',
+      '.zyrox-dialog-btn-ghost{background:rgba(255,255,255,0.04);border-color:rgba(255,255,255,0.12);color:#B8D4C7;}',
+      '.zyrox-dialog-btn-ghost:hover{background:rgba(255,255,255,0.09);color:#FFFFFF;}',
+      '.zyrox-dialog-btn-primary{background:linear-gradient(135deg,#00D99A,#10B981);color:#04120C;border-color:rgba(0,217,154,0.4);}',
+      '.zyrox-dialog-btn-primary:hover{filter:brightness(1.06);}',
+      '.zyrox-dialog-btn-danger{background:linear-gradient(135deg,#F43F5E,#E11D48);color:#FFFFFF;border-color:rgba(244,63,94,0.5);}',
+      '.zyrox-dialog-btn-danger:hover{filter:brightness(1.06);}'
+    ].join('\n');
+
+    if (!hasMainCss) {
+      css += '\n' + [
+        '#zyrox-toast-container{position:fixed;top:20px;right:20px;z-index:100600;display:flex;flex-direction:column;gap:10px;max-width:420px;width:calc(100vw - 40px);pointer-events:none;}',
+        '.zyrox-toast{pointer-events:auto;background:rgba(16,22,27,0.95);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(36,64,52,0.9);border-left:4px solid #00D99A;border-radius:12px;padding:12px 14px;box-shadow:0 16px 36px rgba(0,0,0,0.48);display:flex;align-items:flex-start;gap:12px;transform:translateX(110%);opacity:0;transition:transform .28s cubic-bezier(.16,1,.3,1),opacity .28s ease;position:relative;overflow:hidden;color:#EAFFF5;font-family:"Plus Jakarta Sans","Kantumruy Pro",sans-serif;}',
+        '.zyrox-toast.is-visible{transform:translateX(0);opacity:1;}',
+        '.zyrox-toast.is-hiding{transform:translateX(120%);opacity:0;}',
+        '.zyrox-toast.is-success{border-left-color:#10B981;}',
+        '.zyrox-toast.is-error{border-left-color:#F43F5E;}',
+        '.zyrox-toast.is-warning{border-left-color:#F59E0B;}',
+        '.zyrox-toast.is-info{border-left-color:#38BDF8;}',
+        '.zyrox-toast-icon{font-size:18px;line-height:1;flex-shrink:0;margin-top:2px;display:inline-flex;align-items:center;}',
+        '.zyrox-toast-content{flex:1;min-width:0;}',
+        '.zyrox-toast-title{font-size:13px;font-weight:700;color:#F0FFF8;margin-bottom:2px;display:flex;align-items:center;gap:6px;}',
+        '.zyrox-toast-message{font-size:12px;color:#A5C4B6;line-height:1.45;word-break:break-word;}',
+        '.zyrox-toast-close{background:none;border:none;color:#87A99A;cursor:pointer;padding:0 4px;font-size:16px;line-height:1;}',
+        '.zyrox-toast-close:hover{color:#FFFFFF;}',
+        '.zyrox-toast-progress{position:absolute;bottom:0;left:0;height:2px;background:rgba(255,255,255,0.2);width:100%;transform-origin:left;}'
+      ].join('\n');
+    }
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  function confirmDialog(options) {
+    const opts = typeof options === 'string' ? { message: options } : (options || {});
+    _ensureDialogStyles();
+    const kh = _dlgIsKh(opts.language);
+    const danger = !!opts.danger;
+    const toneClass = danger ? ' is-danger' : (opts.tone === 'gold' ? ' is-gold' : '');
+    const title = opts.title || (danger ? (kh ? 'បញ្ជាក់សកម្មភាពសំខាន់' : 'Confirm Action') : (kh ? 'សូមបញ្ជាក់' : 'Confirmation'));
+    const confirmLabel = opts.confirmLabel || (kh ? 'បញ្ជាក់' : 'Confirm');
+    const cancelLabel = opts.cancelLabel || (kh ? 'បោះបង់' : 'Cancel');
+    const iconName = opts.icon || (danger ? 'alert-triangle' : 'shield');
+    const prevFocus = document.activeElement;
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'zyrox-dialog-backdrop';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.innerHTML =
+        '<div class="zyrox-dialog-card' + toneClass + '">' +
+          '<div class="zyrox-dialog-head">' +
+            '<div class="zyrox-dialog-title-wrap">' +
+              '<span class="zyrox-dialog-badge">' + _dlgIcon(iconName, 17) + '</span>' +
+              '<h3 class="zyrox-dialog-title">' + _dlgEsc(title) + '</h3>' +
+            '</div>' +
+            '<button type="button" class="zyrox-dialog-close" aria-label="Close">' + _dlgIcon('x', 15) + '</button>' +
+          '</div>' +
+          '<div class="zyrox-dialog-body">' +
+            '<p class="zyrox-dialog-msg">' + _dlgEsc(opts.message || '') + '</p>' +
+          '</div>' +
+          '<div class="zyrox-dialog-actions">' +
+            '<button type="button" class="zyrox-dialog-btn zyrox-dialog-btn-ghost" data-dlg-cancel>' + _dlgEsc(cancelLabel) + '</button>' +
+            '<button type="button" class="zyrox-dialog-btn ' + (danger ? 'zyrox-dialog-btn-danger' : 'zyrox-dialog-btn-primary') + '" data-dlg-ok>' +
+              _dlgIcon(danger ? 'alert-triangle' : 'check', 14) + '<span>' + _dlgEsc(confirmLabel) + '</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+
+      let settled = false;
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey, true);
+        backdrop.classList.remove('is-open');
+        setTimeout(() => backdrop.remove(), 170);
+        try { if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus(); } catch (_) {}
+        resolve(result);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        else if (e.key === 'Enter' && backdrop.contains(document.activeElement) && !document.activeElement.hasAttribute('data-dlg-cancel')) {
+          e.preventDefault(); e.stopPropagation(); finish(true);
+        }
+      }
+
+      backdrop.querySelector('[data-dlg-ok]').addEventListener('click', () => finish(true));
+      backdrop.querySelector('[data-dlg-cancel]').addEventListener('click', () => finish(false));
+      backdrop.querySelector('.zyrox-dialog-close').addEventListener('click', () => finish(false));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) finish(false); });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(backdrop);
+      requestAnimationFrame(() => {
+        backdrop.classList.add('is-open');
+        const focusEl = danger ? backdrop.querySelector('[data-dlg-cancel]') : backdrop.querySelector('[data-dlg-ok]');
+        if (focusEl) focusEl.focus();
+      });
+    });
+  }
+
+  function promptForm(options) {
+    const opts = options || {};
+    _ensureDialogStyles();
+    const kh = _dlgIsKh(opts.language);
+    const title = opts.title || (kh ? 'បញ្ចូលព័ត៌មាន' : 'Enter Details');
+    const submitLabel = opts.submitLabel || (kh ? 'បញ្ជាក់' : 'Submit');
+    const cancelLabel = opts.cancelLabel || (kh ? 'បោះបង់' : 'Cancel');
+    const iconName = opts.icon || 'sliders';
+    const danger = !!opts.danger;
+    const toneClass = danger ? ' is-danger' : '';
+    const fields = Array.isArray(opts.fields) && opts.fields.length ? opts.fields : [{
+      name: opts.name || 'value',
+      label: opts.label || '',
+      type: opts.type || 'text',
+      defaultValue: opts.defaultValue != null ? opts.defaultValue : '',
+      placeholder: opts.placeholder || '',
+      required: opts.required !== false,
+      readonly: !!opts.readonly,
+      selectAll: !!opts.selectAll,
+      hint: opts.hint || '',
+      minLength: opts.minLength,
+      min: opts.min,
+      max: opts.max,
+      step: opts.step,
+      options: opts.options
+    }];
+    const prevFocus = document.activeElement;
+
+    const fieldsHtml = fields.map((f, idx) => {
+      const id = 'zyrox-dlg-f-' + idx + '-' + Date.now();
+      const labelHtml = f.label ? '<label class="zyrox-dialog-label" for="' + id + '">' + _dlgEsc(f.label) + (f.required ? ' *' : '') + '</label>' : '';
+      const hintHtml = f.hint ? '<div class="zyrox-dialog-hint">' + _dlgEsc(f.hint) + '</div>' : '';
+      if (f.type === 'checkbox') {
+        const checked = f.defaultValue ? ' checked' : '';
+        return '<label class="zyrox-dialog-check-row"><input id="' + id + '" type="checkbox" data-field-name="' + _dlgEsc(f.name) + '"' + checked + '><span>' + _dlgEsc(f.label || f.name) + '</span></label>' + hintHtml;
+      }
+      if (f.type === 'select') {
+        const optHtml = (f.options || []).map((o) => {
+          const val = typeof o === 'object' ? o.value : o;
+          const lbl = typeof o === 'object' ? o.label : o;
+          const sel = String(val) === String(f.defaultValue != null ? f.defaultValue : '') ? ' selected' : '';
+          return '<option value="' + _dlgEsc(val) + '"' + sel + '>' + _dlgEsc(lbl) + '</option>';
+        }).join('');
+        return '<div class="zyrox-dialog-field">' + labelHtml + '<select id="' + id + '" class="zyrox-dialog-select" data-field-name="' + _dlgEsc(f.name) + '">' + optHtml + '</select>' + hintHtml + '</div>';
+      }
+      if (f.type === 'textarea') {
+        return '<div class="zyrox-dialog-field">' + labelHtml + '<textarea id="' + id + '" class="zyrox-dialog-textarea" data-field-name="' + _dlgEsc(f.name) + '" placeholder="' + _dlgEsc(f.placeholder || '') + '"' + (f.readonly ? ' readonly' : '') + '>' + _dlgEsc(f.defaultValue != null ? f.defaultValue : '') + '</textarea>' + hintHtml + '</div>';
+      }
+      const attrs = [
+        'id="' + id + '"',
+        'class="zyrox-dialog-input"',
+        'type="' + _dlgEsc(f.type || 'text') + '"',
+        'data-field-name="' + _dlgEsc(f.name) + '"',
+        'value="' + _dlgEsc(f.defaultValue != null ? f.defaultValue : '') + '"',
+        f.placeholder ? 'placeholder="' + _dlgEsc(f.placeholder) + '"' : '',
+        f.readonly ? 'readonly' : '',
+        f.min != null ? 'min="' + _dlgEsc(f.min) + '"' : '',
+        f.max != null ? 'max="' + _dlgEsc(f.max) + '"' : '',
+        f.step != null ? 'step="' + _dlgEsc(f.step) + '"' : '',
+        f.minLength != null ? 'minlength="' + _dlgEsc(f.minLength) + '"' : ''
+      ].filter(Boolean).join(' ');
+      return '<div class="zyrox-dialog-field">' + labelHtml + '<input ' + attrs + '>' + hintHtml + '</div>';
+    }).join('');
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'zyrox-dialog-backdrop';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.innerHTML =
+        '<div class="zyrox-dialog-card' + toneClass + '">' +
+          '<div class="zyrox-dialog-head">' +
+            '<div class="zyrox-dialog-title-wrap">' +
+              '<span class="zyrox-dialog-badge">' + _dlgIcon(iconName, 17) + '</span>' +
+              '<h3 class="zyrox-dialog-title">' + _dlgEsc(title) + '</h3>' +
+            '</div>' +
+            '<button type="button" class="zyrox-dialog-close" aria-label="Close">' + _dlgIcon('x', 15) + '</button>' +
+          '</div>' +
+          '<form class="zyrox-dialog-form" novalidate>' +
+            '<div class="zyrox-dialog-body">' +
+              (opts.subtitle ? '<p class="zyrox-dialog-msg">' + _dlgEsc(opts.subtitle) + '</p>' : '') +
+              fieldsHtml +
+              '<div class="zyrox-dialog-error" data-dlg-error></div>' +
+            '</div>' +
+            '<div class="zyrox-dialog-actions">' +
+              (opts.hideCancel ? '' : '<button type="button" class="zyrox-dialog-btn zyrox-dialog-btn-ghost" data-dlg-cancel>' + _dlgEsc(cancelLabel) + '</button>') +
+              '<button type="submit" class="zyrox-dialog-btn ' + (danger ? 'zyrox-dialog-btn-danger' : 'zyrox-dialog-btn-primary') + '">' +
+                _dlgIcon('check', 14) + '<span>' + _dlgEsc(submitLabel) + '</span>' +
+              '</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+
+      const errEl = backdrop.querySelector('[data-dlg-error]');
+      let settled = false;
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey, true);
+        backdrop.classList.remove('is-open');
+        setTimeout(() => backdrop.remove(), 170);
+        try { if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus(); } catch (_) {}
+        resolve(result);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
+      }
+
+      backdrop.querySelector('.zyrox-dialog-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        errEl.classList.remove('is-visible');
+        errEl.textContent = '';
+        const values = {};
+        for (const f of fields) {
+          const el = backdrop.querySelector('[data-field-name="' + f.name + '"]');
+          if (!el) continue;
+          if (f.type === 'checkbox') {
+            values[f.name] = !!el.checked;
+            continue;
+          }
+          const raw = el.value;
+          const trimmed = f.trim === false ? raw : String(raw || '').trim();
+          if (f.required && !trimmed) {
+            errEl.textContent = (f.label || f.name) + (kh ? ' មិនអាចទទេបានទេ។' : ' is required.');
+            errEl.classList.add('is-visible');
+            el.focus();
+            return;
+          }
+          if (f.minLength && trimmed.length < f.minLength) {
+            errEl.textContent = (f.label || f.name) + (kh ? (' ត្រូវមានយ៉ាងតិច ' + f.minLength + ' តួអក្សរ។') : (' must be at least ' + f.minLength + ' characters.'));
+            errEl.classList.add('is-visible');
+            el.focus();
+            return;
+          }
+          if (f.type === 'number' && trimmed !== '') {
+            const num = Number(trimmed);
+            if (isNaN(num) || (f.min != null && num < f.min) || (f.max != null && num > f.max)) {
+              errEl.textContent = kh ? 'តម្លៃលេខមិនត្រឹមត្រូវ។' : 'Please enter a valid number within range.';
+              errEl.classList.add('is-visible');
+              el.focus();
+              return;
+            }
+            values[f.name] = num;
+          } else {
+            values[f.name] = trimmed;
+          }
+        }
+        if (typeof opts.validate === 'function') {
+          const vErr = opts.validate(values);
+          if (vErr) {
+            errEl.textContent = vErr;
+            errEl.classList.add('is-visible');
+            return;
+          }
+        }
+        finish(values);
+      });
+
+      const cancelBtn = backdrop.querySelector('[data-dlg-cancel]');
+      if (cancelBtn) cancelBtn.addEventListener('click', () => finish(null));
+      backdrop.querySelector('.zyrox-dialog-close').addEventListener('click', () => finish(null));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) finish(null); });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(backdrop);
+      requestAnimationFrame(() => {
+        backdrop.classList.add('is-open');
+        const firstInput = backdrop.querySelector('input:not([type="checkbox"]), select, textarea');
+        if (firstInput) {
+          firstInput.focus();
+          if (fields[0] && fields[0].selectAll && typeof firstInput.select === 'function') {
+            firstInput.select();
+          }
+        }
+      });
+    });
+  }
+
+  function copyDialog(title, text, language) {
+    const kh = _dlgIsKh(language);
+    return promptForm({
+      title: title || (kh ? 'ចម្លងទិន្នន័យ' : 'Copy Text'),
+      subtitle: kh ? 'សូមចម្លងអត្ថបទខាងក្រោមដោយដៃ (Ctrl+C / Cmd+C)៖' : 'Copy the value below manually (Ctrl+C / Cmd+C):',
+      icon: 'copy',
+      submitLabel: kh ? 'បិទ' : 'Done',
+      hideCancel: true,
+      language,
+      fields: [{
+        name: 'text',
+        label: '',
+        type: 'textarea',
+        defaultValue: text || '',
+        readonly: true,
+        required: false,
+        selectAll: true
+      }]
+    });
+  }
+
   root.ZyroxToast = ZyroxToast;
 
   root.ZyroxUI = Object.freeze({
     mount, Spinner, FullScreenLoader, PageLoader, SectionLoader, SkeletonLoader,
     ChartSkeleton, TableSkeleton, CardSkeleton, ButtonLoader, AIThinkingLoader,
     PaymentProcessingLoader, ProgressLoader, SignalRadar, EmptyState, ErrorState,
-    PipelineLoader, ZyroxToast, beginStartup
+    PipelineLoader, ZyroxToast, beginStartup,
+    confirm: confirmDialog, promptForm, copyDialog
   });
 })(window);

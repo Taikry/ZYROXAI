@@ -323,3 +323,43 @@ def test_telegram_receipt_failure_never_blocks_subscription_activation(e2e_accou
             assert ver_body["status"] == "PAID"
             assert ver_body["subscription"] == "active_paid"
             assert ver_body["invoice"]["telegram_receipt_sent"] is False
+
+
+def test_zero_native_browser_dialogs_across_frontend():
+    """All web views use ZyroxUI/ZyroxToast dialogs instead of native browser popups."""
+    import re
+    native_dialog_re = re.compile(r"(?<!\.)\b(alert|confirm|prompt)\s*\(")
+    web_root = os.path.join(os.path.dirname(os.path.dirname(__file__)), "taikry", "web")
+    for fname in [
+        "index.html", "billing.html", "admin.html", "super_admin.html",
+        "landing.html", "app.js", "schema_designer.js", "tutorial.js", "chart.js",
+    ]:
+        with open(os.path.join(web_root, fname), "r", encoding="utf-8") as fh:
+            text = fh.read()
+        assert not native_dialog_re.search(text), f"Found native browser dialog call in {fname}"
+
+    r_kit = client.get("/dashboard/ui-kit.js")
+    assert r_kit.status_code == 200
+    assert "promptForm" in r_kit.text
+    assert "confirm: confirmDialog" in r_kit.text
+
+
+def test_wave1_command_palette_and_billing_ux_elements_served(e2e_accounts):
+    """Dashboard Command Palette and Billing cycle switcher + KHQR stepper render cleanly."""
+    headers = {"Authorization": f"Bearer {e2e_accounts['trader_token']}"}
+    r_dash = client.get("/dashboard/index.html", headers=headers)
+    assert r_dash.status_code == 200
+    assert 'id="btn-open-cmd-palette"' in r_dash.text
+    assert 'id="zyrox-cmd-backdrop"' in r_dash.text
+    assert 'id="zyrox-cmd-input"' in r_dash.text
+
+    r_app = client.get("/dashboard/app.js", headers=headers)
+    assert r_app.status_code == 200
+    assert "function openCommandPalette" in r_app.text
+
+    r_plans = client.get("/plans", headers=headers)
+    assert r_plans.status_code == 200
+    assert 'data-cycle-filter="annual"' in r_plans.text
+    assert 'id="khqr-stepper"' in r_plans.text
+    assert 'id="khqr-copy-btn"' in r_plans.text
+    assert 'id="receipt-modal"' in r_plans.text

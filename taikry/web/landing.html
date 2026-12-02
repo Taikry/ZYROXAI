@@ -8,8 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/dashboard/styles.css?v=2.6.9">
-  <script src="/dashboard/ui-kit.js?v=2.6.2" defer></script>
+  <link rel="stylesheet" href="/dashboard/styles.css?v=6.3.0">
+  <script src="/dashboard/assets/icons/icons.js?v=6.3.0" defer></script>
+  <script src="/dashboard/ui-kit.js?v=6.3.0" defer></script>
   <style>
     :root {
       --landing-hero-glow: radial-gradient(circle at 50% 20%, rgba(0, 217, 154, 0.15) 0%, rgba(6, 11, 9, 0) 70%);
@@ -758,7 +759,7 @@
   <!-- HERO SECTION -->
   <header class="landing-hero">
     <div class="container">
-      <div class="hero-badge" data-i18n="hero_badge">⚡ INSTITUTIONAL MULTI-AGENT TRADING INTELLIGENCE</div>
+      <div class="hero-badge"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> <span data-i18n="hero_badge">INSTITUTIONAL MULTI-AGENT TRADING INTELLIGENCE</span></div>
       <h1 class="hero-title" data-i18n="hero_title">Read the Market.<br>Own Your Edge.</h1>
       <p class="hero-subtitle" data-i18n="hero_subtitle">
         ZYROX AI orchestrates 7 specialized AI agents to scan liquidity sweeps, order blocks, multi-timeframe trends, and news blackouts on Gold (XAUUSD), Forex, and Crypto.
@@ -774,7 +775,7 @@
         </a>
       </div>
       <div class="hero-guarantee-note">
-        ✓ No credit card required &nbsp;•&nbsp; ✓ Full feature access &nbsp;•&nbsp; ✓ Zero automatic renewal billing
+        <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#00D99A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-check"></use></svg> No credit card required &nbsp;&bull;&nbsp; <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#00D99A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-check"></use></svg> Full feature access &nbsp;&bull;&nbsp; <svg class="zyrox-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#00D99A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-check"></use></svg> Zero automatic renewal billing
       </div>
     </div>
   </header>
@@ -871,15 +872,15 @@
       </div>
       <div class="features-grid">
         <div class="feature-card">
-          <h3 class="feature-title text-gold">🥇 Gold & Precious Metals</h3>
+          <h3 class="feature-title text-gold"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-trophy"></use></svg> Gold & Precious Metals</h3>
           <p class="feature-desc">Primary market specialization: XAUUSD. Monitored for New York AM/PM Silver Bullet and London Open liquidity sweeps.</p>
         </div>
         <div class="feature-card">
-          <h3 class="feature-title text-green">💱 Global Forex Majors</h3>
+          <h3 class="feature-title text-green"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-globe"></use></svg> Global Forex Majors</h3>
           <p class="feature-desc">EURUSD, GBPUSD, USDJPY, AUDUSD with DXY dollar index strength correlation and central bank rate tracking.</p>
         </div>
         <div class="feature-card">
-          <h3 class="feature-title text-crypto-blue">⚡ Cryptocurrency Spot & Futures</h3>
+          <h3 class="feature-title text-crypto-blue"><svg class="zyrox-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg> Cryptocurrency Spot & Futures</h3>
           <p class="feature-desc">Dashboard analysis for BTCUSDT, ETHUSDT, and SOLUSDT when market data providers are available.</p>
         </div>
       </div>
@@ -1323,7 +1324,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Sign up failed");
 
-        okBox.textContent = "✓ Trial Activated! Redirecting to Terminal...";
+        okBox.textContent = "Trial Activated — Redirecting to Terminal...";
         okBox.style.display = "block";
         setTimeout(() => { window.location.href = "/dashboard/"; }, 1000);
       } catch (err) {
@@ -1356,7 +1357,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Sign in failed");
 
-        okBox.textContent = "✓ Authenticated! Opening Dashboard...";
+        okBox.textContent = "Authenticated — Opening Dashboard...";
         okBox.style.display = "block";
         let destination = "/dashboard/";
         const requestedReturn = new URLSearchParams(window.location.search).get("return_to");
@@ -1419,7 +1420,7 @@
           const alertMsg = isKhmerLanding
             ? `Telegram Login ត្រូវការ Client ID ពី Bot @${bot} នៅក្នុង .env (TELEGRAM_LOGIN_CLIENT_ID)។ សូមពិនិត្យឯកសារ BotFather។`
             : `Telegram Login Bot @${bot} is awaiting credentials in .env (TELEGRAM_LOGIN_CLIENT_ID). Please check BotFather setup.`;
-          alert(alertMsg);
+          window.ZyroxToast?.warning("Telegram Configuration", alertMsg);
           return;
         }
 
@@ -1431,7 +1432,7 @@
       } catch (err) {
         btn.classList.remove("loading");
         btn.innerHTML = originalHtml;
-        alert("Telegram Connection Error: " + err.message);
+        window.ZyroxToast?.error("Telegram Connection Error", err.message);
       }
     }
 
@@ -1451,7 +1452,7 @@
           const alertMsg = isKhmerLanding
             ? "Google Sign-In ត្រូវការ GOOGLE_CLIENT_ID និង GOOGLE_CLIENT_SECRET នៅក្នុង .env ។ សូមពិនិត្យ Google Cloud Console ។"
             : "Google Sign-In requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env. Please check Google Cloud Console.";
-          alert(alertMsg);
+          window.ZyroxToast?.warning("Google Sign-In Configuration", alertMsg);
           return;
         }
 
@@ -1489,7 +1490,11 @@
         const botName = url.searchParams.get("bot") || "zyroxloginbot";
         url.searchParams.delete("bot");
         window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
-        alert(`Telegram Login OIDC is integrated for @${botName}. To activate in production, add TELEGRAM_LOGIN_CLIENT_ID and TELEGRAM_LOGIN_CLIENT_SECRET to your environment variables.`);
+        window.ZyroxToast?.info(
+          "Telegram OIDC Setup",
+          `Telegram Login OIDC is integrated for @${botName}. To activate in production, add TELEGRAM_LOGIN_CLIENT_ID and TELEGRAM_LOGIN_CLIENT_SECRET to your environment variables.`,
+          8000
+        );
         return;
       }
 
@@ -1521,29 +1526,51 @@
             body: JSON.stringify({ token: verificationToken })
           });
           const result = await response.json();
-          alert(result.message || (response.ok ? "Email verified." : "Email verification failed."));
+          if (response.ok) {
+            window.ZyroxToast?.success("Email Verified", result.message || "Email verified.");
+          } else {
+            window.ZyroxToast?.error("Verification Failed", result.message || "Email verification failed.");
+          }
           return;
         }
 
-        const password = window.prompt("Enter a new password (at least 8 characters):");
-        if (!password) return;
-        if (password.length < 8) {
-          alert("The password must be at least 8 characters.");
-          return;
-        }
+        const pwDlg = await window.ZyroxUI.promptForm({
+          title: isKhmerLanding ? "កំណត់ពាក្យសម្ងាត់ថ្មី" : "Reset Password",
+          subtitle: isKhmerLanding ? "សូមបញ្ចូលពាក្យសម្ងាត់ថ្មីយ៉ាងតិច ៨ តួអក្សរ។" : "Enter a new password (at least 8 characters).",
+          icon: "lock",
+          submitLabel: isKhmerLanding ? "រក្សាទុកពាក្យសម្ងាត់" : "Update Password",
+          language: isKhmerLanding ? "kh" : "en",
+          fields: [{
+            name: "password",
+            label: isKhmerLanding ? "ពាក្យសម្ងាត់ថ្មី" : "New Password",
+            type: "password",
+            minLength: 8,
+            required: true
+          }]
+        });
+        if (!pwDlg) return;
+        const password = pwDlg.password;
         const response = await fetch("/api/v1/auth/reset-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: resetToken, new_password: password })
         });
         const result = await response.json();
-        alert(result.message || (response.ok ? "Password updated." : "Password reset failed."));
+        if (response.ok) {
+          window.ZyroxToast?.success("Password Updated", result.message || "Password updated.");
+        } else {
+          window.ZyroxToast?.error("Reset Failed", result.message || "Password reset failed.");
+        }
       } catch (error) {
-        alert("Unable to complete the account request. Please try again.");
+        window.ZyroxToast?.error("Request Failed", "Unable to complete the account request. Please try again.");
       }
     }
 
-    handleAuthLinkTokens();
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", handleAuthLinkTokens);
+    } else {
+      handleAuthLinkTokens();
+    }
 
     // Bilingual Translation Matrix for Landing Page
     let isKhmerLanding = false;
@@ -1556,7 +1583,7 @@
       nav_faq: "សំណួរញឹកញាប់",
       nav_signin: "ចូលប្រើប្រាស់",
       nav_trial_cta: "សាកល្បងឥតគិតថ្លៃ ១៤ ថ្ងៃ",
-      hero_badge: "⚡ ប្រព័ន្ធបញ្ញាសិប្បនិម្មិតកម្រិតស្ថាប័ន MULTI-AGENT",
+      hero_badge: "ប្រព័ន្ធបញ្ញាសិប្បនិម្មិតកម្រិតស្ថាប័ន MULTI-AGENT",
       hero_title: "យល់ដឹងពីទីផ្សារ។<br>គ្រប់គ្រងឱកាសរបស់អ្នក។",
       hero_subtitle: "ZYROX AI ដំណើរការប្រព័ន្ធពហុភ្នាក់ងារ AI ឯកទេសដើរតួជាក្រុមស្រាវជ្រាវ ស្កេន Liquidity Sweeps, Order Blocks, និងព្រឹត្តិការណ៍សេដ្ឋកិច្ចលើមាស XAUUSD, Forex និង Crypto។",
       hero_cta_trial: "ចាប់ផ្តើមសាកល្បង ១៤ ថ្ងៃឥតគិតថ្លៃ",
