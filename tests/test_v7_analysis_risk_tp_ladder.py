@@ -8,6 +8,8 @@ Regression & E2E Test Suite for Analysis Approval Gates and Risk Management 1:1 
 """
 import datetime
 from pathlib import Path
+import shutil
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -352,5 +354,20 @@ def test_paper_trading_and_frontend_tp_ladder_contracts():
     assert 'document.getElementById("exec-tp3")' in app_js
     assert "function showTopSignalPopup(" in app_js
     assert "function closeTopSignalPopup()" in app_js
+    assert "function toggleV6ConceptOnChart(" in app_js
+    assert "function refreshDedicatedJournalData(" in app_js
+    assert 'targetCardId: "v6-setup-card"' in app_js
     assert "sig.take_profit_3" in chart_js
     assert ".zyrox-top-signal-popup" in styles_css
+
+    # Regression guard: validate vanilla frontend scripts pass Node syntax check when Node is available
+    node_bin = shutil.which("node")
+    if node_bin:
+        for script_rel in ("taikry/web/app.js", "taikry/web/chart.js", "taikry/web/ui-kit.js"):
+            proc = subprocess.run(
+                [node_bin, "--check", str(root / script_rel)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert proc.returncode == 0, f"{script_rel} JS syntax error:\n{proc.stderr}"
