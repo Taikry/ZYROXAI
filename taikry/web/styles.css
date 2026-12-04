@@ -14073,9 +14073,11 @@ button:focus-visible,
   .active-symbol-pill {
     white-space: nowrap;
     flex-wrap: nowrap;
-    max-width: 100%;
-    padding: 4px 11px;
-    gap: 6px;
+    max-width: 108px;
+    padding: 3px 8px;
+    gap: 5px;
+    overflow: hidden;
+    font-size: 11px;
   }
 
   .topbar-right {
@@ -14253,4 +14255,463 @@ button:focus-visible,
   .zyrox-quota-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================================
+   ZYROX V7 SMART AI — PROVIDER TIER LOCK & CONTEXTUAL UPGRADE NUDGE
+   ============================================================================ */
+.zyrox-smart-nudge {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 9950;
+  max-width: min(410px, calc(100vw - 24px));
+  padding: 13px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(11, 27, 21, 0.97), rgba(7, 15, 12, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  color: #eafff5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zyrox-smart-nudge[hidden] {
+  display: none !important;
+}
+
+.zyrox-nudge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.zyrox-nudge-body {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b7d7c8;
+}
+
+.zyrox-nudge-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zyrox-nudge-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #00d99a, #10b981);
+  color: #04120c;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.zyrox-nudge-dismiss {
+  background: transparent;
+  border: 1px solid rgba(155, 184, 170, 0.25);
+  color: #9bb8aa;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.zyrox-inline-nudge {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #cdeee0;
+}
+
+@media (max-width: 600px) {
+  .zyrox-smart-nudge {
+    right: 12px;
+    left: 12px;
+    bottom: 72px;
+    max-width: none;
+  }
+}
+
+/* ============================================================================
+   ZYROX V7 — AI AGENTS TAB MATRIX & LIMIT ORDER AI AGENT DESK
+   ============================================================================ */
+.bot-overview-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.val-cyan {
+  color: #38bdf8;
+}
+
+.agent-signals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.agent-signal-chip {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  min-width: 0;
+}
+
+.agent-signal-name {
+  font-size: 10.5px;
+  color: #94a3b8;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-signal-val {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.agent-signal-val.is-bull { color: #34d399; }
+.agent-signal-val.is-bear { color: #fb7185; }
+
+.ai-limit-card {
+  margin-bottom: 14px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(11, 27, 24, 0.92), rgba(9, 14, 20, 0.95));
+  border: 1px solid rgba(0, 217, 154, 0.25);
+}
+
+.ai-limit-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ai-limit-title-group,
+.ai-limit-head-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-limit-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #eafff5;
+}
+
+.ai-limit-zone-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.ai-limit-spot-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.ai-limit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ai-limit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ai-limit-field label {
+  font-size: 10.5px;
+  color: #9bb8aa;
+  font-weight: 600;
+}
+
+.ai-limit-field .settings-input,
+.ai-limit-field .settings-select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.ai-limit-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-bottom: 8px;
+}
+
+.ai-limit-rationale {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #9dd5be;
+  margin-bottom: 10px;
+}
+
+.pending-limit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.pending-limit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  font-size: 11.5px;
+}
+
+.pending-limit-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pending-limit-meta {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+@media (max-width: 520px) {
+  .bot-overview-grid-4,
+  .ai-limit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Prevent mobile topbar overlaps at 375px */
+  .terminal-topbar {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 0 6px !important;
+    overflow: hidden !important;
+  }
+  .topbar-left {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    gap: 5px !important;
+  }
+  .terminal-brand {
+    min-width: 0 !important;
+    gap: 5px !important;
+  }
+  .terminal-brand-text {
+    min-width: 0 !important;
+    max-width: 64px !important;
+    overflow: hidden !important;
+  }
+  .brand-name {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  .topbar-center {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+  }
+  .active-symbol-pill {
+    max-width: 96px !important;
+    min-width: 0 !important;
+    padding: 3px 8px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+  }
+  .active-sym-price,
+  .active-sym-change,
+  .active-sym-caret {
+    display: none !important;
+  }
+  .topbar-right {
+    flex: 0 0 auto !important;
+    gap: 4px !important;
+    margin-left: auto !important;
+  }
+  .btn-open-trade-journal span {
+    display: none !important;
+  }
+  .btn-open-trade-journal {
+    padding: 4px 6px !important;
+    min-width: 26px !important;
+  }
+  #btn-lang-toggle {
+    max-width: 78px !important;
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+
+/* ============================================================================
+   kline-orderbook-chart (14-Day Watermarked Trial) Mode Styles
+   ============================================================================ */
+.pro-engine-btn.orderbook-btn {
+  background: rgba(6, 182, 212, 0.14);
+  border-color: rgba(34, 211, 238, 0.35);
+  color: #67e8f9;
+}
+
+.pro-engine-btn.orderbook-btn:hover {
+  background: rgba(6, 182, 212, 0.26);
+}
+
+.pro-engine-btn.is-active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #6ee7b7;
+}
+
+.orderbook-trial-wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  overflow: hidden;
+  background: #070b12;
+}
+
+.orderbook-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(11, 15, 25, 0.98);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+  min-height: 36px;
+}
+
+.orderbook-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.orderbook-trial-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.orderbook-trial-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fbbf24;
+}
+
+.orderbook-source-pill {
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.orderbook-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.orderbook-canvas-stage {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.orderbook-canvas-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.orderbook-overlay-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(7, 11, 18, 0.9);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  text-align: center;
+  z-index: 6;
+}
+
+.orderbook-overlay-msg[hidden] {
+  display: none !important;
 }

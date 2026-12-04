@@ -208,6 +208,14 @@
       this.candleCache = {};
       this.proWorkspaceWrapper = null;
       this.tvEmbedWrapper = null;
+      this.orderbookWrapper = null;
+      this.orderbookEngine = null;
+      this._orderbookHeatVisible = true;
+      this._orderbookVolVisible = true;
+      this._orderbookRsiVisible = false;
+      this._orderbookInitPromise = null;
+      this._orderbookLastPayload = null;
+      this._orderbookModulePromise = null;
       this._isSyncingRange = false;
       this.sessionClockTimer = null;
       this.sessionClockContainer = null;
@@ -254,6 +262,20 @@
       this.updateSessionClocks();
     }
 
+    updateToolbarLabels() {
+      const indEl = document.getElementById("t-toolbar-indicators");
+      if (indEl) indEl.textContent = this.t("indicators");
+      const smcEl = document.getElementById("t-toolbar-smc");
+      if (smcEl) smcEl.textContent = this.t("smc_overlays");
+      const toolbar = document.getElementById("pro-chart-toolbar");
+      if (toolbar) {
+        toolbar.querySelectorAll("[data-tool]").forEach((btn) => {
+          const toolKey = btn.getAttribute("data-tool");
+          if (toolKey) btn.setAttribute("title", this.t(toolKey));
+        });
+      }
+    }
+
     // -------------------------------------------------------------------------
     // INITIALIZATION & DOM MOUNTING
     // -------------------------------------------------------------------------
@@ -271,6 +293,8 @@
       const savedEngine = localStorage.getItem("taikry_chart_engine_mode");
       if (savedEngine === "tv_cloud") {
         this.switchEngineMode("tv_cloud");
+      } else if (savedEngine === "orderbook_pro") {
+        this.switchEngineMode("orderbook_pro");
       } else {
         this.switchEngineMode("native");
       }
@@ -338,6 +362,19 @@
       this.tvEmbedWrapper.style.minHeight = "0";
       this.tvEmbedWrapper.style.position = "relative";
       this.chartContainer.appendChild(this.tvEmbedWrapper);
+
+      // 3. TapeDelta kline-orderbook-chart (14-Day Trial) Wrapper
+      this.orderbookWrapper = document.createElement("div");
+      this.orderbookWrapper.id = "orderbook-trial-wrapper";
+      this.orderbookWrapper.className = "orderbook-trial-wrapper";
+      this.orderbookWrapper.style.display = "none";
+      this.orderbookWrapper.style.width = "100%";
+      this.orderbookWrapper.style.height = "0";
+      this.orderbookWrapper.style.flex = "1 1 0";
+      this.orderbookWrapper.style.minHeight = "0";
+      this.orderbookWrapper.style.position = "relative";
+      this.chartContainer.appendChild(this.orderbookWrapper);
+
       this.updateSessionClocks();
       this.sessionClockTimer = window.setInterval(() => this.updateSessionClocks(), 1000);
     }
@@ -462,6 +499,10 @@
             </div>
 
             <!-- Engine Mode Switcher -->
+            <button class="pro-engine-btn orderbook-btn" id="btn-engine-orderbook" onclick="window.taikryChart.switchEngineMode('orderbook_pro')" title="Orderbook Heatmap Engine (14-Day Trial)">
+              ${window.ZyroxIcons ? window.ZyroxIcons.html('layers', { size: 14 }) : ''}
+              <span class="engine-text" id="pro-orderbook-btn-text">${(this.lang === 'kh' || this.lang === 'km') ? 'Orderbook ១៤ថ្ងៃ' : 'Orderbook 14d'}</span>
+            </button>
             <button class="pro-engine-btn" onclick="window.taikryChart.switchEngineMode('tv_cloud')" title="Switch to TradingView Cloud Widget Embed">
               ${window.ZyroxIcons ? window.ZyroxIcons.html('globe', { size: 14 }) : ''}
               <span class="engine-text">TV Cloud</span>
@@ -647,11 +688,12 @@
       });
 
       // 7. Responsive Auto-Resize and Screen Rotation Listeners
-      if (window.ResizeObserver && this.proWorkspaceWrapper) {
+      if (window.ResizeObserver && (this.chartContainer || this.proWorkspaceWrapper)) {
         this._resizeObserver = new ResizeObserver(() => {
           this.handleResize();
         });
-        this._resizeObserver.observe(this.proWorkspaceWrapper);
+        if (this.proWorkspaceWrapper) this._resizeObserver.observe(this.proWorkspaceWrapper);
+        if (this.orderbookWrapper) this._resizeObserver.observe(this.orderbookWrapper);
       } else {
         window.addEventListener("resize", () => this.handleResize());
       }
@@ -879,6 +921,10 @@
       }
 
       this.scheduleOverlayRepaint();
+
+      if (this.currentEngineMode === "orderbook_pro" && this.orderbookEngine) {
+        try { this.orderbookEngine.resize?.(); } catch (_) {}
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -1028,6 +1074,10 @@
           this.chart.timeScale().fitContent();
         }
         this.setChartState(null);
+
+        if (this.currentEngineMode === "orderbook_pro") {
+          this.refreshOrderbookTrialData(symbol, cleanTf);
+        }
 
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -1535,21 +1585,24 @@
       const priceToY = (price) => this.mainSeries.priceToCoordinate(price);
 
       let svgElements = "";
+      if (!Array.isArray(this.candlesData) || !this.candlesData.length) return;
 
       // 1. FAIR VALUE GAPS (FVG) - With spatial culling
       if (this.indicatorSettings.smc_fvg && this.annotationsData.fair_value_gaps) {
         this.annotationsData.fair_value_gaps.forEach(fvg => {
           const cIdx = fvg.confirmation_index;
-          if (cIdx === undefined || cIdx >= this.candlesData.length) return;
+          if (cIdx === undefined || cIdx === null || cIdx < 0 || cIdx >= this.candlesData.length) return;
 
           const mIdx = fvg.mitigated_index;
-          if (mIdx !== undefined && mIdx < minLogical) return;
+          const hasMitigated = mIdx !== undefined && mIdx !== null && mIdx >= 0 && mIdx < this.candlesData.length;
+          if (hasMitigated && mIdx < minLogical) return;
           if (cIdx > maxLogical) return;
 
           const startCandle = this.candlesData[fvg.creation_index] || this.candlesData[cIdx];
-          const endCandle = mIdx !== undefined && mIdx < this.candlesData.length
+          const endCandle = hasMitigated
             ? this.candlesData[mIdx]
             : this.candlesData[this.candlesData.length - 1];
+          if (!startCandle || !endCandle) return;
 
           const x1 = timeToX(startCandle.time);
           const x2 = timeToX(endCandle.time);
@@ -1585,16 +1638,18 @@
       if (this.indicatorSettings.smc_ob && this.annotationsData.order_blocks) {
         this.annotationsData.order_blocks.forEach(ob => {
           const cIdx = ob.candle_index;
-          if (cIdx === undefined || cIdx >= this.candlesData.length) return;
+          if (cIdx === undefined || cIdx === null || cIdx < 0 || cIdx >= this.candlesData.length) return;
 
           const mIdx = ob.mitigated_index;
-          if (mIdx !== undefined && mIdx < minLogical) return;
+          const hasMitigated = mIdx !== undefined && mIdx !== null && mIdx >= 0 && mIdx < this.candlesData.length;
+          if (hasMitigated && mIdx < minLogical) return;
           if (cIdx > maxLogical) return;
 
           const startCandle = this.candlesData[cIdx];
-          const endCandle = mIdx !== undefined && mIdx < this.candlesData.length
+          const endCandle = hasMitigated
             ? this.candlesData[mIdx]
             : this.candlesData[this.candlesData.length - 1];
+          if (!startCandle || !endCandle) return;
 
           const x1 = timeToX(startCandle.time);
           const x2 = timeToX(endCandle.time);
@@ -1631,12 +1686,13 @@
 
           const pIdx = sb.pivot_index;
           const bIdx = sb.break_index;
-          if (pIdx === undefined || bIdx === undefined || pIdx >= this.candlesData.length || bIdx >= this.candlesData.length) return;
+          if (pIdx === undefined || pIdx === null || pIdx < 0 || bIdx === undefined || bIdx === null || bIdx < 0 || pIdx >= this.candlesData.length || bIdx >= this.candlesData.length) return;
 
           if (bIdx < minLogical || pIdx > maxLogical) return;
 
           const candlePivot = this.candlesData[pIdx];
           const candleBreak = this.candlesData[bIdx];
+          if (!candlePivot || !candleBreak) return;
 
           const x1 = timeToX(candlePivot.time);
           const x2 = timeToX(candleBreak.time);
@@ -1663,10 +1719,11 @@
       if (this.indicatorSettings.smc_sweeps && this.annotationsData.liquidity_sweeps) {
         this.annotationsData.liquidity_sweeps.forEach(ls => {
           const sIdx = ls.sweep_index;
-          if (sIdx === undefined || sIdx >= this.candlesData.length) return;
+          if (sIdx === undefined || sIdx === null || sIdx < 0 || sIdx >= this.candlesData.length) return;
           if (sIdx < minLogical || sIdx > maxLogical) return;
 
           const c = this.candlesData[sIdx];
+          if (!c) return;
           const x = timeToX(c.time);
           if (x === null || x < -20 || x > paneWidth + 20) return;
 
@@ -2046,6 +2103,10 @@
     }
 
     resetView() {
+      if (this.currentEngineMode === "orderbook_pro" && this.orderbookEngine) {
+        try { this.orderbookEngine.resetView?.(); } catch (_) {}
+        return;
+      }
       if (this.chart) {
         this.chart.timeScale().fitContent();
       }
@@ -2280,31 +2341,48 @@
     }
 
     // -------------------------------------------------------------------------
-    // ENGINE MODE SWITCHER (NATIVE vs TRADINGVIEW CLOUD)
+    // ENGINE MODE SWITCHER (NATIVE vs ORDERBOOK HEATMAP TRIAL vs TV CLOUD)
     // -------------------------------------------------------------------------
 
     switchEngineMode(mode) {
       this.currentEngineMode = mode;
       localStorage.setItem("taikry_chart_engine_mode", mode);
 
-      if (!this.proWorkspaceWrapper || !this.tvEmbedWrapper) {
+      if (!this.proWorkspaceWrapper || !this.tvEmbedWrapper || !this.orderbookWrapper) {
         this.setupWorkspaceStructure();
+      }
+
+      if (mode !== "orderbook_pro" && this.orderbookEngine) {
+        try { this.orderbookEngine.pause?.(); } catch (_) {}
+      }
+
+      const obToolbarBtn = document.getElementById("btn-engine-orderbook");
+      if (obToolbarBtn) {
+        obToolbarBtn.classList.toggle("is-active", mode === "orderbook_pro");
       }
 
       if (mode === "tv_cloud") {
         if (this.proWorkspaceWrapper) this.proWorkspaceWrapper.style.display = "none";
+        if (this.orderbookWrapper) this.orderbookWrapper.style.display = "none";
         if (this.tvEmbedWrapper) {
           this.tvEmbedWrapper.style.display = "block";
           this.renderTVCloudEmbed();
         }
+      } else if (mode === "orderbook_pro") {
+        if (this.proWorkspaceWrapper) this.proWorkspaceWrapper.style.display = "none";
+        if (this.tvEmbedWrapper) this.tvEmbedWrapper.style.display = "none";
+        if (this.orderbookWrapper) {
+          this.orderbookWrapper.style.display = "flex";
+          this.renderOrderbookTrialEngine();
+        }
       } else {
         if (this.tvEmbedWrapper) this.tvEmbedWrapper.style.display = "none";
+        if (this.orderbookWrapper) this.orderbookWrapper.style.display = "none";
         if (this.proWorkspaceWrapper) {
           this.proWorkspaceWrapper.style.display = "flex";
           if (!this.chart) {
             this.renderNativeWorkspace();
           } else {
-            // Instant 0ms switch without tearing down:
             this.handleResize();
             if (this.chart) {
               this.chart.timeScale().fitContent();
@@ -2312,6 +2390,273 @@
             this.scheduleOverlayRepaint();
           }
         }
+      }
+    }
+
+    async _loadOrderbookChartModule() {
+      if (this._orderbookModulePromise) return this._orderbookModulePromise;
+      const localMjs = "/dashboard/vendor/kline-orderbook-chart/chart-engine.mjs";
+      const localWasm = "/dashboard/vendor/kline-orderbook-chart/chart_engine_bg.wasm";
+      const cdnMjs = "https://cdn.jsdelivr.net/npm/kline-orderbook-chart@2.1.0/dist/chart-engine.mjs";
+      const cdnWasm = "https://cdn.jsdelivr.net/npm/kline-orderbook-chart@2.1.0/dist/chart_engine_bg.wasm";
+
+      this._orderbookModulePromise = (async () => {
+        try {
+          if (!globalThis.__mrdWasmResp && typeof fetch === "function") {
+            globalThis.__mrdWasmResp = fetch(localWasm).catch(() => fetch(cdnWasm));
+          }
+          return await import(localMjs);
+        } catch (localErr) {
+          console.warn("[OrderbookChart] Local vendor import failed, trying jsDelivr fallback:", localErr?.message || localErr);
+          globalThis.__mrdWasmResp = fetch(cdnWasm);
+          return await import(cdnMjs);
+        }
+      })();
+      return this._orderbookModulePromise;
+    }
+
+    _isKhmerUi() {
+      const saved = typeof localStorage !== "undefined" ? localStorage.getItem("taikry_lang") : "";
+      return this.lang === "kh" || this.lang === "km" || saved === "kh" || saved === "km";
+    }
+
+    updateOrderbookLabels() {
+      const isKm = this._isKhmerUi();
+      const btnTxt = document.getElementById("pro-orderbook-btn-text");
+      if (btnTxt) btnTxt.textContent = isKm ? "Orderbook ១៤ថ្ងៃ" : "Orderbook 14d";
+      const badge = document.getElementById("ob-trial-badge");
+      if (badge) badge.textContent = isKm ? "សាកល្បង ១៤ ថ្ងៃ" : "14-Day Trial";
+      const volSpan = document.querySelector("#btn-ob-toggle-vol span");
+      if (volSpan) volSpan.textContent = isKm ? "ទំហំជួញដូរ" : "Vol";
+      const backSpan = document.querySelector("#btn-ob-back-native span");
+      if (backSpan) backSpan.textContent = isKm ? "Native Pro" : "Native Pro";
+    }
+
+    _ensureOrderbookChrome() {
+      if (!this.orderbookWrapper) return;
+      if (!document.getElementById("orderbook-chart-canvas")) {
+        const isKm = this._isKhmerUi();
+        const iconLayers = window.ZyroxIcons ? window.ZyroxIcons.html("layers", { size: 13 }) : "";
+        const iconZap = window.ZyroxIcons ? window.ZyroxIcons.html("zap", { size: 13 }) : "";
+        const iconGlobe = window.ZyroxIcons ? window.ZyroxIcons.html("globe", { size: 13 }) : "";
+        this.orderbookWrapper.innerHTML = `
+          <div class="orderbook-header-bar" id="orderbook-header-bar">
+            <div class="orderbook-title-group">
+              <span class="orderbook-trial-title" id="ob-trial-title">Orderbook Heatmap · ${this.currentSymbol} · ${this.currentTimeframe}</span>
+              <span class="orderbook-trial-badge" id="ob-trial-badge">${isKm ? "សាកល្បង ១៤ ថ្ងៃ" : "14-Day Trial"}</span>
+              <span class="orderbook-source-pill" id="ob-source-pill">LOADING…</span>
+              <span class="pending-limit-meta" id="ob-book-stats">Bid / Ask · Spread --</span>
+            </div>
+            <div class="orderbook-actions-group">
+              <button type="button" class="pro-engine-btn ${this._orderbookHeatVisible ? 'is-active' : ''}" id="btn-ob-toggle-heat" onclick="window.taikryChart.toggleOrderbookLayer('heatmap')">
+                ${iconLayers}
+                <span>Heatmap</span>
+              </button>
+              <button type="button" class="pro-engine-btn ${this._orderbookVolVisible ? 'is-active' : ''}" id="btn-ob-toggle-vol" onclick="window.taikryChart.toggleOrderbookLayer('volume')">
+                <span>${isKm ? "ទំហំជួញដូរ" : "Vol"}</span>
+              </button>
+              <button type="button" class="pro-engine-btn ${this._orderbookRsiVisible ? 'is-active' : ''}" id="btn-ob-toggle-rsi" onclick="window.taikryChart.toggleOrderbookLayer('rsi')">
+                <span>RSI</span>
+              </button>
+              <button type="button" class="pro-engine-btn btn-engine-native" id="btn-ob-back-native" onclick="window.taikryChart.switchEngineMode('native')">
+                ${iconZap}
+                <span>Native Pro</span>
+              </button>
+              <button type="button" class="pro-engine-btn" id="btn-ob-to-tv" onclick="window.taikryChart.switchEngineMode('tv_cloud')">
+                ${iconGlobe}
+                <span>TV Cloud</span>
+              </button>
+            </div>
+          </div>
+          <div class="orderbook-canvas-stage" id="orderbook-canvas-stage">
+            <canvas id="orderbook-chart-canvas" class="orderbook-canvas-el"></canvas>
+            <div id="orderbook-overlay-msg" class="orderbook-overlay-msg" hidden></div>
+          </div>
+        `;
+      } else {
+        const titleEl = document.getElementById("ob-trial-title");
+        if (titleEl) titleEl.textContent = `Orderbook Heatmap · ${this.currentSymbol} · ${this.currentTimeframe}`;
+      }
+    }
+
+    _setOrderbookOverlay(htmlMsg, visible) {
+      const box = document.getElementById("orderbook-overlay-msg");
+      if (!box) return;
+      box.hidden = !visible;
+      if (visible && htmlMsg != null) {
+        box.innerHTML = htmlMsg;
+      } else if (!visible) {
+        box.innerHTML = "";
+      }
+    }
+
+    async renderOrderbookTrialEngine() {
+      if (!this.orderbookWrapper) return;
+      this._ensureOrderbookChrome();
+
+      if (this.orderbookEngine && !this.orderbookEngine.isEngineDead?.()) {
+        try {
+          this.orderbookEngine.resume?.();
+          this.orderbookEngine.resize?.();
+        } catch (_) {}
+        await this.refreshOrderbookTrialData(this.currentSymbol, this.currentTimeframe);
+        return;
+      }
+
+      if (this._orderbookInitPromise) {
+        return this._orderbookInitPromise;
+      }
+
+      const canvas = document.getElementById("orderbook-chart-canvas");
+      if (!canvas) return;
+      const isKm = this._isKhmerUi();
+      this._setOrderbookOverlay(
+        `<div>${isKm ? "កំពុងដំណើរការកញ្ចប់ Orderbook Heatmap WASM (សាកល្បង ១៤ ថ្ងៃ)…" : "Initializing Orderbook Heatmap WASM Engine (14-Day Trial)…"}</div>`,
+        true
+      );
+
+      this._orderbookInitPromise = (async () => {
+        try {
+          const mod = await this._loadOrderbookChartModule();
+          const licenseKey = String(
+            window.ZYROX_ORDERBOOK_LICENSE_KEY ||
+            (typeof localStorage !== "undefined" ? localStorage.getItem("taikry_orderbook_license_key") : "") ||
+            "trial"
+          ).trim() || "trial";
+
+          if (this.orderbookEngine) {
+            try { this.orderbookEngine.destroy?.(); } catch (_) {}
+            this.orderbookEngine = null;
+          }
+
+          this.orderbookEngine = await mod.createChartBridge(canvas, {
+            licenseKey,
+            brand: {
+              url: "/billing",
+              text: "ZYROX AI",
+              title: "Orderbook Heatmap (14-Day Trial)"
+            }
+          });
+          this.orderbookEngine.start?.();
+          try { this.orderbookEngine.setTheme?.("dark"); } catch (_) {}
+          this._setOrderbookOverlay("", false);
+          await this.refreshOrderbookTrialData(this.currentSymbol, this.currentTimeframe);
+        } catch (err) {
+          console.error("[OrderbookChart] Initialization failed:", err);
+          const msg = err?.message || "Orderbook WASM initialization failed.";
+          this._setOrderbookOverlay(
+            `<div style="max-width:420px;">
+              <div style="font-weight:700;color:#f87171;margin-bottom:6px;">${isKm ? "មិនអាចផ្ទុក Orderbook Engine បានទេ" : "Orderbook Trial Engine Unavailable"}</div>
+              <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px;">${msg}</div>
+              <button type="button" class="pro-engine-btn btn-engine-native" onclick="window.taikryChart.switchEngineMode('native')">${isKm ? "ត្រឡប់ទៅ Native Pro Chart" : "Return to Native Pro Chart"}</button>
+            </div>`,
+            true
+          );
+        } finally {
+          this._orderbookInitPromise = null;
+        }
+      })();
+      return this._orderbookInitPromise;
+    }
+
+    _applyOrderbookLayers(eng, payload) {
+      if (!eng) return;
+      try {
+        if (this._orderbookVolVisible) eng.enableVolume?.();
+        else eng.disableVolume?.();
+      } catch (_) {}
+      try {
+        if (this._orderbookRsiVisible) eng.enableRsi?.();
+        else eng.disableRsi?.();
+      } catch (_) {}
+      try {
+        const hm = payload?.heatmap;
+        if (this._orderbookHeatVisible && hm && Array.isArray(hm.data) && hm.data.length > 0) {
+          eng.setHeatmap(hm.data, hm.rows, hm.cols, hm.time_start, hm.x_step, hm.price_min, hm.y_step);
+        } else if (hm && hm.rows > 0 && hm.cols > 0) {
+          eng.setHeatmap(new Float64Array(hm.rows * hm.cols), hm.rows, hm.cols, hm.time_start, hm.x_step, hm.price_min, hm.y_step);
+          eng.clearHeatmapRange?.();
+        }
+      } catch (e) {
+        console.warn("[OrderbookChart] Heatmap layer warning:", e?.message || e);
+      }
+    }
+
+    toggleOrderbookLayer(layer) {
+      if (layer === "heatmap") this._orderbookHeatVisible = !this._orderbookHeatVisible;
+      else if (layer === "volume") this._orderbookVolVisible = !this._orderbookVolVisible;
+      else if (layer === "rsi") this._orderbookRsiVisible = !this._orderbookRsiVisible;
+
+      const btnMap = {
+        heatmap: [document.getElementById("btn-ob-toggle-heat"), this._orderbookHeatVisible],
+        volume: [document.getElementById("btn-ob-toggle-vol"), this._orderbookVolVisible],
+        rsi: [document.getElementById("btn-ob-toggle-rsi"), this._orderbookRsiVisible]
+      };
+      const pair = btnMap[layer];
+      if (pair && pair[0]) pair[0].classList.toggle("is-active", Boolean(pair[1]));
+      if (this.orderbookEngine && this._orderbookLastPayload) {
+        this._applyOrderbookLayers(this.orderbookEngine, this._orderbookLastPayload);
+      }
+    }
+
+    async refreshOrderbookTrialData(symbol = this.currentSymbol, timeframe = this.currentTimeframe) {
+      if (!this.orderbookEngine || this.currentEngineMode !== "orderbook_pro") return;
+      const tfMap = { "1": "M1", "5": "M5", "15": "M15", "30": "M30", "60": "H1", "240": "H4", "D": "D1", "W": "W1" };
+      const cleanTf = tfMap[timeframe] || timeframe || "M15";
+      const cleanSym = (symbol || "XAUUSD").toUpperCase();
+
+      const titleEl = document.getElementById("ob-trial-title");
+      const srcEl = document.getElementById("ob-source-pill");
+      const statsEl = document.getElementById("ob-book-stats");
+      if (titleEl) titleEl.textContent = `Orderbook Heatmap · ${cleanSym} · ${cleanTf}`;
+
+      try {
+        const token = typeof localStorage !== "undefined" ? localStorage.getItem("taikry_saas_token") : "";
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const url = `/api/v1/market/orderbook-heatmap?symbol=${encodeURIComponent(cleanSym)}&timeframe=${encodeURIComponent(cleanTf)}&limit=150&rows=56`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data.success || !data.klines?.timestamps?.length) {
+          if (srcEl) srcEl.textContent = "UNAVAILABLE";
+          return;
+        }
+        this._orderbookLastPayload = data;
+        const eng = this.orderbookEngine;
+        if (!eng || eng.isEngineDead?.()) return;
+
+        const k = data.klines;
+        eng.setPrecision?.(Number.isFinite(data.decimals) ? data.decimals : 2);
+        eng.setCandleInterval?.(data.interval_seconds || 900);
+        eng.setKlines(k.timestamps, k.opens, k.highs, k.lows, k.closes, k.volumes);
+        this._applyOrderbookLayers(eng, data);
+
+        if (Array.isArray(data.pending_limit_orders) && data.pending_limit_orders.length && typeof eng.addHorizontalLine === "function") {
+          const lastTs = k.timestamps[k.timestamps.length - 1];
+          data.pending_limit_orders.slice(0, 4).forEach((ord) => {
+            const isBuy = String(ord.direction || "").toUpperCase() === "BUY";
+            try {
+              eng.addHorizontalLine(lastTs, Number(ord.limit_price), isBuy ? 16 : 239, isBuy ? 185 : 68, isBuy ? 129 : 68, 1.5, true, 0);
+            } catch (_) {}
+          });
+        }
+
+        eng.resetView?.();
+        eng.resize?.();
+
+        if (srcEl) {
+          srcEl.textContent = data.depth_source === "BINANCE_L2_DEPTH" ? "BINANCE L2 DEPTH" : "SMC LIQUIDITY LADDER";
+        }
+        if (statsEl && data.orderbook) {
+          const ob = data.orderbook;
+          const imbSign = ob.imbalance_pct >= 0 ? "+" : "";
+          const limCount = Array.isArray(data.pending_limit_orders) ? data.pending_limit_orders.length : 0;
+          const limSuffix = limCount > 0 ? ` · ${limCount} Limit` : "";
+          statsEl.textContent = `Bid ${ob.best_bid} · Ask ${ob.best_ask} · Spread ${ob.spread} · Imb ${imbSign}${ob.imbalance_pct}%${limSuffix}`;
+        }
+      } catch (err) {
+        console.warn("[OrderbookChart] Data refresh failed:", err?.message || err);
+        if (srcEl) srcEl.textContent = "FEED DELAYED";
       }
     }
 

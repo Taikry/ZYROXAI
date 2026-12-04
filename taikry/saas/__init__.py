@@ -43,11 +43,17 @@ from taikry.saas.entitlement_service import (
     get_user_entitlement,
     check_and_consume_quota,
     check_feature_access,
+    finalize_ai_usage_telemetry,
     init_default_plans
 )
 from taikry.saas.plan_service import (
     calculate_checkout_quote,
+    check_ai_provider_access,
+    compute_smart_upgrade_hint,
+    estimate_llm_cost_usd,
     generate_referral_code_for_user,
+    get_ai_routing_policy,
+    recommend_best_plan,
     record_referral_on_signup,
     validate_promo_code,
 )

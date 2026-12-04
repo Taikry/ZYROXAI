@@ -424,3 +424,379 @@ def reward_referrer_on_paid_conversion(
         logger.debug("Non-fatal referral Telegram notice error: %s", exc)
 
     return {"referrer_user_id": attr.referrer_user_id, "reward_days": reward_days}
+
+
+# ---------------------------------------------------------------------------
+# Smart AI Plan Upgrades: Tier Model Routing, Cost Accounting & Plan Advisor
+# ---------------------------------------------------------------------------
+
+TIER0_AI_PROVIDERS = [
+    "auto",
+    "freellmapi",
+    "groq",
+    "gemini",
+    "deepseek",
+    "openrouter",
+    "quant",
+    "math",
+    "fast",
+]
+PRO_AI_PROVIDERS = ["claude", "openai", "anyrouter", "orcarouter", "manus"]
+PREMIUM_AI_PROVIDERS = ["ensemble"]
+
+AI_PROVIDER_MIN_TIER = {p: "pro" for p in PRO_AI_PROVIDERS}
+AI_PROVIDER_MIN_TIER.update({p: "premium" for p in PREMIUM_AI_PROVIDERS})
+
+_MODEL_COST_PER_1M_USD = (
+    ("claude", 4.50),
+    ("manus", 3.00),
+    ("openai", 2.50),
+    ("gpt-4", 2.50),
+    ("deepseek", 0.55),
+    ("gemini", 0.35),
+    ("gpt-oss", 0.20),
+    ("groq", 0.20),
+    ("qwen", 0.20),
+    ("llama", 0.20),
+    ("freellmapi", 0.15),
+    ("orcarouter", 0.45),
+    ("anyrouter", 0.45),
+)
+_ZERO_COST_MODEL_TOKENS = (
+    "quant",
+    "deterministic",
+    "python_technical",
+    "institutional_14_agent_engine",
+    "unavailable",
+    "market_assistant",
+    "multi_agent_fleet",
+)
+
+
+def get_ai_routing_policy(plan_id: Optional[str], role: str = "trader") -> Dict[str, Any]:
+    """
+    Returns tier-aware AI model access rules and recommended default route.
+    Admins bypass subscription tier gating for operational diagnostics.
+    """
+    role_norm = str(role or "trader").strip().lower()
+    is_admin = role_norm in ("admin", "super_admin")
+    rank = 99 if is_admin else get_plan_rank(plan_id)
+
+    allowed = list(TIER0_AI_PROVIDERS)
+    if rank >= 2:
+        allowed.extend(PRO_AI_PROVIDERS)
+    if rank >= 3:
+        allowed.extend(PREMIUM_AI_PROVIDERS)
+
+    locked: Dict[str, str] = {}
+    for prov, min_tier in AI_PROVIDER_MIN_TIER.items():
+        if prov not in allowed:
+            locked[prov] = min_tier
+
+    if rank >= 3:
+        default_route = "ensemble"
+    elif rank == 2:
+        default_route = "anyrouter"
+    elif rank == 1:
+        default_route = "groq"
+    else:
+        default_route = "freellmapi"
+
+    return {
+        "tier_rank": rank,
+        "is_admin_bypass": is_admin,
+        "allowed_providers": allowed,
+        "locked_providers": locked,
+        "default_auto_route": default_route,
+    }
+
+
+def check_ai_provider_access(
+    plan_id: Optional[str],
+    requested_provider: Optional[str],
+    role: str = "trader",
+) -> Tuple[bool, str, Dict[str, Any]]:
+    """
+    Validates whether the user's current plan permits the requested AI engine.
+    Returns (allowed, reason_message, metadata_dict).
+    """
+    prov = str(requested_provider or "auto").strip().lower() or "auto"
+    policy = get_ai_routing_policy(plan_id, role=role)
+
+    if policy["is_admin_bypass"] or prov in policy["allowed_providers"]:
+        effective = prov
+        return True, "AI provider permitted.", {
+            "requested_provider": prov,
+            "effective_provider": effective,
+            "policy": policy,
+        }
+
+    # Unknown custom labels fall back safely unless explicitly listed as locked
+    if prov not in AI_PROVIDER_MIN_TIER:
+        return True, "AI provider permitted.", {
+            "requested_provider": prov,
+            "effective_provider": "auto",
+            "policy": policy,
+        }
+
+    min_tier = AI_PROVIDER_MIN_TIER[prov]
+    min_tier_en = "Institutional Elite" if min_tier == "premium" else "Pro Trader"
+    min_tier_kh = "Institutional Elite" if min_tier == "premium" else "Pro Trader"
+    reason = (
+        f"AI engine '{prov}' requires the {min_tier_en} plan or higher "
+        f"(ម៉ាស៊ីន AI '{prov}' ត្រូវការគម្រោង {min_tier_kh} ឡើងទៅ) — upgrade at /billing?plan={min_tier}."
+    )
+    return False, reason, {
+        "requested_provider": prov,
+        "required_plan": min_tier,
+        "upgrade_url": f"/billing?plan={min_tier}",
+        "policy": policy,
+    }
+
+
+def estimate_llm_cost_usd(
+    model_used: Optional[str],
+    tokens_used: int = 0,
+    prompt_chars: int = 0,
+    completion_chars: int = 0,
+) -> Tuple[int, float]:
+    """
+    Normalizes token count (from explicit telemetry or char-length fallback) and
+    estimates USD cost using conservative model-family pricing.
+    Deterministic quantitative engines record $0.00 AI spend.
+    """
+    model_low = str(model_used or "").strip().lower()
+    if any(z in model_low for z in _ZERO_COST_MODEL_TOKENS):
+        return 0, 0.0
+
+    tok = max(0, int(tokens_used or 0))
+    if tok == 0 and (prompt_chars > 0 or completion_chars > 0):
+        tok = max(1, (max(0, int(prompt_chars)) + max(0, int(completion_chars))) // 4)
+    if tok == 0:
+        return 0, 0.0
+
+    rate_per_1m = 0.50
+    for key, rate in _MODEL_COST_PER_1M_USD:
+        if key in model_low:
+            rate_per_1m = rate
+            break
+
+    cost_usd = (tok / 1_000_000.0) * rate_per_1m
+    return tok, round(cost_usd, 6)
+
+
+def compute_smart_upgrade_hint(entitlements: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """
+    Produces a contextual, non-intrusive upgrade hint when a trader approaches
+    daily quota limits (>= 80%) or nears the end of a free trial.
+    """
+    plan = entitlements.get("plan") or {}
+    plan_id = str(plan.get("id") or "free_trial")
+    rank = get_plan_rank(plan_id)
+    if rank >= 3:
+        return None
+
+    quotas = entitlements.get("quotas") or {}
+    scans_max = max(1, int(quotas.get("max_ai_scans_per_day") or 1))
+    scans_used = max(0, int(quotas.get("standard_scans_used_today") or 0))
+    deep_max = max(1, int(quotas.get("max_deep_analysis_per_day") or 1))
+    deep_used = max(0, int(quotas.get("deep_analysis_used_today") or 0))
+
+    scan_pct = round((scans_used / scans_max) * 100.0, 1)
+    deep_pct = round((deep_used / deep_max) * 100.0, 1) if quotas.get("max_deep_analysis_per_day", 0) > 0 else 0.0
+    max_pct = min(100.0, max(scan_pct, deep_pct))
+    days_left = quotas.get("days_remaining")
+
+    next_plan = "starter" if rank == 0 else ("pro" if rank == 1 else "premium")
+    next_name_en = {"starter": "Starter Trader", "pro": "Pro Trader", "premium": "Institutional Elite"}[next_plan]
+    next_name_kh = next_name_en
+
+    if max_pct >= 100.0:
+        trigger = "quota_exhausted"
+    elif max_pct >= 80.0:
+        trigger = "quota_near_limit"
+    elif plan_id == "free_trial" and (max_pct >= 50.0 or (days_left is not None and int(days_left) <= 3)):
+        trigger = "trial_conversion"
+    else:
+        return None
+
+    return {
+        "trigger": trigger,
+        "utilization_pct": max_pct,
+        "recommended_plan_id": next_plan,
+        "recommended_plan_name_en": next_name_en,
+        "recommended_plan_name_kh": next_name_kh,
+        "upgrade_url": f"/billing?plan={next_plan}",
+        "message_en": (
+            f"You have used {int(max_pct)}% of today's AI capacity. "
+            f"Upgrade to {next_name_en} to unlock higher limits and deeper AI engines."
+        ),
+        "message_kh": (
+            f"អ្នកបានប្រើប្រាស់ {int(max_pct)}% នៃកូតា AI ថ្ងៃនេះហើយ។ "
+            f"ដំឡើងទៅគម្រោង {next_name_kh} ដើម្បីបង្កើនកូតា និងម៉ាស៊ីន AI កម្រិតខ្ពស់។"
+        ),
+    }
+
+
+def _serialize_plan_option(plan: SubscriptionPlan, currency: str) -> Dict[str, Any]:
+    cur = "KHR" if str(currency or "USD").upper() == "KHR" else "USD"
+    return {
+        "id": plan.id,
+        "name_en": plan.name_en,
+        "name_kh": plan.name_kh,
+        "price_usd": round(float(plan.amount or 0.0), 2),
+        "price_display": float(convert_usd_to_currency(Decimal(str(plan.amount or 0.0)), cur)),
+        "currency": cur,
+        "billing_interval": plan.billing_interval,
+        "max_ai_scans_per_day": plan.max_ai_scans_per_day,
+        "max_deep_analysis_per_day": plan.max_deep_analysis_per_day,
+        "backtesting_enabled": bool(plan.backtesting_enabled),
+        "agent_debate_enabled": bool(plan.agent_debate_enabled),
+        "telegram_alerts_enabled": bool(plan.telegram_alerts_enabled),
+    }
+
+
+def recommend_best_plan(
+    db: Session,
+    user_id: Optional[int] = None,
+    daily_scans: Optional[int] = None,
+    needs_backtest: Optional[bool] = None,
+    needs_debate: Optional[bool] = None,
+    style: Optional[str] = None,
+    billing_cycle: str = "monthly",
+    currency: str = "USD",
+    promo_code: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    AI Plan Advisor: evaluates either live user telemetry (AIUsageRecord + Watchlists)
+    or explicit trader workflow criteria to recommend the best ZYROX plan + runner-up,
+    complete with bilingual EN/KH rationale and prorated USD/KHR quote.
+    """
+    from taikry.database.models import AIUsageRecord, UserWatchlist
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cutoff_7d = now - datetime.timedelta(days=7)
+
+    observed_scans_7d = 0
+    observed_deep_7d = 0
+    observed_watchlists = 0
+    current_plan_id = None
+
+    if user_id:
+        observed_scans_7d = (
+            db.query(AIUsageRecord)
+            .filter(AIUsageRecord.user_id == user_id, AIUsageRecord.created_at >= cutoff_7d)
+            .count()
+        )
+        observed_deep_7d = (
+            db.query(AIUsageRecord)
+            .filter(
+                AIUsageRecord.user_id == user_id,
+                AIUsageRecord.request_type == "deep_analysis",
+                AIUsageRecord.created_at >= cutoff_7d,
+            )
+            .count()
+        )
+        observed_watchlists = db.query(UserWatchlist).filter(UserWatchlist.user_id == user_id).count()
+        sub = (
+            db.query(UserSubscription)
+            .filter(UserSubscription.user_id == user_id)
+            .order_by(UserSubscription.id.desc())
+            .first()
+        )
+        if sub:
+            current_plan_id = sub.plan_id
+
+    observed_avg_daily = int(round(observed_scans_7d / 7.0)) if observed_scans_7d > 0 else 0
+    effective_scans = int(daily_scans) if daily_scans is not None else max(observed_avg_daily, 6)
+    style_low = str(style or "").strip().lower()
+    want_debate = bool(needs_debate) if needs_debate is not None else (observed_deep_7d >= 10)
+    want_backtest = bool(needs_backtest) if needs_backtest is not None else False
+    cycle = "annual" if str(billing_cycle or "monthly").strip().lower() in ("annual", "yearly", "year") else "monthly"
+    norm_currency = "KHR" if str(currency or "USD").strip().upper() == "KHR" else "USD"
+
+    if want_debate or effective_scans >= 30 or observed_deep_7d >= 14 or style_low in ("institutional", "elite", "desk", "heavy"):
+        rec_base, runner_base = "premium", "pro"
+    elif want_backtest or effective_scans >= 12 or observed_watchlists >= 2 or style_low in ("intraday", "active", "pro", "swing"):
+        rec_base, runner_base = "pro", "starter"
+    else:
+        rec_base, runner_base = "starter", "pro"
+
+    rec_id = f"{rec_base}_yearly" if cycle == "annual" else rec_base
+    runner_id = f"{runner_base}_yearly" if cycle == "annual" else runner_base
+
+    plans_by_id = {
+        p.id: p
+        for p in db.query(SubscriptionPlan).filter(SubscriptionPlan.id.in_([rec_id, runner_id, rec_base, runner_base])).all()
+    }
+    rec_plan = plans_by_id.get(rec_id) or plans_by_id.get(rec_base)
+    runner_plan = plans_by_id.get(runner_id) or plans_by_id.get(runner_base)
+
+    quote: Optional[Dict[str, Any]] = None
+    if rec_plan and user_id:
+        ok, _, q = calculate_checkout_quote(db, user_id, rec_plan.id, currency=norm_currency, promo_code=promo_code)
+        if ok:
+            quote = q
+    if rec_plan and not quote:
+        gross_usd = round(float(rec_plan.amount or 0.0), 2)
+        disp = float(convert_usd_to_currency(Decimal(str(gross_usd)), norm_currency))
+        quote = {
+            "plan_id": rec_plan.id,
+            "plan_name_en": rec_plan.name_en,
+            "plan_name_kh": rec_plan.name_kh,
+            "billing_action": "NEW",
+            "currency": norm_currency,
+            "gross_amount_usd": gross_usd,
+            "final_amount_usd": gross_usd,
+            "payable_amount": disp,
+            "final_amount_display": disp,
+            "proration_credit_usd": 0.0,
+            "discount_amount_usd": 0.0,
+        }
+
+    reasons_en = []
+    reasons_kh = []
+    if rec_base == "premium":
+        reasons_en.append(f"Supports {effective_scans}+ daily scans, Multi-Agent Debate, and configured frontier ensemble routing.")
+        reasons_kh.append(f"គាំទ្រការស្កេន {effective_scans}+ ដង/ថ្ងៃ ការពិភាក្សា Multi-Agent និងម៉ាស៊ីន AI Ensemble កម្រិតខ្ពស់។")
+    elif rec_base == "pro":
+        reasons_en.append(f"Fits {effective_scans} daily scans with Strategy Backtesting and Claude / OpenAI / AnyRouter engines.")
+        reasons_kh.append(f"សមស្របសម្រាប់ការស្កេន {effective_scans} ដង/ថ្ងៃ ជាមួយមុខងារ Backtest និងម៉ាស៊ីន AI Claude / OpenAI / AnyRouter។")
+    else:
+        reasons_en.append(f"Cost-efficient entry plan for {effective_scans} daily scans with Strategy Backtesting and Telegram alerts.")
+        reasons_kh.append(f"គម្រោងសន្សំសំចៃសម្រាប់ការស្កេន {effective_scans} ដង/ថ្ងៃ រួមទាំង Backtest និង Telegram alerts។")
+
+    if cycle == "annual":
+        reasons_en.append("Annual billing saves ~20% vs monthly renewals.")
+        reasons_kh.append("ការបង់ប្រចាំឆ្នាំជួយសន្សំប្រមាណ 20% ធៀបនឹងការបង់ប្រចាំខែ។")
+    if quote and float(quote.get("proration_credit_usd") or 0) > 0:
+        credit_usd = float(quote["proration_credit_usd"])
+        if norm_currency == "KHR":
+            credit_khr = int(convert_usd_to_currency(Decimal(str(credit_usd)), "KHR"))
+            reasons_en.append(f"Includes -${credit_usd:.2f} USD (-{credit_khr:,} ៛ KHR) credit from your active plan.")
+            reasons_kh.append(f"រួមបញ្ចូលការកាត់បន្ថយឥណទាន -${credit_usd:.2f} USD (-{credit_khr:,} ៛) ពីគម្រោងបច្ចុប្បន្ន។")
+        else:
+            reasons_en.append(f"Includes -${credit_usd:.2f} USD credit from your active plan.")
+            reasons_kh.append(f"រួមបញ្ចូលការកាត់បន្ថយឥណទាន -${credit_usd:.2f} USD ពីគម្រោងបច្ចុប្បន្ន។")
+
+    return {
+        "recommended_plan_id": rec_plan.id if rec_plan else rec_id,
+        "runner_up_plan_id": runner_plan.id if runner_plan else runner_id,
+        "current_plan_id": current_plan_id,
+        "billing_cycle": cycle,
+        "currency": norm_currency,
+        "recommended_plan": _serialize_plan_option(rec_plan, norm_currency) if rec_plan else None,
+        "runner_up_plan": _serialize_plan_option(runner_plan, norm_currency) if runner_plan else None,
+        "telemetry_used": {
+            "observed_scans_7d": observed_scans_7d,
+            "observed_deep_7d": observed_deep_7d,
+            "observed_watchlists": observed_watchlists,
+            "effective_daily_scans": effective_scans,
+            "needs_backtest": want_backtest,
+            "needs_debate": want_debate,
+        },
+        "reasons_en": reasons_en,
+        "reasons_kh": reasons_kh,
+        "quote": quote,
+    }
+

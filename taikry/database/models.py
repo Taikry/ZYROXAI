@@ -85,7 +85,12 @@ class PaperTrade(Base):
     lot_size = Column(Float, nullable=False)
     risk_amount = Column(Float, nullable=False)
     balance_before = Column(Float, nullable=False)
-    status = Column(String(20), default="OPEN", index=True) # OPEN, CLOSED, CANCELLED
+    status = Column(String(20), default="OPEN", index=True) # PENDING_LIMIT, OPEN, CLOSED, CANCELLED, EXPIRED
+    order_type = Column(String(20), default="MARKET", nullable=False, index=True) # MARKET, BUY_LIMIT, SELL_LIMIT
+    limit_price = Column(Float, nullable=True)
+    expires_at = Column(DateTime, nullable=True, index=True)
+    filled_at = Column(DateTime, nullable=True)
+    ai_rationale = Column(Text, nullable=True)
     exit_price = Column(Float, nullable=True)
     exit_time = Column(DateTime, nullable=True)
     pnl = Column(Float, default=0.0)

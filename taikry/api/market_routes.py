@@ -12,9 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from taikry.api.saas_routes import get_current_user
+from taikry.api.saas_routes import get_current_user, get_current_user_optional
 from taikry.config import INITIAL_PAPER_BALANCE, get_symbol_config
-from taikry.data.providers import market_data_engine
+from taikry.data.providers import circuit_breaker, market_data_engine
 from taikry.data.validator import check_data_freshness, is_market_open, validate_dataframe
 from taikry.database.models import (
     MarketAnalysisJob,
@@ -586,4 +586,273 @@ def get_market_analysis_job(
         "result": job.result,
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "updated_at": job.updated_at.isoformat() if job.updated_at else None,
+    }
+
+
+_ORDERBOOK_TF_SECONDS = {
+    "M1": 60,
+    "M5": 300,
+    "M15": 900,
+    "M30": 1800,
+    "H1": 3600,
+    "H4": 14400,
+    "D1": 86400,
+    "W1": 604800,
+}
+
+
+def _build_l2_orderbook_levels(
+    clean_sym: str,
+    opens: List[float],
+    highs: List[float],
+    lows: List[float],
+    closes: List[float],
+    volumes: List[float],
+    decimals: int,
+) -> Dict[str, Any]:
+    """Fetch live Binance L2 orderbook depth for crypto or build an SMC liquidity ladder."""
+    import requests as _requests
+
+    cfg = get_symbol_config(clean_sym) or {}
+    binance_sym = cfg.get("binance_symbol")
+    if not binance_sym and clean_sym.endswith("USDT") and cfg.get("category", "").lower() == "crypto":
+        binance_sym = clean_sym
+
+    bids: List[List[float]] = []
+    asks: List[List[float]] = []
+    depth_source = "SMC_LIQUIDITY_PROFILE"
+
+    if binance_sym and circuit_breaker.can_try_binance():
+        try:
+            resp = _requests.get(
+                f"https://api.binance.com/api/v3/depth?symbol={binance_sym}&limit=40",
+                timeout=(0.8, 1.5),
+            )
+            if resp.status_code == 200:
+                payload = resp.json() or {}
+                raw_bids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("bids") or []) if float(q) > 0]
+                raw_asks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("asks") or []) if float(q) > 0]
+                if raw_bids and raw_asks:
+                    bids = raw_bids
+                    asks = raw_asks
+                    depth_source = "BINANCE_L2_DEPTH"
+                    circuit_breaker.record_success("binance")
+            elif resp.status_code >= 500 or resp.status_code == 429:
+                circuit_breaker.record_failure("binance")
+        except Exception:
+            circuit_breaker.record_failure("binance")
+
+    spot = closes[-1] if closes else 0.0
+    p_min = min(lows) if lows else max(spot * 0.99, 0.0)
+    p_max = max(highs) if highs else spot * 1.01
+    span = max(p_max - p_min, spot * 0.004, 10 ** (-decimals))
+    tick = max(span / 40.0, 10 ** (-decimals))
+
+    if not bids or not asks:
+        # Derive deterministic resting liquidity walls around candle swings + psychological levels
+        med_vol = sorted(v for v in volumes if v > 0)[len(volumes) // 2] if any(v > 0 for v in volumes) else 100.0
+        half_spread = max(tick * 0.12, 10 ** (-decimals))
+        bids = []
+        asks = []
+        recent_n = min(len(closes), 45)
+        for level_idx in range(1, 21):
+            offset = tick * (level_idx * 0.48)
+            b_price = round(spot - half_spread - offset, decimals)
+            a_price = round(spot + half_spread + offset, decimals)
+            b_weight = 0.0
+            a_weight = 0.0
+            for j in range(len(closes) - recent_n, len(closes)):
+                band = max(tick * 1.1, (highs[j] - lows[j]) * 0.35)
+                if abs(lows[j] - b_price) <= band or abs(opens[j] - b_price) <= band * 0.6:
+                    b_weight += max(volumes[j], med_vol * 0.3) * 0.25
+                if abs(highs[j] - a_price) <= band or abs(closes[j] - a_price) <= band * 0.6:
+                    a_weight += max(volumes[j], med_vol * 0.3) * 0.25
+            base_liq = max(med_vol * (0.45 + 0.55 / math.sqrt(level_idx)), 1.0)
+            bids.append([b_price, round(base_liq + b_weight, 4)])
+            asks.append([a_price, round(base_liq + a_weight, 4)])
+
+    best_bid = bids[0][0] if bids else round(spot, decimals)
+    best_ask = asks[0][0] if asks else round(spot, decimals)
+    bid_total = sum(lvl[1] for lvl in bids)
+    ask_total = sum(lvl[1] for lvl in asks)
+    denom = max(bid_total + ask_total, 1e-9)
+    imbalance_pct = round(((bid_total - ask_total) / denom) * 100.0, 2)
+    return {
+        "depth_source": depth_source,
+        "best_bid": round(best_bid, decimals),
+        "best_ask": round(best_ask, decimals),
+        "spread": round(max(best_ask - best_bid, 0.0), max(decimals, 2)),
+        "bid_total": round(bid_total, 4),
+        "ask_total": round(ask_total, 4),
+        "imbalance_pct": imbalance_pct,
+        "bids": bids[:20],
+        "asks": asks[:20],
+    }
+
+
+@market_router.get("/api/v1/market/orderbook-heatmap")
+def get_market_orderbook_heatmap(
+    symbol: str = Query("XAUUSD", description="Market symbol, e.g. XAUUSD, BTCUSDT"),
+    timeframe: str = Query("M15", description="Candle timeframe"),
+    limit: int = Query(150, ge=30, le=300, description="Number of klines"),
+    rows: int = Query(56, ge=20, le=100, description="Heatmap price bins"),
+    user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    """Return columnar klines + L2/SMC orderbook heatmap matrix for kline-orderbook-chart."""
+    import pandas as pd
+    from taikry.database.models import PaperTrade
+
+    clean_sym = symbol.upper().replace("/", "").replace("-", "")
+    clean_tf = timeframe.upper()
+    if clean_tf not in SUPPORTED_TIMEFRAMES:
+        clean_tf = "M15"
+    cfg = get_symbol_config(clean_sym) or {}
+    decimals = int(cfg.get("decimals", 2) or 2)
+    interval_seconds = _ORDERBOOK_TF_SECONDS.get(clean_tf, 900)
+
+    df = market_data_engine.get_candles(clean_sym, timeframe=clean_tf, limit=limit)
+    if df is None or df.empty:
+        return {
+            "success": False,
+            "symbol": clean_sym,
+            "timeframe": clean_tf,
+            "interval_seconds": interval_seconds,
+            "decimals": decimals,
+            "depth_source": "UNAVAILABLE",
+            "klines": {"timestamps": [], "opens": [], "highs": [], "lows": [], "closes": [], "volumes": []},
+            "heatmap": None,
+            "orderbook": None,
+            "pending_limit_orders": [],
+        }
+
+    timestamps: List[int] = []
+    opens: List[float] = []
+    highs: List[float] = []
+    lows: List[float] = []
+    closes: List[float] = []
+    volumes: List[float] = []
+    seen_ts = set()
+    candle_source = "UNKNOWN"
+
+    for _, row in df.iterrows():
+        ts_val = pd.Timestamp(row["timestamp"])
+        ts_val = ts_val.tz_localize("UTC") if ts_val.tzinfo is None else ts_val.tz_convert("UTC")
+        ts_sec = int(ts_val.timestamp())
+        if ts_sec in seen_ts:
+            continue
+        o, h, l, c = float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"])
+        v = float(row.get("volume", 0.0) or 0.0)
+        if not all(math.isfinite(val) for val in (o, h, l, c, v)):
+            continue
+        seen_ts.add(ts_sec)
+        timestamps.append(ts_sec)
+        opens.append(o)
+        highs.append(h)
+        lows.append(l)
+        closes.append(c)
+        volumes.append(max(v, 0.0))
+        if row.get("source"):
+            candle_source = str(row.get("source"))
+
+    if len(timestamps) < 2:
+        return {
+            "success": False,
+            "symbol": clean_sym,
+            "timeframe": clean_tf,
+            "interval_seconds": interval_seconds,
+            "decimals": decimals,
+            "depth_source": "UNAVAILABLE",
+            "klines": {"timestamps": timestamps, "opens": opens, "highs": highs, "lows": lows, "closes": closes, "volumes": volumes},
+            "heatmap": None,
+            "orderbook": None,
+            "pending_limit_orders": [],
+        }
+
+    orderbook = _build_l2_orderbook_levels(clean_sym, opens, highs, lows, closes, volumes, decimals)
+    all_book_prices = [lvl[0] for lvl in (orderbook["bids"] + orderbook["asks"])]
+    price_min = min(min(lows), min(all_book_prices) if all_book_prices else min(lows))
+    price_max = max(max(highs), max(all_book_prices) if all_book_prices else max(highs))
+    pad = max((price_max - price_min) * 0.04, 10 ** (-decimals))
+    price_min -= pad
+    price_max += pad
+    y_step = max((price_max - price_min) / rows, 10 ** (-decimals))
+
+    cols = len(timestamps)
+    time_start = timestamps[0]
+    x_step = max(interval_seconds, int((timestamps[-1] - timestamps[0]) / max(cols - 1, 1)))
+    matrix = [0.0] * (rows * cols)
+
+    max_vol = max(volumes) if any(v > 0 for v in volumes) else 1.0
+    max_book_qty = max((lvl[1] for lvl in (orderbook["bids"] + orderbook["asks"])), default=1.0) or 1.0
+
+    # Historical candle liquidity memory along high/low zones
+    for c_idx in range(cols):
+        r_lo = max(0, min(rows - 1, int((lows[c_idx] - price_min) / y_step)))
+        r_hi = max(0, min(rows - 1, int((highs[c_idx] - price_min) / y_step)))
+        intensity = min(0.75, 0.12 + 0.55 * (volumes[c_idx] / max_vol)) if max_vol > 0 else 0.2
+        for r_idx in range(r_lo, r_hi + 1):
+            matrix[r_idx * cols + c_idx] = round(max(matrix[r_idx * cols + c_idx], intensity * 0.45), 4)
+
+    # Active L2/SMC resting bid/ask depth walls projected over recent window
+    proj_start = max(0, cols - min(24, cols))
+    for price_lvl, qty in (orderbook["bids"] + orderbook["asks"]):
+        r_idx = int((price_lvl - price_min) / y_step)
+        if 0 <= r_idx < rows:
+            wall_val = min(1.0, 0.25 + 0.75 * (qty / max_book_qty))
+            for c_idx in range(proj_start, cols):
+                fade = 0.45 + 0.55 * ((c_idx - proj_start + 1) / max(cols - proj_start, 1))
+                cell_idx = r_idx * cols + c_idx
+                matrix[cell_idx] = round(max(matrix[cell_idx], wall_val * fade), 4)
+
+    pending_orders: List[Dict[str, Any]] = []
+    if user is not None:
+        pending_rows = (
+            db.query(PaperTrade)
+            .filter(
+                PaperTrade.user_id == user.id,
+                PaperTrade.symbol == clean_sym,
+                PaperTrade.status == "PENDING_LIMIT",
+            )
+            .order_by(PaperTrade.id.desc())
+            .limit(10)
+            .all()
+        )
+        for pr in pending_rows:
+            pending_orders.append({
+                "id": pr.id,
+                "order_type": pr.order_type or "LIMIT",
+                "direction": pr.direction,
+                "limit_price": float(pr.limit_price) if pr.limit_price is not None else float(pr.entry_price),
+                "sl_price": float(pr.stop_loss),
+                "tp1_price": float(pr.take_profit_1),
+            })
+
+    return {
+        "success": True,
+        "symbol": clean_sym,
+        "timeframe": clean_tf,
+        "candle_source": candle_source,
+        "depth_source": orderbook["depth_source"],
+        "interval_seconds": interval_seconds,
+        "decimals": decimals,
+        "klines": {
+            "timestamps": timestamps,
+            "opens": opens,
+            "highs": highs,
+            "lows": lows,
+            "closes": closes,
+            "volumes": volumes,
+        },
+        "heatmap": {
+            "rows": rows,
+            "cols": cols,
+            "time_start": time_start,
+            "x_step": x_step,
+            "price_min": round(price_min, max(decimals + 2, 4)),
+            "y_step": round(y_step, max(decimals + 4, 6)),
+            "data": matrix,
+        },
+        "orderbook": orderbook,
+        "pending_limit_orders": pending_orders,
     }

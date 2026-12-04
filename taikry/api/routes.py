@@ -228,19 +228,32 @@ def run_market_analysis(
     elif isinstance(zyrox_session, str) and zyrox_session:
         token = zyrox_session.strip()
 
+    usage_record_id = None
     if token:
         from taikry.database.session import SessionLocal
         from taikry.saas.auth_service import authenticate_session
-        from taikry.saas.entitlement_service import check_and_consume_quota
+        from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement
+        from taikry.saas.plan_service import check_ai_provider_access
+        from taikry.saas.security import has_role
         db = SessionLocal()
         try:
             user = authenticate_session(db, token)
             if not user:
                 raise HTTPException(status_code=401, detail="Session expired or invalid. Please sign in again.")
             user_id = user.id
-            allowed, reason, _ = check_and_consume_quota(db, user.id, "standard_scan", symbol=req.symbol)
+            ent_preview = get_user_entitlement(db, user.id)
+            role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
+            prov_ok, prov_reason, _ = check_ai_provider_access(
+                (ent_preview.get("plan") or {}).get("id"), req.llm_provider, role=role_tag
+            )
+            if not prov_ok:
+                raise HTTPException(status_code=403, detail=prov_reason)
+            allowed, reason, quota_ent = check_and_consume_quota(
+                db, user.id, "standard_scan", symbol=req.symbol, model_used=req.llm_provider
+            )
             if not allowed:
                 raise HTTPException(status_code=403, detail=reason)
+            usage_record_id = quota_ent.get("usage_record_id")
         finally:
             db.close()
 
@@ -264,6 +277,29 @@ def run_market_analysis(
         user_id=user_id,
         trade_style=req.trade_style or "INTRADAY",
     )
+    if usage_record_id and isinstance(res, dict):
+        try:
+            from taikry.database.session import SessionLocal
+            from taikry.saas.entitlement_service import finalize_ai_usage_telemetry
+            sa = res.get("smart_analysis") or {}
+            llm_meta = sa.get("llm_meta") or {}
+            model_used = llm_meta.get("model") or llm_meta.get("provider") or req.llm_provider
+            comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
+            p_len = 2200 if llm_meta.get("llm_call_made") else 0
+            db_t = SessionLocal()
+            try:
+                finalize_ai_usage_telemetry(
+                    db_t,
+                    usage_record_id=usage_record_id,
+                    model_used=model_used,
+                    tokens_used=int(llm_meta.get("tokens_used") or 0),
+                    prompt_chars=p_len,
+                    completion_chars=comp_len if llm_meta.get("llm_call_made") else 0,
+                )
+            finally:
+                db_t.close()
+        except Exception:
+            pass
     return res
 
 
@@ -303,8 +339,11 @@ def chat_ai_endpoint(
 
     from taikry.database.session import SessionLocal
     from taikry.saas.auth_service import authenticate_session
-    from taikry.saas.entitlement_service import check_and_consume_quota
+    from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement, finalize_ai_usage_telemetry
+    from taikry.saas.plan_service import check_ai_provider_access
+    from taikry.saas.security import has_role
     db = SessionLocal()
+    usage_record_id = None
     try:
         user = authenticate_session(db, token)
         if not user:
@@ -317,9 +356,19 @@ def chat_ai_endpoint(
                 status_code=403,
                 detail="Account is deactivated or suspended. Please contact support."
             )
-        allowed, reason, _ = check_and_consume_quota(db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD")
+        ent_preview = get_user_entitlement(db, user.id)
+        role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
+        prov_ok, prov_reason, _ = check_ai_provider_access(
+            (ent_preview.get("plan") or {}).get("id"), req.provider or "auto", role=role_tag
+        )
+        if not prov_ok:
+            raise HTTPException(status_code=403, detail=prov_reason)
+        allowed, reason, quota_ent = check_and_consume_quota(
+            db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD", model_used=req.provider or "auto"
+        )
         if not allowed:
             raise HTTPException(status_code=403, detail=reason)
+        usage_record_id = quota_ent.get("usage_record_id")
     finally:
         db.close()
 
@@ -335,6 +384,24 @@ def chat_ai_endpoint(
         image_base64=req.image_base64,
         history=[item.model_dump() for item in req.history[-8:]],
     )
+    if usage_record_id and isinstance(res, dict):
+        try:
+            sa = res.get("smart_analysis") or {}
+            comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
+            db_t = SessionLocal()
+            try:
+                finalize_ai_usage_telemetry(
+                    db_t,
+                    usage_record_id=usage_record_id,
+                    model_used=res.get("model") or res.get("provider"),
+                    tokens_used=int(res.get("tokens_used") or 0),
+                    prompt_chars=len(req.query) + 1800,
+                    completion_chars=comp_len,
+                )
+            finally:
+                db_t.close()
+        except Exception:
+            pass
     return res
 
 
@@ -359,8 +426,11 @@ async def chat_ai_stream_endpoint(
 
     from taikry.database.session import SessionLocal
     from taikry.saas.auth_service import authenticate_session
-    from taikry.saas.entitlement_service import check_and_consume_quota
+    from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement, finalize_ai_usage_telemetry
+    from taikry.saas.plan_service import check_ai_provider_access
+    from taikry.saas.security import has_role
     db = SessionLocal()
+    usage_record_id = None
     try:
         user = authenticate_session(db, token)
         if not user:
@@ -373,9 +443,19 @@ async def chat_ai_stream_endpoint(
                 status_code=403,
                 detail="Account is deactivated or suspended. Please contact support."
             )
-        allowed, reason, _ = check_and_consume_quota(db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD")
+        ent_preview = get_user_entitlement(db, user.id)
+        role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
+        prov_ok, prov_reason, _ = check_ai_provider_access(
+            (ent_preview.get("plan") or {}).get("id"), req.provider or "auto", role=role_tag
+        )
+        if not prov_ok:
+            raise HTTPException(status_code=403, detail=prov_reason)
+        allowed, reason, quota_ent = check_and_consume_quota(
+            db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD", model_used=req.provider or "auto"
+        )
         if not allowed:
             raise HTTPException(status_code=403, detail=reason)
+        usage_record_id = quota_ent.get("usage_record_id")
     finally:
         db.close()
 
@@ -423,6 +503,24 @@ async def chat_ai_stream_endpoint(
                 image_base64=req.image_base64,
                 history=[item.model_dump() for item in req.history[-8:]],
             )
+            if usage_record_id and isinstance(res, dict):
+                try:
+                    sa = res.get("smart_analysis") or {}
+                    comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
+                    db_t = SessionLocal()
+                    try:
+                        finalize_ai_usage_telemetry(
+                            db_t,
+                            usage_record_id=usage_record_id,
+                            model_used=res.get("model") or res.get("provider"),
+                            tokens_used=int(res.get("tokens_used") or 0),
+                            prompt_chars=len(req.query) + 1800,
+                            completion_chars=comp_len,
+                        )
+                    finally:
+                        db_t.close()
+                except Exception:
+                    pass
 
             # 6. Final Result Event
             yield f"event: result\ndata: {json.dumps(res)}\n\n"
@@ -3516,19 +3614,21 @@ def execute_deep_multiagent_analysis(
     elif isinstance(zyrox_session, str) and zyrox_session:
         token = zyrox_session.strip()
 
+    usage_record_id = None
     if token:
         db = SessionLocal()
         try:
             user = authenticate_session(db, token)
             if not user:
                 raise HTTPException(status_code=401, detail="Session expired or invalid. Please sign in again.")
-            allowed, reason, _ = check_and_consume_quota(db, user.id, "deep_analysis", symbol=payload.symbol)
+            allowed, reason, quota_ent = check_and_consume_quota(
+                db, user.id, "deep_analysis", symbol=payload.symbol, model_used="7_agent_deep_analysis"
+            )
             if not allowed:
                 raise HTTPException(status_code=403, detail=reason)
+            usage_record_id = quota_ent.get("usage_record_id")
         finally:
             db.close()
-
-
 
     try:
         trace = multi_agent_orchestrator.run_deep_analysis(
@@ -3536,7 +3636,24 @@ def execute_deep_multiagent_analysis(
             account_equity=payload.account_equity or INITIAL_PAPER_BALANCE,
             force_fresh=payload.force_fresh or False
         )
-        return trace.model_dump()
+        dumped = trace.model_dump()
+        if usage_record_id:
+            try:
+                from taikry.saas.entitlement_service import finalize_ai_usage_telemetry
+                db_t = SessionLocal()
+                try:
+                    finalize_ai_usage_telemetry(
+                        db_t,
+                        usage_record_id=usage_record_id,
+                        model_used="7_agent_deep_analysis",
+                        prompt_chars=2400,
+                        completion_chars=len(str(dumped.get("final_synthesis") or "")),
+                    )
+                finally:
+                    db_t.close()
+            except Exception:
+                pass
+        return dumped
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Deep analysis failed: {str(e)}")
 

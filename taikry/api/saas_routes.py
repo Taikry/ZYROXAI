@@ -60,6 +60,7 @@ from taikry.saas import (
     get_all_plans,
     get_user_entitlement,
     calculate_checkout_quote,
+    recommend_best_plan,
     generate_referral_code_for_user,
     run_subscription_lifecycle_sweep,
     generate_telegram_linking_token,
@@ -261,6 +262,26 @@ class UserPaperTradeCreateRequest(BaseModel):
     risk_percentage: Optional[float] = Field(default=None, gt=0, le=MAX_RISK_PER_TRADE_PERCENT)
 
 
+class UserLimitOrderCreateRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20)
+    order_type: str = Field(..., pattern="^(BUY_LIMIT|SELL_LIMIT|buy_limit|sell_limit)$")
+    limit_price: float = Field(..., gt=0)
+    stop_loss: float = Field(..., gt=0)
+    take_profit_1: float = Field(..., gt=0)
+    take_profit_2: Optional[float] = Field(default=None, gt=0)
+    risk_percentage: Optional[float] = Field(default=None, gt=0, le=MAX_RISK_PER_TRADE_PERCENT)
+    expiry_hours: Optional[int] = Field(default=24, ge=1, le=168)
+    ai_rationale: Optional[str] = Field(default=None, max_length=500)
+
+
+class LimitOrderProposeRequest(BaseModel):
+    symbol: str = Field(default="XAUUSD", min_length=1, max_length=20)
+    timeframe: Optional[str] = Field(default="M15", max_length=10)
+    direction_hint: Optional[str] = Field(default=None, max_length=20)
+    risk_percentage: Optional[float] = Field(default=None, gt=0, le=MAX_RISK_PER_TRADE_PERCENT)
+    expiry_hours: Optional[int] = Field(default=24, ge=1, le=168)
+
+
 class UserPaperTradeJournalUpdate(BaseModel):
     notes: str = Field(default="", max_length=5000)
     tags: List[str] = Field(default_factory=list, max_length=12)
@@ -320,7 +341,7 @@ def get_my_paper_trades(
 
     owned_open = db.query(PaperTrade).filter(
         PaperTrade.user_id == user.id,
-        PaperTrade.status == "OPEN",
+        PaperTrade.status.in_(["OPEN", "PENDING_LIMIT"]),
     ).all()
     quote_by_symbol: Dict[str, Dict[str, Any]] = {}
     fresh_prices: Dict[str, float] = {}
@@ -356,7 +377,8 @@ def get_my_paper_trades(
                 "fresh": False,
             }
 
-    # Evaluate only this user's open trades. Stale or synthetic quotes never close a trade.
+    # Evaluate pending limit orders for fills/expiration FIRST, then active TP/SL exits.
+    fill_events = paper_trading_engine.evaluate_pending_orders(fresh_prices, user_id=user.id)
     closed_events = paper_trading_engine.update_open_trades(fresh_prices, user_id=user.id)
     if closed_events:
         from taikry.trading.paper_trade_alerts import dispatch_paper_trade_alert
@@ -368,6 +390,7 @@ def get_my_paper_trades(
         PaperTrade.user_id == user.id,
     ).order_by(PaperTrade.id.desc()).all()
     open_trades = [trade for trade in trades if trade.status == "OPEN"]
+    pending_limit_trades = [trade for trade in trades if trade.status == "PENDING_LIMIT"]
     closed_trades = [trade for trade in trades if trade.status == "CLOSED"]
     today_start = _user_day_start_utc(user)
     today_trades = [trade for trade in trades if trade.created_at and trade.created_at >= today_start]
@@ -385,10 +408,13 @@ def get_my_paper_trades(
 
     for trade in trades:
         quote = quote_by_symbol.get(trade.symbol, {})
-        live_price = quote.get("price") if trade.status == "OPEN" else None
+        live_price = quote.get("price") if trade.status in ("OPEN", "PENDING_LIMIT") else None
         unrealized_pnl = None
-        tp_sl_state = "CLOSED" if trade.status == "CLOSED" else "WAITING_FOR_FRESH_PRICE"
-        if live_price is not None:
+        if trade.status == "PENDING_LIMIT":
+            tp_sl_state = "PENDING_LIMIT"
+        else:
+            tp_sl_state = "CLOSED" if trade.status == "CLOSED" else "WAITING_FOR_FRESH_PRICE"
+        if live_price is not None and trade.status == "OPEN":
             cfg = get_symbol_config(trade.symbol)
             point_value = float(cfg.get("lot_size", 100))
             price_move = float(live_price) - float(trade.entry_price)
@@ -410,6 +436,11 @@ def get_my_paper_trades(
             "id": trade.id,
             "symbol": trade.symbol,
             "direction": trade.direction,
+            "order_type": getattr(trade, "order_type", "MARKET") or "MARKET",
+            "limit_price": getattr(trade, "limit_price", None),
+            "expires_at": trade.expires_at.isoformat() if getattr(trade, "expires_at", None) else None,
+            "filled_at": trade.filled_at.isoformat() if getattr(trade, "filled_at", None) else None,
+            "ai_rationale": getattr(trade, "ai_rationale", None) or "",
             "entry_price": trade.entry_price,
             "current_price": live_price,
             "quote_source": quote.get("source"),
@@ -450,6 +481,9 @@ def get_my_paper_trades(
     return {
         "account_summary": account,
         "trades": trade_rows,
+        "pending_orders": [row for row in trade_rows if row.get("status") == "PENDING_LIMIT"],
+        "pending_orders_count": len(pending_limit_trades),
+        "recent_fill_events": fill_events,
         "quotes": quote_by_symbol,
         "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
@@ -522,6 +556,220 @@ def open_my_paper_trade(
     if not result.get("success"):
         raise HTTPException(status_code=400, detail=result.get("reason", "Paper trade could not be opened."))
     return {"success": True, "paper_trade": result, "risk_assessment": assessment.dict()}
+
+
+@saas_router.post("/api/v1/me/paper-orders/ai-propose")
+def propose_ai_limit_order_endpoint(
+    payload: LimitOrderProposeRequest,
+    user: User = Depends(get_current_user),
+):
+    """Generates a chart-derived ICT/SMC AI Limit Order candidate for the trader's current symbol."""
+    from taikry.agents.limit_order_agent import limit_order_agent
+    from taikry.risk.service import risk_intelligence_service
+    from taikry.trading.paper_trading import paper_trading_engine
+
+    settings = risk_intelligence_service.get_user_risk_settings(user.id)
+    account = paper_trading_engine.get_account_summary(user_id=user.id)
+    risk_pct = float(payload.risk_percentage or settings.get("risk_per_trade_percent") or 0.5)
+    proposal = limit_order_agent.propose_limit_order(
+        symbol=payload.symbol,
+        timeframe=payload.timeframe or "M15",
+        direction_hint=payload.direction_hint,
+        equity=float(account.get("current_equity") or INITIAL_PAPER_BALANCE),
+        risk_percentage=risk_pct,
+        expiry_hours=int(payload.expiry_hours or 24),
+    )
+    return proposal
+
+
+@saas_router.post("/api/v1/me/paper-orders/limit")
+def create_my_limit_order_endpoint(
+    payload: UserLimitOrderCreateRequest,
+    user: User = Depends(get_current_user),
+):
+    """Places a pending paper BUY_LIMIT or SELL_LIMIT order after R:R and risk validation."""
+    from taikry.risk.service import risk_intelligence_service
+    from taikry.data.providers import market_data_engine
+    from taikry.trading.paper_trading import paper_trading_engine
+
+    symbol = payload.symbol.strip().upper()
+    otype = payload.order_type.upper()
+    direction = "BUY" if otype == "BUY_LIMIT" else "SELL"
+    settings = risk_intelligence_service.get_user_risk_settings(user.id)
+    eff_risk = float(payload.risk_percentage or settings.get("risk_per_trade_percent") or 0.5)
+
+    # Reject inverted live-fill limit prices if user accidentally places limit worse than market
+    quote = market_data_engine.get_verified_quote(symbol)
+    if quote and quote.get("price"):
+        spot = float(quote["price"])
+        if otype == "BUY_LIMIT" and payload.limit_price >= spot:
+            raise HTTPException(
+                status_code=400,
+                detail=f"BUY_LIMIT ({payload.limit_price}) must sit below current market price ({spot}).",
+            )
+        if otype == "SELL_LIMIT" and payload.limit_price <= spot:
+            raise HTTPException(
+                status_code=400,
+                detail=f"SELL_LIMIT ({payload.limit_price}) must sit above current market price ({spot}).",
+            )
+
+    res = paper_trading_engine.place_limit_order(
+        symbol=symbol,
+        order_type=otype,
+        limit_price=payload.limit_price,
+        stop_loss=payload.stop_loss,
+        take_profit_1=payload.take_profit_1,
+        take_profit_2=payload.take_profit_2,
+        risk_percentage=min(eff_risk, float(settings.get("max_risk_per_trade_percent", 2.0))),
+        expiry_hours=int(payload.expiry_hours or 24),
+        ai_rationale=payload.ai_rationale,
+        user_id=user.id,
+    )
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("reason", "Limit order could not be placed."))
+    return {"success": True, "order": res}
+
+
+@saas_router.delete("/api/v1/me/paper-orders/{trade_id}")
+@saas_router.post("/api/v1/me/paper-orders/{trade_id}/cancel")
+def cancel_my_limit_order_endpoint(
+    trade_id: int,
+    user: User = Depends(get_current_user),
+):
+    """Cancels an active PENDING_LIMIT order owned by the authenticated user."""
+    from taikry.trading.paper_trading import paper_trading_engine
+
+    res = paper_trading_engine.cancel_pending_order(trade_id=trade_id, user_id=user.id)
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("reason", "Could not cancel pending order."))
+    return res
+
+
+@saas_router.get("/api/v1/agents/tab-overview")
+def get_ai_agent_tab_overview(
+    symbol: str = "XAUUSD",
+    timeframe: str = "M15",
+    user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    """
+    Aggregated telemetry payload for the Dashboard 'AI Agents' Tab (#pane-cockpit-bot):
+      - Live verified spot quote & spread
+      - Multi-agent specialist snapshot (from cached/live registry)
+      - AI Limit Order Agent proposal for the active symbol
+      - Signed-in trader's pending limit orders, open trades, & AI routing tier
+    """
+    from taikry.agents.consensus_engine import _ANALYSIS_CACHE
+    from taikry.agents.limit_order_agent import limit_order_agent
+    from taikry.agents.registry import agent_registry
+    from taikry.data.providers import market_data_engine
+    from taikry.trading.paper_trading import paper_trading_engine
+    from taikry.saas.entitlement_service import get_user_entitlement
+
+    sym = str(symbol or "XAUUSD").upper().replace("/", "").replace("-", "")
+    tf = str(timeframe or "M15").upper()
+
+    quote = market_data_engine.get_verified_quote(sym) or {}
+    spot_price = float(quote.get("price")) if quote.get("price") else None
+    spread_val = None
+    if quote.get("bid") and quote.get("ask"):
+        try:
+            spread_val = round(float(quote["ask"]) - float(quote["bid"]), 5)
+        except (TypeError, ValueError):
+            spread_val = None
+
+    equity = float(INITIAL_PAPER_BALANCE)
+    pending_orders: List[Dict[str, Any]] = []
+    paper_summary: Dict[str, Any] = {}
+    entitlements: Optional[Dict[str, Any]] = None
+
+    if user:
+        entitlements = get_user_entitlement(db, user.id)
+        if spot_price:
+            paper_trading_engine.evaluate_pending_orders({sym: spot_price}, user_id=user.id)
+        paper_summary = paper_trading_engine.get_account_summary(user_id=user.id)
+        equity = float(paper_summary.get("current_equity") or INITIAL_PAPER_BALANCE)
+        rows = (
+            db.query(PaperTrade)
+            .filter(PaperTrade.user_id == user.id, PaperTrade.status == "PENDING_LIMIT")
+            .order_by(PaperTrade.id.desc())
+            .all()
+        )
+        for t in rows:
+            pending_orders.append({
+                "id": t.id,
+                "symbol": t.symbol,
+                "direction": t.direction,
+                "order_type": getattr(t, "order_type", "BUY_LIMIT") or "BUY_LIMIT",
+                "limit_price": getattr(t, "limit_price", t.entry_price),
+                "stop_loss": t.stop_loss,
+                "take_profit_1": t.take_profit_1,
+                "take_profit_2": t.take_profit_2,
+                "lot_size": t.lot_size,
+                "risk_amount": t.risk_amount,
+                "expires_at": t.expires_at.isoformat() if getattr(t, "expires_at", None) else None,
+                "ai_rationale": getattr(t, "ai_rationale", "") or "",
+                "status": t.status,
+            })
+
+    limit_proposal = limit_order_agent.propose_limit_order(
+        symbol=sym,
+        timeframe=tf,
+        equity=equity,
+        current_price=spot_price,
+    )
+
+    fleet_summary = agent_registry.get_fleet_summary()
+    cached_entry = None
+    for k, val in list(_ANALYSIS_CACHE.items()):
+        if isinstance(k, str) and k.startswith(f"{sym}:") and isinstance(val, tuple) and len(val) == 2:
+            cached_entry = val[1]
+            break
+
+    specialist_signals: List[Dict[str, Any]] = []
+    if isinstance(cached_entry, dict):
+        ag_map = cached_entry.get("agents") or {}
+        for key, title in (
+            ("agent_1_technical", "Technical"),
+            ("agent_2_ict_smc", "ICT / SMC"),
+            ("agent_3_macro", "Macro News"),
+            ("agent_4_risk", "Risk Arbiter"),
+            ("agent_8_orderflow", "Order Flow"),
+            ("agent_9_fractal_mtf", "Fractal MTF"),
+            ("regime_detection_agent", "Regime"),
+            ("ml_forecast_agent", "ML Forecast"),
+        ):
+            item = ag_map.get(key) or {}
+            if isinstance(item, dict) and item:
+                specialist_signals.append({
+                    "id": key,
+                    "title": title,
+                    "bias": item.get("bias") or item.get("decision") or item.get("regime") or "NEUTRAL",
+                    "confidence": item.get("confidence") or item.get("confidence_score"),
+                })
+
+    return {
+        "symbol": sym,
+        "timeframe": tf,
+        "live_quote": {
+            "price": spot_price,
+            "bid": quote.get("bid"),
+            "ask": quote.get("ask"),
+            "spread": spread_val,
+            "source": quote.get("source"),
+            "fresh": bool(spot_price),
+        },
+        "fleet_summary": {
+            "total_agents": len(fleet_summary.get("agents") or []),
+            "agents": fleet_summary.get("agents") or [],
+            "specialist_signals": specialist_signals,
+        },
+        "ai_limit_proposal": limit_proposal,
+        "pending_limit_orders": pending_orders,
+        "account_paper_summary": paper_summary,
+        "ai_routing": (entitlements or {}).get("ai_routing"),
+        "smart_upgrade_hint": (entitlements or {}).get("smart_upgrade_hint"),
+    }
 
 
 @saas_router.put("/api/v1/me/paper-trades/{trade_id}/journal")
@@ -1584,6 +1832,58 @@ def get_my_entitlement_endpoint(user: User = Depends(get_current_user)):
         db.close()
 
 
+class PlanRecommendRequest(BaseModel):
+    daily_scans: Optional[int] = Field(default=None, ge=1, le=500)
+    needs_backtest: Optional[bool] = None
+    needs_debate: Optional[bool] = None
+    style: Optional[str] = None
+    billing_cycle: Optional[str] = "monthly"
+    currency: Optional[str] = "USD"
+    promo_code: Optional[str] = None
+
+
+@saas_router.post("/api/v1/plans/recommend")
+def recommend_plan_post_endpoint(
+    payload: PlanRecommendRequest,
+    user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Smart AI Plan Advisor: recommends best tier + runner-up with bilingual rationale and prorated USD/KHR quote."""
+    db = SessionLocal()
+    try:
+        return recommend_best_plan(
+            db=db,
+            user_id=user.id if user else None,
+            daily_scans=payload.daily_scans,
+            needs_backtest=payload.needs_backtest,
+            needs_debate=payload.needs_debate,
+            style=payload.style,
+            billing_cycle=payload.billing_cycle or "monthly",
+            currency=payload.currency or "USD",
+            promo_code=payload.promo_code,
+        )
+    finally:
+        db.close()
+
+
+@saas_router.get("/api/v1/plans/recommend")
+def recommend_plan_get_endpoint(
+    billing_cycle: str = "monthly",
+    currency: str = "USD",
+    user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Convenience telemetry-based recommendation for signed-in traders or default preview."""
+    db = SessionLocal()
+    try:
+        return recommend_best_plan(
+            db=db,
+            user_id=user.id if user else None,
+            billing_cycle=billing_cycle,
+            currency=currency,
+        )
+    finally:
+        db.close()
+
+
 # =============================================================================
 # 3. 14-DAY TRIAL ENDPOINTS (/api/v1/trials)
 # =============================================================================
@@ -2059,6 +2359,9 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                     "auto_renew": False
                 },
                 "quotas": entitlements.get("quotas", {}),
+                "ai_routing": entitlements.get("ai_routing", {}),
+                "allowed_ai_providers": entitlements.get("allowed_ai_providers", []),
+                "smart_upgrade_hint": entitlements.get("smart_upgrade_hint"),
                 "referral": referral_summary,
                 "invoices": inv_list
             }
@@ -2088,6 +2391,9 @@ def my_subscription_endpoint(user: User = Depends(get_current_user)):
                 "auto_renew": bool(sub.auto_renew)
             },
             "quotas": entitlements.get("quotas", {}),
+            "ai_routing": entitlements.get("ai_routing", {}),
+            "allowed_ai_providers": entitlements.get("allowed_ai_providers", []),
+            "smart_upgrade_hint": entitlements.get("smart_upgrade_hint"),
             "referral": referral_summary,
             "invoices": inv_list
         }

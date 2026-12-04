@@ -309,7 +309,7 @@ def get_user_entitlement(db: Session, user_id: int) -> Dict[str, Any]:
     )
     resets_in_seconds = max(0, int((next_utc_midnight - now_utc).total_seconds()))
 
-    return {
+    payload = {
         "user_id": user_id,
         "subscription_status": trial_status.get("status"),
         "is_active": trial_status.get("is_active", False),
@@ -347,8 +347,18 @@ def get_user_entitlement(db: Session, user_id: int) -> Dict[str, Any]:
             "quota_resets_at_utc": next_utc_midnight.isoformat(),
             "signal_quota_resets_at_utc": next_kh_midnight_utc.isoformat(),
             "resets_in_seconds": resets_in_seconds,
-        }
+        },
     }
+
+    from taikry.saas.plan_service import get_ai_routing_policy, compute_smart_upgrade_hint
+    from taikry.saas.security import has_role
+
+    ai_role = "admin" if has_role(db, user_id, ["super_admin", "admin"]) else "trader"
+    ai_policy = get_ai_routing_policy(plan.id, role=ai_role)
+    payload["ai_routing"] = ai_policy
+    payload["allowed_ai_providers"] = ai_policy["allowed_providers"]
+    payload["smart_upgrade_hint"] = compute_smart_upgrade_hint(payload)
+    return payload
 
 
 def check_feature_access(
@@ -429,6 +439,49 @@ def check_and_consume_quota(
     )
     db.add(record)
     db.commit()
+    db.refresh(record)
+    entitlements["usage_record_id"] = record.id
 
     return True, "Quota verified and recorded.", entitlements
+
+
+def finalize_ai_usage_telemetry(
+    db: Session,
+    usage_record_id: Optional[int],
+    model_used: Optional[str] = None,
+    tokens_used: int = 0,
+    cost_usd: Optional[float] = None,
+    prompt_chars: int = 0,
+    completion_chars: int = 0,
+) -> Optional[Dict[str, Any]]:
+    """
+    Updates a recorded AIUsageRecord after LLM execution completes so real
+    model name, token volume, and estimated AI cost are persisted for admin unit-economics telemetry.
+    """
+    if not usage_record_id:
+        return None
+    record = db.query(AIUsageRecord).filter(AIUsageRecord.id == int(usage_record_id)).first()
+    if not record:
+        return None
+
+    from taikry.saas.plan_service import estimate_llm_cost_usd
+
+    est_tokens, est_cost = estimate_llm_cost_usd(
+        model_used=model_used or record.model_used,
+        tokens_used=tokens_used,
+        prompt_chars=prompt_chars,
+        completion_chars=completion_chars,
+    )
+    if model_used:
+        record.model_used = str(model_used)[:100]
+    record.tokens_used = max(int(record.tokens_used or 0), int(est_tokens))
+    record.cost_usd = float(cost_usd) if cost_usd is not None else float(est_cost)
+    db.commit()
+    return {
+        "usage_record_id": record.id,
+        "model_used": record.model_used,
+        "tokens_used": record.tokens_used,
+        "cost_usd": record.cost_usd,
+    }
+
 

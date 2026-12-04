@@ -1002,34 +1002,117 @@
               </div>
             </div>
 
-            <!-- ================= SUBPANE 2: BOT ================= -->
+            <!-- ================= SUBPANE 2: BOT & LIMIT ORDER AI AGENT ================= -->
             <div class="cockpit-subpane" id="pane-cockpit-bot">
               <div class="cockpit-ai-header">
                 <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-bot"></use></svg></span>
-                <span class="ai-tag-title">Paper Trade Sentinel</span>
+                <span class="ai-tag-title" data-en="AI Agents &amp; Limit Order Sentinel" data-kh="ភ្នាក់ងារ AI និងប្រព័ន្ធ Limit Order">AI Agents &amp; Limit Order Sentinel</span>
               </div>
-              <div class="bot-overview-grid">
+              <div class="bot-overview-grid bot-overview-grid-4">
                 <div class="bot-metric-card">
-                  <div class="bot-metric-title">Trading Mode</div>
-                  <div class="bot-metric-val val-green">Paper simulated · risk limit configured per ticket</div>
+                  <div class="bot-metric-title" data-en="Trading Mode" data-kh="របៀបជួញដូរ">Trading Mode</div>
+                  <div class="bot-metric-val val-green" data-en="Paper · Limit + Market" data-kh="សាកល្បង · Limit &amp; Market">Paper · Limit + Market</div>
                 </div>
                 <div class="bot-metric-card">
-                  <div class="bot-metric-title">Daily Signal Quota</div>
+                  <div class="bot-metric-title" data-en="AI Fleet Health" data-kh="សុខភាពភ្នាក់ងារ AI">AI Fleet Health</div>
+                  <div class="bot-metric-val val-cyan" id="cockpit-bot-fleet">Loading fleet…</div>
+                </div>
+                <div class="bot-metric-card">
+                  <div class="bot-metric-title" data-en="Daily Signal Quota" data-kh="កូតាសញ្ញាប្រចាំថ្ងៃ">Daily Signal Quota</div>
                   <div class="bot-metric-val val-blue" id="cockpit-bot-quota">Not checked</div>
                 </div>
                 <div class="bot-metric-card">
-                  <div class="bot-metric-title">Active Positions</div>
+                  <div class="bot-metric-title" data-en="Open &amp; Limit Orders" data-kh="បញ្ជា Open និង Limit">Open &amp; Limit Orders</div>
                   <div class="bot-metric-val" id="cockpit-bot-open">Unavailable</div>
                 </div>
               </div>
-              <div class="bot-callout-box">
-                <p>💡 <b>Institutional AI Execution Rule:</b> No orders are filled during pre-news blackouts or if R:R is below 1:2.0.</p>
+
+              <!-- Live Specialist AI Signal Snapshot -->
+              <div class="agent-signals-grid" id="cockpit-agent-signals-grid" aria-live="polite"></div>
+
+              <!-- AI LIMIT ORDER ARCHITECT CARD -->
+              <div class="ai-limit-card" id="ai-limit-order-card">
+                <div class="ai-limit-head">
+                  <div class="ai-limit-title-group">
+                    <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-target"></use></svg></span>
+                    <span class="ai-limit-title" data-en="Limit Order AI Agent" data-kh="ភ្នាក់ងារ AI បង្កើត Limit Order">Limit Order AI Agent</span>
+                    <span class="ai-limit-zone-badge" id="lo-zone-badge">SMC Pullback</span>
+                  </div>
+                  <div class="ai-limit-head-right">
+                    <span class="ai-limit-spot-pill" id="lo-live-spot">Spot: --</span>
+                    <button type="button" class="btn btn-outline btn-xs" id="btn-ai-propose-limit" onclick="proposeAILimitOrder()">
+                      <svg class="zyrox-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg>
+                      <span data-en="AI Auto-Fill" data-kh="AI គណនាស្វ័យប្រវត្តិ">AI Auto-Fill</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="ai-limit-grid">
+                  <div class="ai-limit-field">
+                    <label for="lo-order-type" data-en="Order Type" data-kh="ប្រភេទបញ្ជា">Order Type</label>
+                    <select id="lo-order-type" class="settings-select select-compact" onchange="recalcLimitOrderMetrics()">
+                      <option value="BUY_LIMIT">BUY LIMIT</option>
+                      <option value="SELL_LIMIT">SELL LIMIT</option>
+                    </select>
+                  </div>
+                  <div class="ai-limit-field">
+                    <label for="lo-limit-price" data-en="Limit Entry" data-kh="តម្លៃរង់ចាំ Limit">Limit Entry</label>
+                    <input type="number" step="any" id="lo-limit-price" class="settings-input" oninput="recalcLimitOrderMetrics()">
+                  </div>
+                  <div class="ai-limit-field">
+                    <label for="lo-sl-price" data-en="Stop Loss" data-kh="កាត់ខាត (SL)">Stop Loss</label>
+                    <input type="number" step="any" id="lo-sl-price" class="settings-input" oninput="recalcLimitOrderMetrics()">
+                  </div>
+                  <div class="ai-limit-field">
+                    <label for="lo-tp1-price" data-en="Take Profit 1" data-kh="ចំណេញ TP1">Take Profit 1</label>
+                    <input type="number" step="any" id="lo-tp1-price" class="settings-input" oninput="recalcLimitOrderMetrics()">
+                  </div>
+                  <div class="ai-limit-field">
+                    <label for="lo-tp2-price" data-en="Take Profit 2" data-kh="ចំណេញ TP2">Take Profit 2</label>
+                    <input type="number" step="any" id="lo-tp2-price" class="settings-input" oninput="recalcLimitOrderMetrics()">
+                  </div>
+                  <div class="ai-limit-field">
+                    <label for="lo-expiry-hours" data-en="Expiry" data-kh="ផុតកំណត់">Expiry</label>
+                    <select id="lo-expiry-hours" class="settings-select select-compact">
+                      <option value="12">12h</option>
+                      <option value="24" selected>24h</option>
+                      <option value="48">48h</option>
+                      <option value="72">72h</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="ai-limit-metrics">
+                  <span><b data-en="R:R" data-kh="សមាមាត្រ R:R">R:R</b>: <strong id="lo-rr-display">--</strong></span>
+                  <span><b data-en="Distance" data-kh="ចម្ងាយពីថ្លៃផ្សារ">Distance</b>: <strong id="lo-distance-display">--</strong></span>
+                  <span><b data-en="Est. Lots" data-kh="ទំហំ Lots">Est. Lots</b>: <strong id="lo-lots-display">--</strong></span>
+                </div>
+                <div class="ai-limit-rationale" id="lo-rationale-text" data-en="Click AI Auto-Fill to scan unmitigated FVG / Order Block limit entry zones." data-kh="ចុច AI គណនាស្វ័យប្រវត្តិ ដើម្បីឱ្យ AI ស្វែងរកចំណុច Limit Entry ល្អបំផុតតាម FVG / Order Block។">Click AI Auto-Fill to scan unmitigated FVG / Order Block limit entry zones.</div>
+
                 <div class="bot-actions-row">
-                  <button class="btn btn-gold btn-sm" id="btn-cockpit-live-debate" onclick="runCockpitLiveDebate(event)">
+                  <button type="button" class="btn btn-gold btn-sm" id="btn-place-ai-limit" onclick="submitAILimitOrder(event)">
+                    <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-target"></use></svg>
+                    <span data-en="Place AI Limit Order" data-kh="ដាក់បញ្ជា AI Limit Order">Place AI Limit Order</span>
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="proposeAILimitOrder('BUY')">
+                    <span>BUY LIMIT</span>
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="proposeAILimitOrder('SELL')">
+                    <span>SELL LIMIT</span>
+                  </button>
+                </div>
+
+                <div class="pending-limit-list" id="cockpit-pending-limits-list"></div>
+              </div>
+
+              <div class="bot-callout-box">
+                <p data-en="Institutional AI Execution Rule: No orders are filled during pre-news blackouts or if R:R is below 1:2.0." data-kh="ច្បាប់ប្រតិបត្តិការ AI កម្រិតស្ថាប័ន៖ មិនអនុញ្ញាតឱ្យបើក ឬបំពេញបញ្ជាអំឡុងពេលព័ត៌មានធំ ឬ R:R ក្រោម 1:2.0 ឡើយ។">Institutional AI Execution Rule: No orders are filled during pre-news blackouts or if R:R is below 1:2.0.</p>
+                <div class="bot-actions-row">
+                  <button type="button" class="btn btn-gold btn-sm" id="btn-cockpit-live-debate" onclick="runCockpitLiveDebate(event)">
                     <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg>
                     <span id="t-cockpit-live-debate" data-en="Run Live Agent Debate" data-kh="ដំណើរការពិភាក្សាភ្នាក់ងារផ្ទាល់">Run Live Agent Debate</span>
                   </button>
-                  <button class="btn btn-outline btn-sm" onclick="showPlansModal()">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="showPlansModal()">
                     <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-crown"></use></svg>
                     <span data-en="Compare Plans &amp; Quota" data-kh="មើលគម្រោង និងកូតា">Compare Plans &amp; Quota</span>
                   </button>
@@ -1045,7 +1128,7 @@
               <!-- Multi-Agent Registry & Hybrid Model Router Telemetry HUD -->
               <div class="cockpit-ai-header cockpit-ai-header-spaced">
                 <span class="ai-lightning-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span>
-                <span class="ai-tag-title">Institutional Agent Registry & Model Router</span>
+                <span class="ai-tag-title" data-en="Institutional Agent Registry &amp; Model Router" data-kh="បញ្ជីភ្នាក់ងារ AI និង Model Router">Institutional Agent Registry &amp; Model Router</span>
               </div>
               <div class="registry-telemetry-container" id="registry-telemetry-container">
                 <div class="registry-telemetry-loading">Loading live agent registry telemetry...</div>

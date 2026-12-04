@@ -46,6 +46,7 @@ class PaperTradingEngine:
             trades = query.all()
             realized_pnl = sum(t.pnl for t in trades if t.status == "CLOSED")
             open_trades = [t for t in trades if t.status == "OPEN"]
+            pending_orders = [t for t in trades if t.status == "PENDING_LIMIT"]
 
             balance = round(self.initial_balance + realized_pnl, 2)
             # Floating PnL will be added when market prices are checked
@@ -57,7 +58,8 @@ class PaperTradingEngine:
                 "current_equity": equity,
                 "total_trades": len(trades),
                 "open_trades_count": len(open_trades),
-                "closed_trades_count": len(trades) - len(open_trades),
+                "pending_orders_count": len(pending_orders),
+                "closed_trades_count": len([t for t in trades if t.status == "CLOSED"]),
                 "realized_pnl": round(realized_pnl, 2),
                 "currency": "USD"
             }
@@ -324,6 +326,201 @@ class PaperTradingEngine:
                 db.commit()
 
             return closed_events
+        finally:
+            db.close()
+
+    def place_limit_order(
+        self,
+        symbol: str,
+        order_type: str,
+        limit_price: float,
+        stop_loss: float,
+        take_profit_1: float,
+        take_profit_2: Optional[float] = None,
+        risk_percentage: Optional[float] = None,
+        expiry_hours: int = 24,
+        ai_rationale: Optional[str] = None,
+        user_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Creates a pending simulated BUY_LIMIT or SELL_LIMIT order guarded by institutional risk limits."""
+        otype = str(order_type or "").upper().strip()
+        if otype not in ("BUY_LIMIT", "SELL_LIMIT"):
+            return {"success": False, "reason": "order_type must be BUY_LIMIT or SELL_LIMIT."}
+        direction = "BUY" if otype == "BUY_LIMIT" else "SELL"
+
+        try:
+            limit_price = float(limit_price)
+            stop_loss = float(stop_loss)
+            take_profit_1 = float(take_profit_1)
+            take_profit_2 = float(take_profit_2) if take_profit_2 is not None else None
+            effective_risk_pct = RISK_PER_TRADE_PERCENT if risk_percentage is None else float(risk_percentage)
+        except (TypeError, ValueError):
+            return {"success": False, "reason": "Limit price, stop-loss, take-profit, and risk must be valid numbers."}
+
+        numeric_levels = [limit_price, stop_loss, take_profit_1] + ([take_profit_2] if take_profit_2 is not None else [])
+        if not all(math.isfinite(level) and level > 0 for level in numeric_levels):
+            return {"success": False, "reason": "All supplied limit order price levels must be finite positive numbers."}
+        if not 0 < effective_risk_pct <= MAX_RISK_PER_TRADE_PERCENT:
+            return {"success": False, "reason": f"Risk percentage must be above 0 and at most {MAX_RISK_PER_TRADE_PERCENT:g}%."}
+        if (direction == "BUY" and not stop_loss < limit_price < take_profit_1) or (
+            direction == "SELL" and not stop_loss > limit_price > take_profit_1
+        ):
+            return {"success": False, "reason": f"Stop-loss, limit price, and take-profit levels do not match {otype}."}
+        configured_rr = abs(take_profit_1 - limit_price) / abs(limit_price - stop_loss)
+        if configured_rr < MIN_RISK_REWARD_RATIO:
+            return {
+                "success": False,
+                "reason": f"Limit order R:R is 1:{configured_rr:.2f}, below minimum 1:{MIN_RISK_REWARD_RATIO:g}.",
+            }
+        if not self.check_daily_loss_limit(user_id=user_id):
+            return {"success": False, "reason": f"Daily loss limit ({MAX_DAILY_LOSS_PERCENT}%) breached."}
+
+        cfg = get_symbol_config(symbol)
+        decimals = cfg.get("decimals", 2)
+        lot_size_multiplier = cfg.get("lot_size", 100)
+
+        db = SessionLocal()
+        try:
+            active_q = db.query(PaperTrade).filter(PaperTrade.status.in_(["OPEN", "PENDING_LIMIT"]))
+            if user_id is not None:
+                active_q = active_q.filter(PaperTrade.user_id == user_id)
+            else:
+                active_q = active_q.filter(PaperTrade.user_id.is_(None))
+            if active_q.count() >= MAX_SIMULTANEOUS_POSITIONS:
+                return {
+                    "success": False,
+                    "reason": f"Maximum combined open/pending position limit ({MAX_SIMULTANEOUS_POSITIONS}) reached.",
+                }
+
+            account = self.get_account_summary(user_id=user_id)
+            current_balance = account["current_balance"]
+            risk_pts = abs(limit_price - stop_loss)
+            raw_lots = (current_balance * (effective_risk_pct / 100.0)) / (risk_pts * lot_size_multiplier)
+            if raw_lots < 0.01:
+                return {"success": False, "reason": "Minimum supported position size would exceed risk cap."}
+            calculated_lots = min(10.0, math.floor(raw_lots * 100) / 100.0)
+            actual_risk_dollars = risk_pts * lot_size_multiplier * calculated_lots
+            est_commission = round(COMMISSION_PER_LOT * calculated_lots, 2)
+
+            now_utc = datetime.datetime.utcnow()
+            expires_at = now_utc + datetime.timedelta(hours=max(1, min(168, int(expiry_hours or 24))))
+
+            trade = PaperTrade(
+                user_id=user_id,
+                symbol=symbol.strip().upper(),
+                direction=direction,
+                order_type=otype,
+                limit_price=round(limit_price, decimals),
+                entry_price=round(limit_price, decimals),
+                stop_loss=round(stop_loss, decimals),
+                take_profit_1=round(take_profit_1, decimals),
+                take_profit_2=round(take_profit_2, decimals) if take_profit_2 else None,
+                lot_size=calculated_lots,
+                risk_amount=round(actual_risk_dollars, 2),
+                balance_before=current_balance,
+                status="PENDING_LIMIT",
+                expires_at=expires_at,
+                ai_rationale=ai_rationale,
+                trade_log={
+                    "order_type": otype,
+                    "limit_price": round(limit_price, decimals),
+                    "commission_usd": est_commission,
+                    "placed_at": now_utc.isoformat(),
+                    "expiry_hours": int(expiry_hours or 24),
+                },
+            )
+            db.add(trade)
+            db.commit()
+            db.refresh(trade)
+            return {
+                "success": True,
+                "trade_id": trade.id,
+                "symbol": trade.symbol,
+                "direction": trade.direction,
+                "order_type": trade.order_type,
+                "limit_price": trade.limit_price,
+                "stop_loss": trade.stop_loss,
+                "take_profit_1": trade.take_profit_1,
+                "take_profit_2": trade.take_profit_2,
+                "lot_size": trade.lot_size,
+                "risk_amount": trade.risk_amount,
+                "rr_ratio": round(configured_rr, 2),
+                "expires_at": trade.expires_at.isoformat() if trade.expires_at else None,
+                "ai_rationale": trade.ai_rationale,
+                "status": "PENDING_LIMIT",
+            }
+        finally:
+            db.close()
+
+    def cancel_pending_order(self, trade_id: int, user_id: Optional[int] = None) -> Dict[str, Any]:
+        """Cancels an unfilled PENDING_LIMIT order cleanly."""
+        db = SessionLocal()
+        try:
+            q = db.query(PaperTrade).filter(PaperTrade.id == int(trade_id))
+            if user_id is not None:
+                q = q.filter(PaperTrade.user_id == user_id)
+            trade = q.first()
+            if not trade:
+                return {"success": False, "reason": "Pending limit order not found."}
+            if trade.status != "PENDING_LIMIT":
+                return {"success": False, "reason": f"Order #{trade_id} is already {trade.status}."}
+            trade.status = "CANCELLED"
+            trade.exit_reason = "USER_CANCELLED"
+            trade.exit_time = datetime.datetime.utcnow()
+            db.commit()
+            return {"success": True, "trade_id": trade.id, "status": "CANCELLED"}
+        finally:
+            db.close()
+
+    def evaluate_pending_orders(
+        self,
+        current_prices: Dict[str, float],
+        user_id: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Checks PENDING_LIMIT orders against fresh prices for fills and expirations."""
+        events: List[Dict[str, Any]] = []
+        now_utc = datetime.datetime.utcnow()
+        db = SessionLocal()
+        try:
+            q = db.query(PaperTrade).filter(PaperTrade.status == "PENDING_LIMIT")
+            if user_id is not None:
+                q = q.filter(PaperTrade.user_id == user_id)
+            pending = q.all()
+            dirty = False
+            for t in pending:
+                if t.expires_at and t.expires_at <= now_utc:
+                    t.status = "EXPIRED"
+                    t.exit_reason = "LIMIT_EXPIRED"
+                    t.exit_time = now_utc
+                    dirty = True
+                    events.append({"trade_id": t.id, "symbol": t.symbol, "event": "EXPIRED"})
+                    continue
+
+                price = current_prices.get(t.symbol)
+                limit_px = t.limit_price or t.entry_price
+                if not price or price <= 0 or not limit_px or limit_px <= 0:
+                    continue
+
+                otype = str(getattr(t, "order_type", None) or ("BUY_LIMIT" if t.direction == "BUY" else "SELL_LIMIT")).upper()
+                should_fill = (otype == "BUY_LIMIT" and price <= limit_px) or (otype == "SELL_LIMIT" and price >= limit_px)
+                if should_fill:
+                    cfg = get_symbol_config(t.symbol)
+                    decimals = cfg.get("decimals", 2)
+                    t.status = "OPEN"
+                    t.entry_price = round(float(limit_px), decimals)
+                    t.filled_at = now_utc
+                    dirty = True
+                    events.append({
+                        "trade_id": t.id,
+                        "symbol": t.symbol,
+                        "direction": t.direction,
+                        "order_type": otype,
+                        "fill_price": t.entry_price,
+                        "event": "FILLED",
+                    })
+            if dirty:
+                db.commit()
+            return events
         finally:
             db.close()
 

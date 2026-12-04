@@ -206,16 +206,74 @@ def admin_override_user_subscription(
 
 
 def admin_get_analytics_summary(db: Session) -> Dict[str, Any]:
-    """Computes aggregate SaaS metrics and token usage."""
+    """Computes aggregate SaaS metrics, token usage, AI spend vs verified revenue margin, and per-tier economics."""
+    from taikry.database.models import PaymentInvoice
+    from taikry.saas.plan_service import get_khr_exchange_rate
+
     total_users = db.query(func.count(User.id)).filter(User.deleted_at == None).scalar() or 0
     active_trials = db.query(func.count(UserSubscription.id)).filter(UserSubscription.status == "trial_active").scalar() or 0
     paid_subs = db.query(func.count(UserSubscription.id)).filter(UserSubscription.status == "active_paid").scalar() or 0
     open_tickets = db.query(func.count(SupportTicket.id)).filter(SupportTicket.status == "OPEN").scalar() or 0
 
-    # Total AI Scans
+    # Total AI Scans & Cost
     total_scans = db.query(func.count(AIUsageRecord.id)).scalar() or 0
-    total_tokens = db.query(func.sum(AIUsageRecord.tokens_used)).scalar() or 0
-    total_cost = db.query(func.sum(AIUsageRecord.cost_usd)).scalar() or 0.0
+    total_tokens = int(db.query(func.sum(AIUsageRecord.tokens_used)).scalar() or 0)
+    total_cost = float(db.query(func.sum(AIUsageRecord.cost_usd)).scalar() or 0.0)
+
+    def _base_tier(plan_id: Optional[str]) -> str:
+        pid = str(plan_id or "free_trial").lower()
+        if pid.startswith("premium"):
+            return "premium"
+        if pid.startswith("pro"):
+            return "pro"
+        if pid.startswith("starter"):
+            return "starter"
+        return "free_trial"
+
+    fx = float(get_khr_exchange_rate() or 4050.0)
+    tier_econ: Dict[str, Dict[str, Any]] = {
+        t: {"tier": t, "active_users": 0, "ai_requests": 0, "ai_tokens": 0, "ai_cost_usd": 0.0, "verified_revenue_usd": 0.0}
+        for t in ("free_trial", "starter", "pro", "premium")
+    }
+
+    user_tier_map: Dict[int, str] = {}
+    for sub in db.query(UserSubscription).all():
+        bt = _base_tier(sub.plan_id)
+        user_tier_map[sub.user_id] = bt
+        if sub.status in ("active_paid", "trial_active", "grace_period"):
+            tier_econ[bt]["active_users"] += 1
+
+    verified_revenue_usd = 0.0
+    for inv in db.query(PaymentInvoice).filter(PaymentInvoice.status == "PAID").all():
+        amt = float(inv.amount or 0.0)
+        usd_val = (amt / fx) if str(inv.currency or "USD").upper() == "KHR" else amt
+        verified_revenue_usd += usd_val
+        bt = _base_tier(inv.plan_id)
+        tier_econ[bt]["verified_revenue_usd"] += usd_val
+
+    for uid, req_cnt, tok_sum, cost_sum in (
+        db.query(
+            AIUsageRecord.user_id,
+            func.count(AIUsageRecord.id),
+            func.sum(AIUsageRecord.tokens_used),
+            func.sum(AIUsageRecord.cost_usd),
+        )
+        .group_by(AIUsageRecord.user_id)
+        .all()
+    ):
+        bt = user_tier_map.get(uid, "free_trial")
+        tier_econ[bt]["ai_requests"] += int(req_cnt or 0)
+        tier_econ[bt]["ai_tokens"] += int(tok_sum or 0)
+        tier_econ[bt]["ai_cost_usd"] += float(cost_sum or 0.0)
+
+    for bucket in tier_econ.values():
+        bucket["ai_cost_usd"] = round(bucket["ai_cost_usd"], 4)
+        bucket["verified_revenue_usd"] = round(bucket["verified_revenue_usd"], 2)
+
+    verified_revenue_usd = round(verified_revenue_usd, 2)
+    est_cost_usd = round(total_cost, 4)
+    gross_margin_usd = round(verified_revenue_usd - est_cost_usd, 2)
+    gross_margin_pct = round(((verified_revenue_usd - est_cost_usd) / verified_revenue_usd) * 100.0, 1) if verified_revenue_usd > 0 else 0.0
 
     return {
         "total_users": total_users,
@@ -225,8 +283,15 @@ def admin_get_analytics_summary(db: Session) -> Dict[str, Any]:
         "ai_usage": {
             "total_requests": total_scans,
             "total_tokens_consumed": total_tokens,
-            "estimated_cost_usd": round(float(total_cost), 4)
-        }
+            "estimated_cost_usd": est_cost_usd,
+        },
+        "ai_margin_summary": {
+            "verified_revenue_usd": verified_revenue_usd,
+            "estimated_ai_cost_usd": est_cost_usd,
+            "gross_margin_usd": gross_margin_usd,
+            "gross_margin_pct": gross_margin_pct,
+        },
+        "tier_unit_economics": list(tier_econ.values()),
     }
 
 

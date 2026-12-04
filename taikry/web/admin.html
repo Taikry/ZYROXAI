@@ -47,9 +47,14 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      background: none;
+      background-clip: border-box;
+      -webkit-text-fill-color: currentColor;
+      color: var(--text-main);
     }
     .nav-brand-link {
-      color: inherit;
+      color: var(--text-main);
+      -webkit-text-fill-color: var(--text-main);
       text-decoration: none;
       display: flex;
       align-items: center;
@@ -77,6 +82,7 @@
     .badge-admin {
       background: rgba(59, 130, 246, 0.15);
       color: var(--brand-accent);
+      -webkit-text-fill-color: var(--brand-accent);
       border: 1px solid rgba(59, 130, 246, 0.3);
       font-size: 11px;
       font-weight: 700;
@@ -333,6 +339,14 @@
         <div class="metric-title" data-i18n="kpi_health">DB Engine Health</div>
         <div class="metric-value metric-val-db" id="val-db-health">ONLINE</div>
       </div>
+      <div class="metric-card">
+        <div class="metric-title" data-i18n="kpi_ai_spend">AI Spend / Requests</div>
+        <div class="metric-value" id="val-ai-spend">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-title" data-i18n="kpi_ai_margin">Revenue vs AI Margin</div>
+        <div class="metric-value metric-val-paid" id="val-ai-margin">—</div>
+      </div>
     </div>
 
     <nav class="admin-tabs">
@@ -472,6 +486,26 @@
           </tbody>
         </table>
       </div>
+      <div class="data-table-card promo-table-card">
+        <div class="table-toolbar">
+          <span class="table-toolbar-title" data-i18n="tier_econ_title">Tier AI Unit Economics (Revenue vs Token Spend)</span>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-i18n="econ_tier">Plan Tier</th>
+              <th data-i18n="econ_users">Active Traders</th>
+              <th data-i18n="econ_reqs">AI Requests</th>
+              <th data-i18n="econ_tokens">Tokens Consumed</th>
+              <th data-i18n="econ_cost">Est. AI Cost (USD)</th>
+              <th data-i18n="econ_rev">Verified Revenue (USD)</th>
+            </tr>
+          </thead>
+          <tbody id="tier-econ-table-body">
+            <tr><td colspan="6" class="table-empty-row">Loading tier unit economics...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- TAB 2: SIGNALS -->
@@ -580,7 +614,9 @@
           window.location.assign('/dashboard/');
           return;
         }
-        document.getElementById('admin-user-display').textContent = `${data.user.email} (${role.toUpperCase()})`;
+        const userDisplay = document.getElementById('admin-user-display');
+        userDisplay.textContent = `${data.user.email} (${role.toUpperCase()})`;
+        userDisplay.dataset.loaded = '1';
         if (roles.includes('super_admin') || role === 'super_admin') {
           document.getElementById('super-admin-link').style.display = 'inline-block';
         }
@@ -601,8 +637,28 @@
         if (anRes.ok) {
           const an = await anRes.json();
           document.getElementById('val-total-users').textContent = an.total_users ?? '—';
-          document.getElementById('val-paid-subs').textContent = an.active_paid_subscriptions ?? '0';
-          document.getElementById('val-open-tickets').textContent = an.open_tickets ?? '0';
+          document.getElementById('val-paid-subs').textContent = an.active_paid_subscriptions ?? an.paid_subscriptions ?? '0';
+          document.getElementById('val-open-tickets').textContent = an.open_support_tickets ?? an.open_tickets ?? '0';
+          const aiUsage = an.ai_usage || {};
+          const margin = an.ai_margin_summary || {};
+          const spendEl = document.getElementById('val-ai-spend');
+          if (spendEl) spendEl.textContent = `$${Number(aiUsage.estimated_cost_usd || 0).toFixed(4)} (${aiUsage.total_requests || 0})`;
+          const marginEl = document.getElementById('val-ai-margin');
+          if (marginEl) marginEl.textContent = `${Number(margin.gross_margin_pct || 0).toFixed(1)}% ($${Number(margin.gross_margin_usd || 0).toFixed(2)})`;
+          const econBody = document.getElementById('tier-econ-table-body');
+          const tiers = an.tier_unit_economics || [];
+          if (econBody && tiers.length) {
+            econBody.innerHTML = tiers.map(row => `
+              <tr>
+                <td><code>${row.tier}</code></td>
+                <td>${row.active_users ?? 0}</td>
+                <td>${row.ai_requests ?? 0}</td>
+                <td>${Number(row.ai_tokens || 0).toLocaleString()}</td>
+                <td>$${Number(row.ai_cost_usd || 0).toFixed(4)}</td>
+                <td><strong>$${Number(row.verified_revenue_usd || 0).toFixed(2)}</strong></td>
+              </tr>
+            `).join('');
+          }
         }
         if (sigRes.ok) {
           const sig = await sigRes.json();
@@ -810,7 +866,7 @@
                 <td>${p.redemptions_count || 0} / ${p.max_redemptions || '∞'}</td>
                 <td>${p.expires_at ? new Date(p.expires_at).toLocaleDateString() : 'Never'}</td>
                 <td><span class="badge-status ${p.is_active ? 'badge-active' : 'badge-suspended'}">${p.is_active ? 'ACTIVE' : 'PAUSED'}</span></td>
-                <td><button class="btn-action" onclick="togglePromoStatus(${p.id})">${p.is_active ? 'Pause' : 'Activate'}</button></td>
+                <td><button class="btn-action" onclick="togglePromoStatus(${p.id})">${p.is_active ? (adminLang === 'kh' ? 'ផ្អាក' : 'Pause') : (adminLang === 'kh' ? 'បើកដំណើរការ' : 'Activate')}</button></td>
               </tr>
             `).join('');
           }
@@ -1015,6 +1071,8 @@
         kpi_tickets: "Open Support Inquiries",
         kpi_signals: "Tracked Signal Lifecycles",
         kpi_health: "DB Engine Health",
+        kpi_ai_spend: "AI Spend / Requests",
+        kpi_ai_margin: "Revenue vs AI Margin",
         tab_users: "Traders & Accounts",
         tab_payments: "Bakong Payments",
         tab_signals: "Signals & Consensus",
@@ -1031,7 +1089,14 @@
         pay_open_billing: "Billing & Plans",
         pay_refresh: "Refresh Payments",
         promo_table_title: "Promo Codes & Campaign Discounts",
-        promo_new: "New Promo Code"
+        promo_new: "New Promo Code",
+        tier_econ_title: "Tier AI Unit Economics (Revenue vs Token Spend)",
+        econ_tier: "Plan Tier",
+        econ_users: "Active Traders",
+        econ_reqs: "AI Requests",
+        econ_tokens: "Tokens Consumed",
+        econ_cost: "Est. AI Cost (USD)",
+        econ_rev: "Verified Revenue (USD)"
       },
       kh: {
         verifying_session: "កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ...",
@@ -1042,6 +1107,8 @@
         kpi_tickets: "សំណើជំនួយកំពុងរង់ចាំ",
         kpi_signals: "ចំនួនសញ្ញាតាមដានសរុប",
         kpi_health: "សុខភាពប្រព័ន្ធទិន្នន័យ",
+        kpi_ai_spend: "ចំណាយ AI / សំណើ",
+        kpi_ai_margin: "អត្រាចំណេញធៀបថ្លៃ AI",
         tab_users: "គណនីអ្នកប្រើប្រាស់",
         tab_payments: "ការទូទាត់ Bakong KHQR",
         tab_signals: "សញ្ញា និងការវិភាគ AI",
@@ -1058,7 +1125,14 @@
         pay_open_billing: "វិក្កយបត្រ និងគម្រោង",
         pay_refresh: "ផ្ទុកទិន្នន័យឡើងវិញ",
         promo_table_title: "កូដបញ្ចុះតម្លៃ Promo",
-        promo_new: "បង្កើតកូដ Promo"
+        promo_new: "បង្កើតកូដ Promo",
+        tier_econ_title: "សេដ្ឋកិច្ច AI តាមគម្រោង (ចំណូល ធៀបនឹងចំណាយ Token)",
+        econ_tier: "កម្រិតគម្រោង",
+        econ_users: "សមាជិកសកម្ម",
+        econ_reqs: "ចំនួនសំណើ AI",
+        econ_tokens: "ចំនួន Token សរុប",
+        econ_cost: "ចំណាយ AI ប៉ាន់ស្មាន",
+        econ_rev: "ចំណូលផ្ទៀងផ្ទាត់ (USD)"
       }
     };
     let adminLang = localStorage.getItem("zyrox_lang") || "en";
@@ -1068,6 +1142,7 @@
       const dict = ADMIN_I18N[adminLang] || ADMIN_I18N.en;
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const key = el.getAttribute("data-i18n");
+        if (el.id === "admin-user-display" && el.dataset.loaded === "1") return;
         if (dict[key]) el.textContent = dict[key];
       });
       const btn = document.getElementById("admin-lang-label");

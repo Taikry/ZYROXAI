@@ -448,8 +448,8 @@ function toggleLanguage() {
     if (val) el.textContent = val;
   });
 
-  if (window.taikryChart) {
-    window.taikryChart.setLanguage(isKhmer ? "kh" : "en");
+  if (window.taikryChart && typeof window.taikryChart.setLanguage === "function") {
+    try { window.taikryChart.setLanguage(isKhmer ? "kh" : "en"); } catch (e) { console.warn("Chart language sync note:", e); }
   }
 
   const dict = isKhmer ? I18N.kh : I18N.en;
@@ -552,6 +552,15 @@ function toggleLanguage() {
       if (match) activeIdx = Math.max(0, parseInt(match[0], 10) - 1);
     }
     window.renderTutorialStep(activeIdx);
+  }
+  if (typeof syncLlmProviderOptionsByTier === "function" && lastEntitlementsPayload) {
+    syncLlmProviderOptionsByTier(lastEntitlementsPayload);
+  }
+  if (typeof renderCachedAccountQuota === "function" && lastProfileQuotaCache) {
+    renderCachedAccountQuota();
+  }
+  if (typeof renderCachedCockpitBotUI === "function" && lastCockpitBotOverview) {
+    renderCachedCockpitBotUI();
   }
 }
 
@@ -663,8 +672,14 @@ function selectSymbol(sym, tvSymbol, runAnalysis = true) {
     }
   });
 
-  if (window.taikryChart && window.taikryChart.currentEngineMode === "native") {
-    window.taikryChart.loadCandlesAndOverlays(sym, currentTimeframe);
+  if (window.taikryChart) {
+    if (window.taikryChart.currentEngineMode === "tv_cloud") {
+      window.taikryChart.currentSymbol = sym;
+      window.taikryChart.currentTimeframe = currentTimeframe;
+      window.taikryChart.renderTVCloudEmbed();
+    } else {
+      window.taikryChart.loadCandlesAndOverlays(sym, currentTimeframe);
+    }
   } else {
     loadTradingViewChart(tvSymbol, currentTimeframe);
   }
@@ -732,8 +747,14 @@ function switchTimeframe(tf, btn) {
   const asset = WATCHLIST.find(w => w.symbol === currentSymbol);
   const tvSym = asset ? asset.tv : (window.TAIKRY_TV_REFERENCE_SYMBOL || `OANDA:${currentSymbol}`);
 
-  if (window.taikryChart && window.taikryChart.currentEngineMode === "native") {
-    window.taikryChart.loadCandlesAndOverlays(currentSymbol, tf);
+  if (window.taikryChart) {
+    if (window.taikryChart.currentEngineMode === "tv_cloud") {
+      window.taikryChart.currentSymbol = currentSymbol;
+      window.taikryChart.currentTimeframe = tf;
+      window.taikryChart.renderTVCloudEmbed();
+    } else {
+      window.taikryChart.loadCandlesAndOverlays(currentSymbol, tf);
+    }
   } else {
     loadTradingViewChart(tvSym, tf);
   }
@@ -848,7 +869,12 @@ async function triggerScan() {
     });
     let data = {};
     try { data = await r.json(); } catch {}
-    if (!r.ok) throw new Error(data.detail || data.error || `Analysis request failed (${r.status})`);
+    if (!r.ok) {
+      if (r.status === 403 && typeof showSmartUpgradeNudge === "function") {
+        showSmartUpgradeNudge(data.detail || "Tier or quota limit reached.", null, "analyze_403");
+      }
+      throw new Error(data.detail || data.error || `Analysis request failed (${r.status})`);
+    }
     latestAnalysisData = data;
 
     const runtimeAgents = await pollAgentRuntimeActivity("COMPLETED", data.performance?.cached
@@ -961,7 +987,103 @@ async function triggerScan() {
   }
 }
 
+let lastEntitlementsPayload = null;
+let currentLockedAiProviders = {};
+let lastProfileQuotaCache = null;
+
+function _inferPlanFromMessage(msg, fallback = "pro") {
+  const m = String(msg || "").match(/\/billing\?plan=(starter|pro|premium)/i);
+  if (m && m[1]) return m[1].toLowerCase();
+  if (/premium|elite|ensemble/i.test(String(msg || ""))) return "premium";
+  if (/starter/i.test(String(msg || ""))) return "starter";
+  return fallback || "pro";
+}
+
+function showSmartUpgradeNudge(detailText, suggestedPlan = null, triggerKey = "quota") {
+  const targetPlan = suggestedPlan || _inferPlanFromMessage(detailText, "pro");
+  const billingHref = `/billing?plan=${encodeURIComponent(targetPlan)}`;
+  let box = document.getElementById("zyrox-smart-nudge");
+  if (!box) {
+    box = document.createElement("aside");
+    box.id = "zyrox-smart-nudge";
+    box.className = "zyrox-smart-nudge";
+    box.setAttribute("role", "status");
+    document.body.appendChild(box);
+  }
+  const titleText = isKhmer ? "ទីប្រឹក្សា AI ណែនាំដំឡើងគម្រោង" : "Smart Plan Upgrade Advisor";
+  const ctaText = isKhmer ? "មើលគម្រោង និងតម្លៃប្តូរ" : "View Plan & Prorated Price";
+  const closeText = isKhmer ? "បិទ" : "Dismiss";
+  box.replaceChildren();
+  const head = document.createElement("div");
+  head.className = "zyrox-nudge-head";
+  const hLabel = document.createElement("span");
+  hLabel.textContent = titleText;
+  const hPlan = document.createElement("span");
+  hPlan.textContent = targetPlan.toUpperCase();
+  head.append(hLabel, hPlan);
+
+  const body = document.createElement("div");
+  body.className = "zyrox-nudge-body";
+  body.textContent = String(detailText || "");
+
+  const actions = document.createElement("div");
+  actions.className = "zyrox-nudge-actions";
+  const cta = document.createElement("a");
+  cta.className = "zyrox-nudge-cta";
+  cta.href = billingHref;
+  cta.textContent = ctaText;
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "zyrox-nudge-dismiss";
+  dismiss.textContent = closeText;
+  dismiss.addEventListener("click", () => {
+    box.hidden = true;
+    try { sessionStorage.setItem(`zyrox_nudge_dismissed_${triggerKey}`, "1"); } catch {}
+  });
+  actions.append(cta, dismiss);
+  box.append(head, body, actions);
+  box.hidden = false;
+}
+
+function syncLlmProviderOptionsByTier(entitlements) {
+  lastEntitlementsPayload = entitlements || null;
+  const routing = entitlements?.ai_routing || {};
+  currentLockedAiProviders = routing.locked_providers || {};
+  const selectEl = document.getElementById("llm-provider-select");
+  if (!selectEl) return;
+  Array.from(selectEl.options).forEach((opt) => {
+    if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
+    const minTier = currentLockedAiProviders[opt.value];
+    if (minTier) {
+      const badge = minTier === "premium"
+        ? (isKhmer ? "សម្រាប់ Elite+" : "Elite+")
+        : (isKhmer ? "សម្រាប់ Pro+" : "Pro+");
+      opt.textContent = `${opt.dataset.baseLabel} (${badge})`;
+      opt.dataset.lockedTier = minTier;
+    } else {
+      opt.textContent = opt.dataset.baseLabel;
+      delete opt.dataset.lockedTier;
+    }
+  });
+  if (currentLockedAiProviders[currentLLMProvider]) {
+    currentLLMProvider = "auto";
+    selectEl.value = "auto";
+  }
+}
+
 function onLLMProviderChange(val) {
+  const lockedTier = currentLockedAiProviders[val];
+  if (lockedTier) {
+    const selectEl = document.getElementById("llm-provider-select");
+    if (selectEl) selectEl.value = currentLLMProvider || "auto";
+    const reqName = lockedTier === "premium" ? "Institutional Elite" : "Pro Trader";
+    const msg = isKhmer
+      ? `ម៉ាស៊ីន AI "${val}" ត្រូវការគម្រោង ${reqName} ឡើងទៅ។ សូមដំឡើងគម្រោងតាម Bakong KHQR ដើម្បីបើកប្រើប្រាស់។`
+      : `AI engine "${val}" requires the ${reqName} plan or higher. Upgrade via Bakong KHQR to unlock.`;
+    showSmartUpgradeNudge(msg, lockedTier, `provider_${val}`);
+    if (window.ZyroxToast) window.ZyroxToast.warning(isKhmer ? "មុខងារកម្រិតខ្ពស់" : "Tier Upgrade Required", msg);
+    return;
+  }
   currentLLMProvider = val;
   triggerScan();
 }
@@ -1933,7 +2055,10 @@ async function runBacktestAction(event) {
       body: JSON.stringify({ symbol: currentSymbol, timeframe: "M15", candle_limit: 120 })
     });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.detail || "Backtest request failed.");
+    if (!r.ok) {
+      if (r.status === 403) showSmartUpgradeNudge(data.detail || "Backtesting requires Starter Trader tier or higher.", "starter", "backtest_403");
+      throw new Error(data.detail || "Backtest request failed.");
+    }
 
     if (feedback) feedback.replaceChildren();
     if (winRateNode) winRateNode.innerText = data.win_rate_percent == null ? "—" : `${data.win_rate_percent}%`;
@@ -2043,6 +2168,10 @@ async function fetchAgentsDebate(symbol = "XAUUSD") {
   try {
     const res = await fetch(`${API_BASE}/api/v1/agents/debate?symbol=${encodeURIComponent(symbol)}&timeframe=M15`, { credentials: "include" });
     const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 403) showSmartUpgradeNudge(data.detail || "Multi-Agent Debate requires Pro Trader tier or higher.", "pro", "debate_403");
+      throw new Error(data.detail || `Debate HTTP ${res.status}`);
+    }
 
     if (chatStream && data.turns) {
       chatStream.innerHTML = "";
@@ -2350,13 +2479,151 @@ function switchCockpitTab(tabName, btn) {
   }
 }
 
+let lastCockpitBotOverview = null;
+let lastLimitOrderSpot = null;
+let lastLimitProposalMeta = null;
+
+function _formatOrderPrice(val, sym) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const s = String(sym || currentSymbol || "XAUUSD").toUpperCase();
+  const dec = s.includes("JPY") ? 3 : ((s.includes("XAU") || s.includes("BTC") || s.includes("ETH") || s.includes("SOL")) ? 2 : 5);
+  return n.toFixed(dec);
+}
+
+function recalcLimitOrderMetrics() {
+  const otype = String(document.getElementById("lo-order-type")?.value || "BUY_LIMIT").toUpperCase();
+  const limitPx = Number(document.getElementById("lo-limit-price")?.value);
+  const slPx = Number(document.getElementById("lo-sl-price")?.value);
+  const tp1Px = Number(document.getElementById("lo-tp1-price")?.value);
+  const rrEl = document.getElementById("lo-rr-display");
+  const distEl = document.getElementById("lo-distance-display");
+  const lotsEl = document.getElementById("lo-lots-display");
+
+  const valid = Number.isFinite(limitPx) && limitPx > 0 && Number.isFinite(slPx) && slPx > 0 && Number.isFinite(tp1Px) && tp1Px > 0 && Math.abs(limitPx - slPx) > 0;
+  const dirOk = valid && (otype === "BUY_LIMIT" ? (slPx < limitPx && limitPx < tp1Px) : (slPx > limitPx && limitPx > tp1Px));
+
+  if (rrEl) {
+    if (!valid) rrEl.textContent = "--";
+    else {
+      const rr = Math.abs(tp1Px - limitPx) / Math.abs(limitPx - slPx);
+      rrEl.textContent = dirOk ? `1:${rr.toFixed(2)}` : (isKhmer ? "ទិសដៅតម្លៃខុស" : "Invalid levels");
+    }
+  }
+  if (distEl) {
+    if (lastLimitOrderSpot && Number.isFinite(limitPx) && limitPx > 0) {
+      const diff = Math.abs(lastLimitOrderSpot - limitPx);
+      const pct = (diff / lastLimitOrderSpot) * 100;
+      distEl.textContent = `${diff.toFixed(2)} (${pct.toFixed(2)}%)`;
+    } else {
+      distEl.textContent = "--";
+    }
+  }
+  if (lotsEl && lastLimitProposalMeta?.recommended_lots != null && Number(lastLimitProposalMeta.limit_price) === limitPx) {
+    lotsEl.textContent = `${lastLimitProposalMeta.recommended_lots} lots`;
+  }
+}
+
+function applyLimitProposalToForm(prop) {
+  if (!prop || !prop.available) return;
+  lastLimitProposalMeta = prop;
+  if (prop.current_price) lastLimitOrderSpot = Number(prop.current_price);
+  const sym = prop.symbol || currentSymbol;
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el && val != null) el.value = val; };
+  setVal("lo-order-type", prop.order_type || "BUY_LIMIT");
+  setVal("lo-limit-price", _formatOrderPrice(prop.limit_price, sym));
+  setVal("lo-sl-price", _formatOrderPrice(prop.stop_loss, sym));
+  setVal("lo-tp1-price", _formatOrderPrice(prop.take_profit_1, sym));
+  setVal("lo-tp2-price", _formatOrderPrice(prop.take_profit_2, sym));
+
+  const spotBadge = document.getElementById("lo-live-spot");
+  if (spotBadge && prop.current_price) spotBadge.textContent = `Spot: ${_formatOrderPrice(prop.current_price, sym)}`;
+  const zoneBadge = document.getElementById("lo-zone-badge");
+  if (zoneBadge) zoneBadge.textContent = prop.zone_type || "SMC Zone";
+  const lotsEl = document.getElementById("lo-lots-display");
+  if (lotsEl) lotsEl.textContent = prop.recommended_lots != null ? `${prop.recommended_lots} lots` : "--";
+  const ratEl = document.getElementById("lo-rationale-text");
+  if (ratEl) ratEl.textContent = isKhmer ? (prop.rationale_kh || prop.rationale_en) : (prop.rationale_en || prop.rationale_kh);
+  recalcLimitOrderMetrics();
+}
+
+function renderPendingLimitOrdersList(orders) {
+  const host = document.getElementById("cockpit-pending-limits-list");
+  if (!host) return;
+  const rows = Array.isArray(orders) ? orders : [];
+  if (!rows.length) {
+    host.innerHTML = `<div class="pending-limit-meta">${isKhmer ? "មិនទាន់មានបញ្ជា Limit Order កំពុងរង់ចាំទេ។" : "No active pending limit orders in queue."}</div>`;
+    return;
+  }
+  host.innerHTML = rows.map(o => `
+    <div class="pending-limit-row">
+      <div class="pending-limit-info">
+        <div><strong>#${Number(o.id)} · ${escapeHtml(String(o.symbol || ""))} ${escapeHtml(String(o.order_type || "LIMIT"))}</strong> @ <b>${escapeHtml(String(o.limit_price ?? ""))}</b></div>
+        <div class="pending-limit-meta">SL ${escapeHtml(String(o.stop_loss ?? "--"))} · TP1 ${escapeHtml(String(o.take_profit_1 ?? "--"))} · ${escapeHtml(String(o.lot_size ?? "--"))} lots${o.ai_rationale ? ` · ${escapeHtml(String(o.ai_rationale).slice(0, 72))}` : ""}</div>
+      </div>
+      <button type="button" class="btn btn-outline btn-xs" onclick="cancelPendingLimitOrder(${Number(o.id)})">${isKhmer ? "បោះបង់" : "Cancel"}</button>
+    </div>
+  `).join("");
+}
+
+function renderCachedCockpitBotUI() {
+  const data = lastCockpitBotOverview;
+  if (!data) return;
+  const kh = typeof isKhmer !== "undefined" && isKhmer;
+  const fleetEl = document.getElementById("cockpit-bot-fleet");
+  if (fleetEl) {
+    const cnt = Number(data.fleet_summary?.total_agents || data.fleet_summary?.agents?.length || 0);
+    const sigCnt = Array.isArray(data.fleet_summary?.specialist_signals) ? data.fleet_summary.specialist_signals.length : 0;
+    fleetEl.textContent = kh
+      ? `${cnt || 14} Agents រួចរាល់${sigCnt ? ` · ${sigCnt} សញ្ញាបច្ចុប្បន្ន` : ""}`
+      : `${cnt || 14} Agents Ready${sigCnt ? ` · ${sigCnt} active reads` : ""}`;
+  }
+
+  const sigGrid = document.getElementById("cockpit-agent-signals-grid");
+  const sigs = data.fleet_summary?.specialist_signals || [];
+  if (sigGrid) {
+    if (!sigs.length) {
+      sigGrid.innerHTML = `<div class="pending-limit-meta">${kh ? "ចុច Analyze ដើម្បីផ្ទុកសញ្ញាលម្អិតពីភ្នាក់ងារ AI ទាំងអស់។" : "Run a market scan to populate live specialist agent signals."}</div>`;
+    } else {
+      sigGrid.innerHTML = sigs.map(s => {
+        const b = String(s.bias || "NEUTRAL").toUpperCase();
+        const cls = /BULL|BUY|LONG|APPROVE/.test(b) ? "is-bull" : (/BEAR|SELL|SHORT|REJECT|VETO/.test(b) ? "is-bear" : "");
+        const conf = s.confidence != null ? `${Math.round(Number(s.confidence))}%` : "";
+        return `
+          <div class="agent-signal-chip">
+            <div class="agent-signal-name">${escapeHtml(String(s.title || s.id))}</div>
+            <div class="agent-signal-val ${cls}"><span>${escapeHtml(b)}</span><span>${escapeHtml(conf)}</span></div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  const summary = data.account_paper_summary || {};
+  const openEl = document.getElementById("cockpit-bot-open");
+  if (openEl) {
+    if (summary.open_trades_count != null) {
+      const oc = Number(summary.open_trades_count || 0);
+      const pc = Number(summary.pending_orders_count || (data.pending_limit_orders || []).length || 0);
+      openEl.textContent = kh ? `${oc} កំពុងបើក · ${pc} Limit រង់ចាំ` : `${oc} Open · ${pc} Pending Limit(s)`;
+    } else {
+      openEl.textContent = kh ? "ចូលគណនីដើម្បីមើលបញ្ជា" : "Sign in to view orders";
+    }
+  }
+
+  if (data.ai_limit_proposal) applyLimitProposalToForm(data.ai_limit_proposal);
+  renderPendingLimitOrdersList(data.pending_limit_orders || []);
+}
+
 async function fetchCockpitBotData() {
   const symEl = document.getElementById("cockpit-debate-active-sym");
   if (symEl) symEl.innerText = currentSymbol;
+  const tfMap = { "5": "M5", "15": "M15", "60": "H1", "240": "H4", "D": "D1" };
+  const tf = tfMap[currentTimeframe] || "M15";
   try {
-    const [res, quotaRes] = await Promise.all([
-      fetch(`${API_BASE}/api/v1/me/paper-trades`),
-      fetch(`${API_BASE}/api/v1/xauusd/signals/daily-quota`)
+    const [tabRes, quotaRes] = await Promise.all([
+      fetch(`${API_BASE}/api/v1/agents/tab-overview?symbol=${encodeURIComponent(currentSymbol)}&timeframe=${encodeURIComponent(tf)}`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/v1/xauusd/signals/daily-quota`, { credentials: "include" })
     ]);
     const quotaEl = document.getElementById("cockpit-bot-quota");
     if (quotaEl) {
@@ -2364,25 +2631,122 @@ async function fetchCockpitBotData() {
         const quota = await quotaRes.json();
         const sent = quota.signals_reserved_or_sent_today ?? quota.signals_sent_today;
         const limit = quota.daily_hard_limit;
-        quotaEl.innerText = sent != null && limit != null ? `${sent} / ${limit} reserved or sent today` : "Unavailable";
+        quotaEl.innerText = sent != null && limit != null
+          ? (isKhmer ? `${sent} / ${limit} សញ្ញាថ្ងៃនេះ` : `${sent} / ${limit} reserved or sent today`)
+          : "Unavailable";
       } else {
         quotaEl.innerText = "Unavailable";
       }
     }
-    if (res.ok) {
-      const data = await res.json();
-      const openEl = document.getElementById("cockpit-bot-open");
-      if (openEl && data.account_summary) {
-        openEl.innerText = data.account_summary.open_trades_count != null
-          ? `${data.account_summary.open_trades_count} open paper position(s)`
-          : "Unavailable";
-      }
-    } else {
-      const openEl = document.getElementById("cockpit-bot-open");
-      if (openEl) openEl.innerText = "Sign in to view your paper positions";
+    if (tabRes.ok) {
+      lastCockpitBotOverview = await tabRes.json();
+      renderCachedCockpitBotUI();
+    }
+    if (typeof loadAgentRegistryStatus === "function") {
+      loadAgentRegistryStatus();
     }
   } catch (e) {
     console.warn("Bot data fetch error:", e);
+  }
+}
+
+async function proposeAILimitOrder(directionHint = null) {
+  const btn = document.getElementById("btn-ai-propose-limit");
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងគណនា…" : "Calculating…" });
+  const tfMap = { "5": "M5", "15": "M15", "60": "H1", "240": "H4", "D": "D1" };
+  const tf = tfMap[currentTimeframe] || "M15";
+  const exp = Number(document.getElementById("lo-expiry-hours")?.value || 24);
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/paper-orders/ai-propose`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: currentSymbol, timeframe: tf, direction_hint: directionHint, expiry_hours: exp })
+    });
+    if (res.status === 401) {
+      window.ZyroxToast?.warning(isKhmer ? "សូមចូលគណនី" : "Sign In Required", isKhmer ? "សូមចូលគណនីដើម្បីប្រើ AI Limit Order។" : "Please sign in to generate AI limit orders.");
+      return;
+    }
+    const prop = await res.json();
+    if (!res.ok) throw new Error(prop.detail || "Could not propose limit order");
+    if (!prop.available) {
+      window.ZyroxToast?.warning("Limit Zone Unavailable", prop.reason_en || "Insufficient price data.");
+      return;
+    }
+    applyLimitProposalToForm(prop);
+    window.ZyroxToast?.success(
+      isKhmer ? "AI បានគណនា Limit Order" : "AI Limit Order Ready",
+      isKhmer ? prop.rationale_kh : prop.rationale_en
+    );
+  } catch (err) {
+    window.ZyroxToast?.error("AI Limit Advisor", err.message);
+  } finally {
+    busy?.restore();
+  }
+}
+
+async function submitAILimitOrder(event) {
+  const btn = event?.currentTarget || document.getElementById("btn-place-ai-limit");
+  const busy = window.ZyroxUI?.ButtonLoader(btn, { label: isKhmer ? "កំពុងដាក់បញ្ជា…" : "Placing…" });
+  const orderType = String(document.getElementById("lo-order-type")?.value || "BUY_LIMIT").toUpperCase();
+  const limitPrice = Number(document.getElementById("lo-limit-price")?.value);
+  const stopLoss = Number(document.getElementById("lo-sl-price")?.value);
+  const tp1 = Number(document.getElementById("lo-tp1-price")?.value);
+  const tp2Raw = document.getElementById("lo-tp2-price")?.value;
+  const tp2 = tp2Raw ? Number(tp2Raw) : null;
+  const expiryHours = Number(document.getElementById("lo-expiry-hours")?.value || 24);
+  const riskPct = Number(localStorage.getItem("zyrox_risk_cap") || "0.5");
+  const rationale = document.getElementById("lo-rationale-text")?.textContent?.slice(0, 480) || "";
+
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/paper-orders/limit`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        symbol: currentSymbol,
+        order_type: orderType,
+        limit_price: limitPrice,
+        stop_loss: stopLoss,
+        take_profit_1: tp1,
+        take_profit_2: tp2 && tp2 > 0 ? tp2 : null,
+        risk_percentage: riskPct,
+        expiry_hours: expiryHours,
+        ai_rationale: rationale
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      window.ZyroxToast?.warning(isKhmer ? "សូមចូលគណនី" : "Sign In Required", isKhmer ? "សូមចូលគណនីជាមុនដើម្បីដាក់បញ្ជា Limit។" : "Sign in first to place a paper limit order.");
+      return;
+    }
+    if (!res.ok) throw new Error(data.detail || data.message || "Failed to place limit order");
+    window.ZyroxToast?.success(
+      isKhmer ? "បានដាក់បញ្ជា Limit Order" : "Limit Order Placed",
+      `${currentSymbol} ${orderType} @ ${limitPrice} (#${data.order?.trade_id || ""})`
+    );
+    await fetchCockpitBotData();
+    if (typeof fetchHealthAndPaper === "function") fetchHealthAndPaper();
+  } catch (err) {
+    window.ZyroxToast?.error(isKhmer ? "បរាជ័យក្នុងការដាក់បញ្ជា" : "Limit Order Error", err.message);
+  } finally {
+    busy?.restore();
+  }
+}
+
+async function cancelPendingLimitOrder(orderId) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/paper-orders/${encodeURIComponent(orderId)}`, {
+      method: "DELETE",
+      credentials: "include"
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Could not cancel order");
+    window.ZyroxToast?.success(isKhmer ? "បានបោះបង់បញ្ជា" : "Limit Order Cancelled", `#${orderId}`);
+    await fetchCockpitBotData();
+    if (typeof fetchHealthAndPaper === "function") fetchHealthAndPaper();
+  } catch (err) {
+    window.ZyroxToast?.error("Cancel Error", err.message);
   }
 }
 
@@ -2416,7 +2780,7 @@ async function fetchCockpitHistory() {
         return `
         <div class="history-item-row" onclick="openPaperTradeJournal(${Number(t.id)})" title="Click to view & edit journal reflections">
           <span class="history-sym">${escapeHtml(String(t.symbol || "N/A"))}</span>
-          <span class="history-dir ${t.direction === 'BUY' ? 'dir-buy' : 'dir-sell'}">${escapeHtml(String(t.direction || "N/A"))}</span>
+          <span class="history-dir ${t.direction === 'BUY' ? 'dir-buy' : 'dir-sell'}">${escapeHtml(String(t.order_type && t.order_type !== 'MARKET' ? t.order_type : (t.direction || "N/A")))}</span>
           <span class="history-price">${t.entry_price != null && Number.isFinite(Number(t.entry_price)) ? `$${Number(t.entry_price).toLocaleString()}` : "N/A"}</span>
           <span class="history-status ${t.status === 'CLOSED' ? 'status-pass' : 'status-pending'}">${escapeHtml(String(t.status || "N/A"))} (${result})</span>
           ${emotionIcon ? `<span style="font-size:11px" title="${escapeHtml(t.emotion_tag)}">${emotionIcon}</span>` : ''}
@@ -2477,6 +2841,13 @@ async function runCockpitLiveDebate(isRetry = false) {
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
+        if (res.status === 403) {
+          let detailMsg = errText;
+          try { detailMsg = JSON.parse(errText).detail || errText; } catch {}
+          showSmartUpgradeNudge(detailMsg || "Multi-Agent Debate requires Pro Trader tier or higher.", "pro", "cockpit_debate_403");
+          lastErr = new Error(detailMsg || `HTTP ${res.status}`);
+          break;
+        }
         throw new Error(`Server returned HTTP ${res.status}${errText ? ': ' + errText.slice(0, 80) : ''}`);
       }
       data = await res.json();
@@ -2690,6 +3061,29 @@ async function pollRealtimePrices() {
 
         if (window.taikryChart && window.taikryChart.currentEngineMode === "native") {
           window.taikryChart.updateRealtimeTick(p, activeData.volume || 0, activeData.timestamp);
+        } else if (
+          window.taikryChart &&
+          window.taikryChart.currentEngineMode === "orderbook_pro" &&
+          window.taikryChart.orderbookEngine &&
+          window.taikryChart._orderbookLastPayload?.klines?.timestamps?.length
+        ) {
+          try {
+            const eng = window.taikryChart.orderbookEngine;
+            const kl = window.taikryChart._orderbookLastPayload.klines;
+            const iLast = kl.timestamps.length - 1;
+            const liveClose = Number(p);
+            if (Number.isFinite(liveClose) && liveClose > 0 && typeof eng.updateLastKline === "function") {
+              const tLast = kl.timestamps[iLast];
+              const oLast = kl.opens[iLast];
+              const hLast = Math.max(kl.highs[iLast], liveClose);
+              const lLast = Math.min(kl.lows[iLast], liveClose);
+              const vLast = kl.volumes[iLast];
+              kl.highs[iLast] = hLast;
+              kl.lows[iLast] = lLast;
+              kl.closes[iLast] = liveClose;
+              eng.updateLastKline(tLast, oLast, hLast, lLast, liveClose, vLast);
+            }
+          } catch (_) {}
         }
 
         const ovPrice = document.getElementById("ov-active-price");
@@ -6066,6 +6460,11 @@ async function submitChatMessage() {
         body: JSON.stringify(payload)
       });
 
+      if (streamResp.status === 401 || streamResp.status === 403) {
+        const errJson = await streamResp.json().catch(() => ({}));
+        if (streamResp.status === 403) showSmartUpgradeNudge(errJson.detail || "AI request quota or engine tier reached.", null, "chat_403");
+        throw new Error(errJson.detail || `API HTTP ${streamResp.status}`);
+      }
       if (streamResp.ok && streamResp.body) {
         const reader = streamResp.body.getReader();
         const decoder = new TextDecoder();
@@ -6104,6 +6503,9 @@ async function submitChatMessage() {
         }
       }
     } catch (streamErr) {
+      if (String(streamErr?.message || "").includes("API HTTP 40") || /tier|quota|sign in|ត្រូវការគម្រោង/i.test(String(streamErr?.message || ""))) {
+        throw streamErr;
+      }
       console.warn("SSE stream fallback note:", streamErr);
     }
 
@@ -6118,6 +6520,7 @@ async function submitChatMessage() {
 
       if (!resp.ok) {
         const errJson = await resp.json().catch(() => ({}));
+        if (resp.status === 403) showSmartUpgradeNudge(errJson.detail || "AI request quota or engine tier reached.", null, "chat_403");
         throw new Error(errJson.detail || `API HTTP ${resp.status}`);
       }
 
@@ -6661,21 +7064,38 @@ async function loadAgentRegistryStatus() {
   else container.textContent = "Loading live agent registry telemetry…";
 
   try {
-    const [regRes, routerRes] = await Promise.all([
-      fetch(`${API_BASE}/api/v1/agents/registry/summary`),
-      fetch(`${API_BASE}/api/v1/router/policy`)
-    ]);
+    const role = String(currentSaasUser?.role || "").toLowerCase();
+    const isAdmin = role === "admin" || role === "super_admin";
+    const regReq = fetch(`${API_BASE}/api/v1/agents/registry/summary`);
+    const routerReq = isAdmin ? fetch(`${API_BASE}/api/v1/router/policy`) : Promise.resolve(null);
+    const [regRes, routerRes] = await Promise.all([regReq, routerReq]);
 
-    if (!regRes.ok || !routerRes.ok) throw new Error(`Agent telemetry request failed (${regRes.status}/${routerRes.status})`);
+    if (!regRes.ok) throw new Error(`Agent telemetry request failed (${regRes.status})`);
     const regData = await regRes.json();
-    const routerData = await routerRes.json();
+    let routerOrder = [];
+    if (routerRes && routerRes.ok) {
+      const routerData = await routerRes.json();
+      routerOrder = Array.isArray(routerData.routing_policy?.priority_order)
+        ? routerData.routing_policy.priority_order
+        : [];
+    } else if (lastEntitlementsPayload?.ai_routing) {
+      const routing = lastEntitlementsPayload.ai_routing;
+      routerOrder = Array.isArray(routing.allowed_providers) && routing.allowed_providers.length
+        ? routing.allowed_providers
+        : [routing.tier_routing || "tier_0"];
+    }
     const agents = regData.agents || [];
+    const cascadeTitle = isKhmer ? "លំដាប់ Hybrid AI Routing" : "Hybrid AI Routing Cascade";
+    const orderLabel = isKhmer ? "លំដាប់" : "Order";
+    const cascadeHint = isAdmin
+      ? (isKhmer ? "ពិនិត្យស្ថានភាពអ្នកផ្តល់ AI រាល់សំណើ។" : "Provider availability is checked per request.")
+      : (isKhmer ? "បង្ហាញតាមគម្រោង AI សកម្មរបស់អ្នក។" : "Active routing order for your subscription tier.");
 
     let html = `
       <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.25); border-radius:8px; padding:10px; margin-bottom:8px; font-size:11.5px;">
-        <div style="font-weight:700; color:#38bdf8; margin-bottom:4px; display:flex; align-items:center; gap:6px;">${_zIcon("zap", 13)} Hybrid AI Routing Cascade</div>
-        <div style="color:#cbd5e1;"><b>Order:</b> ${escapeHtml((Array.isArray(routerData.routing_policy?.priority_order) ? routerData.routing_policy.priority_order : []).join(" ➔ ") || "Not reported")}</div>
-        <div style="color:#94a3b8; font-size:10.5px; margin-top:3px;">Provider availability is checked per request.</div>
+        <div style="font-weight:700; color:#38bdf8; margin-bottom:4px; display:flex; align-items:center; gap:6px;">${_zIcon("zap", 13)} ${cascadeTitle}</div>
+        <div style="color:#cbd5e1;"><b>${orderLabel}:</b> ${escapeHtml(routerOrder.join(" -> ") || (isKhmer ? "ស្វ័យប្រវត្តិ" : "Tier Auto"))}</div>
+        <div style="color:#94a3b8; font-size:10.5px; margin-top:3px;">${cascadeHint}</div>
       </div>
     `;
 
@@ -7741,7 +8161,10 @@ async function triggerDeepMultiAgentAnalysis(event) {
       body: JSON.stringify({ symbol: symbol })
     });
     const trace = await res.json();
-    if (!res.ok) throw new Error(trace.detail || trace.message || `HTTP ${res.status}`);
+    if (!res.ok) {
+      if (res.status === 403) showSmartUpgradeNudge(trace.detail || trace.message || "Daily deep-analysis quota reached.", "starter", "deep_403");
+      throw new Error(trace.detail || trace.message || `HTTP ${res.status}`);
+    }
     if (!trace || !trace.market_structure || !trace.multi_timeframe || !trace.macro_news || !trace.risk_guardian || !trace.critic || !trace.final_synthesis) {
       throw new Error("The server returned an incomplete analysis trace.");
     }
@@ -7913,6 +8336,17 @@ async function checkSaasSession() {
       const data = await res.json();
       const user = data.user || data;
       currentSaasUser = user;
+      if (data.entitlements) {
+        syncLlmProviderOptionsByTier(data.entitlements);
+        const hint = data.entitlements.smart_upgrade_hint;
+        if (hint) {
+          let dismissed = false;
+          try { dismissed = sessionStorage.getItem(`zyrox_nudge_dismissed_${hint.trigger}`) === "1"; } catch {}
+          if (!dismissed) {
+            showSmartUpgradeNudge(isKhmer ? (hint.message_kh || hint.message_en) : hint.message_en, hint.recommended_plan_id, hint.trigger);
+          }
+        }
+      }
       startPaperTradeStream();
       // Prepare a secure Telegram pairing link after a successful login. The
       // customer still opens the bot and confirms the link from Telegram.
@@ -7934,8 +8368,8 @@ async function checkSaasSession() {
             const pId = String(sub.plan_id || "free_trial");
             const isPaid = pId !== "free_trial" && String(sub.status || "").toLowerCase() === "active_paid";
             billingLabel.textContent = isPaid
-              ? `${sub.plan_name_en || pId.toUpperCase()} ✓`
-              : "Upgrade · KHQR";
+              ? `${(isKhmer ? sub.plan_name_kh : sub.plan_name_en) || sub.plan_name_en || pId.toUpperCase()} ✓`
+              : (isKhmer ? "ដំឡើងគម្រោង · KHQR" : "Upgrade · KHQR");
           }
         } catch {
           // Keep default label on transient failure
@@ -8065,65 +8499,100 @@ async function loadAccountProfile() {
     if (planTitle) planTitle.textContent = activePlanTitle;
 
     const planSub = document.getElementById("prof-plan-sub");
-    if (planSub) {
-      if (isGraceSub) {
-        planSub.textContent = `Grace period active (${subRecord?.grace_hours_remaining || 0}h left) · renew with Bakong KHQR`;
-      } else if (isPaidSub) {
-        planSub.textContent = `Verified Bakong KHQR entitlement${subRecord.expires_at ? " · expires " + new Date(subRecord.expires_at).toLocaleDateString() : ""}${subRecord.scheduled_plan_id ? " · switches to " + subRecord.scheduled_plan_id + " at renewal" : ""}`;
-      } else {
-        planSub.textContent = plan.subtitle || "14-day trial active · upgrade with Bakong KHQR for higher daily quotas";
-      }
-    }
-
     const planBadge = document.getElementById("prof-plan-badge");
-    if (planBadge) {
-      if (isGraceSub) {
-        planBadge.textContent = `GRACE PERIOD (${subRecord?.grace_hours_remaining || 0}h left)`;
-      } else if (isPaidSub) {
-        planBadge.textContent = `ACTIVE${daysRem != null ? ` (${daysRem}d left)` : ""}${subRecord?.cancel_at_period_end ? " · CANCELLING" : ""}`;
-      } else {
-        planBadge.textContent = plan.badge || activePlanStatus.toUpperCase();
-      }
-    }
-
     const quotaBox = document.getElementById("prof-quota-summary");
-    const quotas = subPayload?.quotas || payload?.entitlements?.quotas || null;
-    if (quotaBox && quotas) {
-      const scanUsed = Number(quotas.standard_scans_used_today || 0);
-      const scanMax = Math.max(1, Number(quotas.max_ai_scans_per_day || 10));
-      const deepUsed = Number(quotas.deep_analysis_used_today || 0);
-      const deepMax = Math.max(1, Number(quotas.max_deep_analysis_per_day || 3));
-      const resetsSec = Number(quotas.resets_in_seconds || 0);
-      const resetH = Math.floor(resetsSec / 3600);
-      const resetM = Math.floor((resetsSec % 3600) / 60);
-      const refCode = user.referral_code || subPayload?.referral?.referral_code || "";
-      quotaBox.hidden = false;
-      quotaBox.innerHTML = `
-        <div class="zyrox-quota-grid">
-          <div class="zyrox-quota-item">
-            <div class="zyrox-quota-head"><span>AI Scans Today</span><b>${scanUsed} / ${scanMax}</b></div>
-            <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((scanUsed / scanMax) * 100))}%"></span></div>
-          </div>
-          <div class="zyrox-quota-item">
-            <div class="zyrox-quota-head"><span>Deep Analyses</span><b>${deepUsed} / ${deepMax}</b></div>
-            <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((deepUsed / deepMax) * 100))}%"></span></div>
-          </div>
-        </div>
-        <div class="zyrox-quota-meta">
-          <span>Resets in ${resetH}h ${resetM}m (00:00 UTC) · Backtest: <b>${quotas.backtesting_enabled ? "On" : "Starter+"}</b> · Debate: <b>${quotas.agent_debate_enabled ? "On" : "Pro+"}</b></span>
-          ${refCode ? `<span class="zyrox-ref-pill">Referral: <code>${escapeHtml(refCode)}</code></span>` : ""}
-        </div>
-      `;
-    }
-
     const planNotice = document.getElementById("prof-plan-notice");
-    if (planNotice) {
-      planNotice.textContent = isGraceSub
-        ? "Action needed: your billing cycle ended. Scan a renewal Bakong KHQR before the grace window closes."
-        : isPaidSub
-          ? "One-time Bakong KHQR billing active. Zero automatic card charges."
-          : (plan.notice || "Upgrade to Starter, Pro, or Premium via Bakong KHQR on the billing page.");
-    }
+    const quotas = subPayload?.quotas || payload?.entitlements?.quotas || null;
+    const entitlementsObj = payload?.entitlements || subPayload || null;
+    if (entitlementsObj) syncLlmProviderOptionsByTier(entitlementsObj);
+
+    lastProfileQuotaCache = {
+      isGraceSub,
+      isPaidSub,
+      daysRem,
+      subRecord,
+      plan,
+      quotas,
+      user,
+      subPayload,
+      smartHint: entitlementsObj?.smart_upgrade_hint || null,
+    };
+
+    window.renderCachedAccountQuota = function () {
+      const c = lastProfileQuotaCache;
+      if (!c) return;
+      const kh = typeof isKhmer !== "undefined" && isKhmer;
+      const schedLabel = c.subRecord?.scheduled_plan_id
+        ? (kh ? ` · នឹងប្តូរទៅ ${c.subRecord.scheduled_plan_name_kh || c.subRecord.scheduled_plan_id} នៅពេលបន្ត` : ` · switches to ${c.subRecord.scheduled_plan_id} at renewal`)
+        : "";
+      if (planSub) {
+        if (c.isGraceSub) {
+          planSub.textContent = kh
+            ? `រយៈពេលអនុគ្រោះកំពុងដំណើរការ (${c.subRecord?.grace_hours_remaining || 0} ម៉ោងទៀត) · សូមស្កេន Bakong KHQR ដើម្បីបន្ត`
+            : `Grace period active (${c.subRecord?.grace_hours_remaining || 0}h left) · renew with Bakong KHQR`;
+        } else if (c.isPaidSub) {
+          planSub.textContent = kh
+            ? `សិទ្ធិ Bakong KHQR បានផ្ទៀងផ្ទាត់${c.subRecord.expires_at ? " · ផុតកំណត់ " + new Date(c.subRecord.expires_at).toLocaleDateString() : ""}${schedLabel}`
+            : `Verified Bakong KHQR entitlement${c.subRecord.expires_at ? " · expires " + new Date(c.subRecord.expires_at).toLocaleDateString() : ""}${schedLabel}`;
+        } else {
+          planSub.textContent = kh
+            ? "សាកល្បង ១៤ ថ្ងៃកំពុងដំណើរការ · ដំឡើងគម្រោងតាម Bakong KHQR ដើម្បីបង្កើនកូតា"
+            : (c.plan.subtitle || "14-day trial active · upgrade with Bakong KHQR for higher daily quotas");
+        }
+      }
+      if (planBadge) {
+        if (c.isGraceSub) {
+          planBadge.textContent = kh
+            ? `អនុគ្រោះ (${c.subRecord?.grace_hours_remaining || 0}ម៉)`
+            : `GRACE PERIOD (${c.subRecord?.grace_hours_remaining || 0}h left)`;
+        } else if (c.isPaidSub) {
+          planBadge.textContent = kh
+            ? `សកម្ម${c.daysRem != null ? ` (${c.daysRem}ថ្ងៃ)` : ""}${c.subRecord?.cancel_at_period_end ? " · នឹងបញ្ឈប់" : ""}`
+            : `ACTIVE${c.daysRem != null ? ` (${c.daysRem}d left)` : ""}${c.subRecord?.cancel_at_period_end ? " · CANCELLING" : ""}`;
+        } else {
+          planBadge.textContent = c.plan.badge || activePlanStatus.toUpperCase();
+        }
+      }
+      if (quotaBox && c.quotas) {
+        const scanUsed = Number(c.quotas.standard_scans_used_today || 0);
+        const scanMax = Math.max(1, Number(c.quotas.max_ai_scans_per_day || 10));
+        const deepUsed = Number(c.quotas.deep_analysis_used_today || 0);
+        const deepMax = Math.max(1, Number(c.quotas.max_deep_analysis_per_day || 3));
+        const resetsSec = Number(c.quotas.resets_in_seconds || 0);
+        const resetH = Math.floor(resetsSec / 3600);
+        const resetM = Math.floor((resetsSec % 3600) / 60);
+        const refCode = c.user.referral_code || c.subPayload?.referral?.referral_code || "";
+        const hintHtml = c.smartHint
+          ? `<div class="zyrox-inline-nudge"><span>${escapeHtml(kh ? (c.smartHint.message_kh || c.smartHint.message_en) : c.smartHint.message_en)}</span><a class="zyrox-nudge-cta" href="${escapeHtml(c.smartHint.upgrade_url || "/billing")}">${kh ? "ដំឡើងគម្រោង" : "Upgrade"}</a></div>`
+          : "";
+        quotaBox.hidden = false;
+        quotaBox.innerHTML = `
+          <div class="zyrox-quota-grid">
+            <div class="zyrox-quota-item">
+              <div class="zyrox-quota-head"><span>${kh ? "ស្កេន AI ថ្ងៃនេះ" : "AI Scans Today"}</span><b>${scanUsed} / ${scanMax}</b></div>
+              <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((scanUsed / scanMax) * 100))}%"></span></div>
+            </div>
+            <div class="zyrox-quota-item">
+              <div class="zyrox-quota-head"><span>${kh ? "វិភាគស៊ីជម្រៅ" : "Deep Analyses"}</span><b>${deepUsed} / ${deepMax}</b></div>
+              <div class="zyrox-quota-bar"><span style="width:${Math.min(100, Math.round((deepUsed / deepMax) * 100))}%"></span></div>
+            </div>
+          </div>
+          <div class="zyrox-quota-meta">
+            <span>${kh ? "កំណត់ឡើងវិញក្នុង" : "Resets in"} ${resetH}h ${resetM}m (00:00 UTC) · Backtest: <b>${c.quotas.backtesting_enabled ? (kh ? "បើក" : "On") : "Starter+"}</b> · Debate: <b>${c.quotas.agent_debate_enabled ? (kh ? "បើក" : "On") : "Pro+"}</b></span>
+            ${refCode ? `<span class="zyrox-ref-pill">${kh ? "កូដណែនាំ" : "Referral"}: <code>${escapeHtml(refCode)}</code></span>` : ""}
+          </div>
+          ${hintHtml}
+        `;
+      }
+      if (planNotice) {
+        planNotice.textContent = c.isGraceSub
+          ? (kh ? "ត្រូវការសកម្មភាព៖ វដ្តបង់ប្រាក់បានបញ្ចប់។ សូមស្កេន Bakong KHQR មុនពេលផុតរយៈពេលអនុគ្រោះ។" : "Action needed: your billing cycle ended. Scan a renewal Bakong KHQR before the grace window closes.")
+          : c.isPaidSub
+            ? (kh ? "ការទូទាត់ Bakong KHQR ម្ដងគត់កំពុងសកម្ម។ គ្មានការដកប្រាក់កាតស្វ័យប្រវត្តិទេ។" : "One-time Bakong KHQR billing active. Zero automatic card charges.")
+            : (kh ? "ដំឡើងទៅ Starter, Pro ឬ Premium តាម Bakong KHQR នៅទំព័រទូទាត់។" : (c.plan.notice || "Upgrade to Starter, Pro, or Premium via Bakong KHQR on the billing page."));
+      }
+    };
+    window.renderCachedAccountQuota();
 
     // Fill Device History List
     const devContainer = document.getElementById("prof-device-list");
@@ -8399,6 +8868,11 @@ async function saveUserProfile() {
       })
     });
     if (res.ok) {
+      if (preferredLanguage && typeof toggleLanguage === "function") {
+        const wantKh = preferredLanguage === "kh";
+        try { localStorage.setItem("zyrox_lang", wantKh ? "kh" : "en"); } catch {}
+        if (wantKh !== isKhmer) toggleLanguage();
+      }
       window.ZyroxToast?.success("Profile Updated", "Profile updated successfully!");
       if (typeof closeAccountSettingsModal === "function") closeAccountSettingsModal();
       await loadAccountProfile();

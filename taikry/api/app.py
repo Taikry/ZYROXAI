@@ -220,6 +220,24 @@ app.include_router(schema_router)
 app.include_router(payments_router)
 app.include_router(v6_router)
 
+# Mount optional commercial-trial kline-orderbook-chart assets before /dashboard
+_orderbook_chart_dist = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(web_dir))),
+    "node_modules",
+    "kline-orderbook-chart",
+    "dist",
+)
+if os.path.exists(_orderbook_chart_dist):
+    import mimetypes as _mimetypes
+
+    _mimetypes.add_type("application/wasm", ".wasm")
+    _mimetypes.add_type("application/javascript", ".mjs")
+    app.mount(
+        "/dashboard/vendor/kline-orderbook-chart",
+        StaticFiles(directory=_orderbook_chart_dist, html=False),
+        name="kline_orderbook_vendor",
+    )
+
 # Mount web dashboard static assets (html=False enforces server-side gate on index)
 if os.path.exists(web_dir):
     app.mount("/dashboard", StaticFiles(directory=web_dir, html=False), name="dashboard")
