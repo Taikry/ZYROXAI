@@ -279,7 +279,7 @@ function initTelegramWebApp() {
         tg.MainButton.show();
         tg.MainButton.onClick(() => {
           if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
-          triggerScan();
+          triggerScan({ showTopPopup: true });
         });
       }
     } catch (e) {
@@ -832,7 +832,172 @@ function stopAgentActivityPolling() {
   agentActivityPollTimer = null;
 }
 
-async function triggerScan() {
+let latestTopPopupContext = null;
+
+function closeTopSignalPopup() {
+  const host = document.getElementById("zyrox-top-signal-popup");
+  if (host) host.classList.add("top-signal-hidden");
+}
+
+function jumpToAnalysisDetails(targetId) {
+  closeTopSignalPopup();
+  const target = document.getElementById(targetId || "cockpit-plan-card")
+    || document.getElementById("execution-signal-card")
+    || document.getElementById("cockpit-best-setups-panel");
+  if (target && typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function switchTopPopupBestPick(symbol) {
+  if (!symbol) return;
+  if (typeof selectCockpitBestSetup === "function") {
+    selectCockpitBestSetup(symbol);
+  }
+  const candidate = (latestBestSetups || []).find(item => item.symbol === symbol)
+    || latestTopPopupContext?.bestData?.best_long?.symbol === symbol && latestTopPopupContext?.bestData?.best_long
+    || latestTopPopupContext?.bestData?.best_short?.symbol === symbol && latestTopPopupContext?.bestData?.best_short
+    || latestAnalysisData;
+  if (candidate) {
+    showTopSignalPopup(candidate, Object.assign({}, latestTopPopupContext || {}, { mode: "best_setup" }));
+  }
+}
+
+function executeTopPopupTrade() {
+  closeTopSignalPopup();
+  if (typeof executePlanTradeBridge === "function") {
+    executePlanTradeBridge();
+  }
+}
+
+function showTopSignalPopup(signalData, options = {}) {
+  const host = document.getElementById("zyrox-top-signal-popup");
+  const body = document.getElementById("zyrox-top-signal-body");
+  if (!host || !body) return;
+
+  const opts = options && typeof options === "object" ? options : {};
+  const mode = opts.mode || "analyze";
+  latestTopPopupContext = opts;
+
+  const sig = signalData || {};
+  const cand = sig.candidate_plan || sig.agents?.agent_4_risk || {};
+  const sym = String(sig.symbol || currentSymbol || "XAUUSD").toUpperCase();
+  const statusUpper = String(sig.setup_status || (opts.errorMessage ? "UNAVAILABLE" : "WAIT")).toUpperCase();
+  const rawDir = String(sig.proposed_direction || cand.direction || cand.proposed_direction || sig.market_bias || "").toUpperCase();
+  const isBuy = rawDir.includes("BUY") || rawDir.includes("LONG") || rawDir.includes("BULL");
+  const isSell = rawDir.includes("SELL") || rawDir.includes("SHORT") || rawDir.includes("BEAR");
+  const dirLabel = isBuy ? "BUY" : (isSell ? "SELL" : "WAIT");
+  const dirClass = isBuy ? "is-buy" : (isSell ? "is-sell" : "is-neutral");
+
+  const statusPillClass = statusUpper === "APPROVE"
+    ? "status-approve"
+    : (["REJECT", "UNAVAILABLE", "ERROR"].includes(statusUpper) ? "status-reject" : "status-wait");
+  const hostVariant = mode === "error" || statusUpper === "UNAVAILABLE" || statusUpper === "ERROR"
+    ? "top-signal-error"
+    : (statusUpper === "APPROVE" ? "top-signal-approve" : (statusUpper === "REJECT" ? "top-signal-reject" : "top-signal-wait"));
+
+  const fmtLvl = (val) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return "--";
+    const dec = sym.includes("JPY") ? 3 : (n > 10 ? 2 : 4);
+    return n.toFixed(dec);
+  };
+
+  const entry = sig.entry_price ?? cand.entry_price ?? sig.verified_price;
+  const sl = sig.stop_loss ?? cand.stop_loss;
+  const tp1 = sig.take_profit_1 ?? cand.take_profit_1;
+  const tp2 = sig.take_profit_2 ?? cand.take_profit_2;
+  const tp3 = sig.take_profit_3 ?? cand.take_profit_3;
+  const rr1 = sig.risk_reward_1 || sig.risk_reward_ratio || cand.risk_reward_ratio || "";
+  const rr2 = sig.risk_reward_2 || cand.risk_reward_2 || (tp2 != null ? "1:2.00" : "");
+  const rr3 = sig.risk_reward_3 || cand.risk_reward_3 || (tp3 != null ? "1:3.00" : "");
+  const scoreNum = Number(sig.ai_score ?? sig.confidence_score ?? sig.quality_score?.total_score);
+  const scoreTxt = Number.isFinite(scoreNum) && scoreNum > 0 ? `AI ${Math.round(scoreNum)}%` : "";
+
+  const modeLabel = mode === "best_setup"
+    ? (isKhmer ? "ស្កេនជម្រើសល្អបំផុត" : "BEST SETUP SCAN")
+    : (mode === "v6_best_setup"
+      ? (isKhmer ? "ជម្រើសល្អបំផុត V6" : "BEST SETUP V6")
+      : (mode === "error" ? (isKhmer ? "ការស្កេនបរាជ័យ" : "SCAN NOTICE") : (isKhmer ? "លទ្ធផលវិភាគ AI" : "AI ANALYSIS")));
+
+  const reasonArr = sig.agents?.agent_4_risk?.reasons || cand.reasons || [];
+  const rawCause = opts.errorMessage
+    || (isKhmer ? (sig.error_message_kh || sig.smart_analysis?.synthesized_cause_kh) : (sig.error_message || sig.smart_analysis?.synthesized_cause_en))
+    || (Array.isArray(reasonArr) && reasonArr[0] ? reasonArr[0] : "")
+    || (statusUpper === "APPROVE"
+      ? (isKhmer ? "សញ្ញាត្រូវបានអនុម័តជាមួយកម្រិត TP1 1:1 / TP2 1:2 / TP3 1:3 រួចរាល់។" : "Setup approved with Risk Management TP1 1:1 / TP2 1:2 / TP3 1:3 levels.")
+      : (isKhmer ? "កំពុងរង់ចាំលក្ខខណ្ឌបញ្ជាក់បន្ថែម មុននឹងចូលជួញដូរ។" : "Review levels above; waiting for full risk/gate confirmation before entry."));
+
+  // Best Setup dual BUY / SELL switcher pills if Best Setup scan returned candidates
+  let switchHtml = "";
+  const bd = opts.bestData;
+  if (mode === "best_setup" && bd && (bd.best_long || bd.best_short)) {
+    const picks = [];
+    if (bd.best_long) picks.push({ tag: "BUY", item: bd.best_long });
+    if (bd.best_short) picks.push({ tag: "SELL", item: bd.best_short });
+    switchHtml = `<div class="top-signal-hero-switches">${picks.map(p => {
+      const pSym = String(p.item.symbol || "");
+      const activeCls = pSym === sym ? "is-active" : "";
+      const pScore = Math.round(Number(p.item.ai_score || 0));
+      return `<button type="button" class="top-signal-switch-btn ${activeCls}" onclick="switchTopPopupBestPick('${escapeHtml(pSym)}')">` +
+        `${_zIcon("zap", 12)}<span>Best ${p.tag}: ${escapeHtml(pSym)} (${pScore}%)</span></button>`;
+    }).join("")}</div>`;
+  }
+
+  const canExecV1 = mode !== "v6_best_setup" && statusUpper === "APPROVE" && (isBuy || isSell) && Number(sl) > 0 && Number(tp1) > 0;
+  const targetCardId = opts.targetCardId || (mode === "best_setup" ? "cockpit-best-setups-panel" : "cockpit-plan-card");
+
+  body.innerHTML = `
+    <div class="top-signal-head">
+      <div class="top-signal-title-row">
+        <span class="top-signal-mode-pill">${escapeHtml(modeLabel)}</span>
+        <span class="top-signal-symbol">${escapeHtml(sym)}</span>
+        <span class="top-signal-dir-pill ${dirClass}">${escapeHtml(dirLabel)}</span>
+        <span class="top-signal-status-pill ${statusPillClass}">${escapeHtml(statusUpper)}</span>
+        ${scoreTxt ? `<span class="top-signal-score-meta">${escapeHtml(scoreTxt)}</span>` : ""}
+        ${rr1 ? `<span class="top-signal-score-meta">R:R ${escapeHtml(String(rr1))}</span>` : ""}
+      </div>
+      <button type="button" class="top-signal-close-btn" onclick="closeTopSignalPopup()" title="${isKhmer ? "បិទផ្ទាំង (Esc)" : "Close popup (Esc)"}" aria-label="Close popup">
+        ${_zIcon("x", 14)}
+      </button>
+    </div>
+    ${switchHtml}
+    <div class="top-signal-levels-grid">
+      <div class="top-signal-level-box">
+        <span class="top-signal-level-lbl">Entry</span>
+        <span class="top-signal-level-val is-entry">${escapeHtml(fmtLvl(entry))}</span>
+      </div>
+      <div class="top-signal-level-box">
+        <span class="top-signal-level-lbl">Stop Loss</span>
+        <span class="top-signal-level-val is-sl">${escapeHtml(fmtLvl(sl))}</span>
+      </div>
+      <div class="top-signal-level-box">
+        <span class="top-signal-level-lbl">TP1 ${rr1 ? escapeHtml(String(rr1)) : "(1:1)"}</span>
+        <span class="top-signal-level-val is-tp">${escapeHtml(fmtLvl(tp1))}</span>
+      </div>
+      <div class="top-signal-level-box">
+        <span class="top-signal-level-lbl">TP2 ${rr2 ? escapeHtml(String(rr2)) : "(1:2)"}</span>
+        <span class="top-signal-level-val is-tp">${escapeHtml(fmtLvl(tp2))}</span>
+      </div>
+      <div class="top-signal-level-box">
+        <span class="top-signal-level-lbl">TP3 ${rr3 ? escapeHtml(String(rr3)) : "(1:3)"}</span>
+        <span class="top-signal-level-val is-tp">${escapeHtml(fmtLvl(tp3))}</span>
+      </div>
+    </div>
+    <div class="top-signal-foot">
+      <p class="top-signal-summary">${escapeHtml(String(rawCause))}</p>
+      <div class="top-signal-actions">
+        ${canExecV1 ? `<button type="button" class="btn btn-gold btn-sm" onclick="executeTopPopupTrade()">${_zIcon("receipt", 13)}<span>${isKhmer ? "កត់ត្រា Paper Trade" : "Record Paper Trade"}</span></button>` : ""}
+        <button type="button" class="btn btn-outline btn-sm" onclick="jumpToAnalysisDetails('${escapeHtml(targetCardId)}')">${_zIcon("arrow-down", 13)}<span>${isKhmer ? "មើលលម្អិតខាងក្រោម" : "Full Details"}</span></button>
+      </div>
+    </div>
+  `;
+
+  host.className = `zyrox-top-signal-popup ${hostVariant}`;
+}
+
+async function triggerScan(options = {}) {
+  const opts = options && typeof options === "object" ? options : {};
   if (isScanInProgress) return null;
   isScanInProgress = true;
   const biasEl = document.getElementById("disp-market-bias");
@@ -938,6 +1103,9 @@ async function triggerScan() {
     }
 
     updateReportView(data);
+    if (opts.showTopPopup) {
+      showTopSignalPopup(data, { mode: "analyze" });
+    }
     return data;
   } catch (e) {
     if (biasEl) {
@@ -982,6 +1150,9 @@ async function triggerScan() {
     });
     const agents = await pollAgentRuntimeActivity("FAILED", message);
     renderAnalysisAgentActivity("FAILED", agents, failureText);
+    if (opts.showTopPopup) {
+      showTopSignalPopup(failedScan, { mode: "error", errorMessage: failureText });
+    }
     return null;
   } finally {
     clearTimeout(timeoutId);
@@ -3407,7 +3578,7 @@ async function runCockpitAnalyze() {
   if (statText) statText.innerText = "SCANNING...";
 
   try {
-    const result = await triggerScan();
+    const result = await triggerScan({ showTopPopup: true });
     if (result) {
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) {
@@ -3443,6 +3614,7 @@ async function runCockpitBestSetup() {
     if (data.best_setup) {
       const best = data.best_setup;
       selectCockpitBestSetup(best.symbol);
+      showTopSignalPopup(best, { mode: "best_setup", bestData: data });
 
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) {
@@ -3457,12 +3629,23 @@ async function runCockpitBestSetup() {
         toast.innerHTML = `<span class="toast-clock">${approved ? _zIcon("trophy", 13) : _zIcon("shield", 13)}</span> <b>${escapeHtml(message)}</b>`;
       }
     } else {
+      const fallbackSetup = Array.isArray(data.setups) && data.setups.length ? data.setups[0] : {
+        symbol: currentSymbol,
+        setup_status: "WAIT",
+        proposed_direction: "NONE",
+      };
+      showTopSignalPopup(fallbackSetup, {
+        mode: "best_setup",
+        bestData: data,
+        errorMessage: data.message || (isKhmer ? "មិនទាន់មានលទ្ធផលស្កេនដែលអាចប្រើបានទេ។" : "No scan results are currently available."),
+      });
       const toast = document.getElementById("cockpit-status-toast");
       if (toast) toast.innerText = isKhmer ? "មិនទាន់មានលទ្ធផលស្កេនដែលអាចប្រើបានទេ។" : "No scan results are currently available.";
     }
   } catch (err) {
     console.error("Best setup error:", err);
     renderCockpitBestSetups({ setups: [], message: err.message });
+    showTopSignalPopup({ symbol: currentSymbol, setup_status: "UNAVAILABLE", proposed_direction: "NONE" }, { mode: "error", errorMessage: err.message });
     const toast = document.getElementById("cockpit-status-toast");
     if (toast) toast.innerText = isKhmer ? `ស្កេនបរាជ័យ៖ ${err.message}` : `Universe scan failed: ${err.message}`;
   } finally {
@@ -4709,7 +4892,7 @@ async function loadOverviewData() {
               No qualified setups meet the server-configured risk filter at this moment.
               System is continuously scanning order blocks and liquidity sweeps.
             </div>
-            <button class="btn btn-gold btn-sm" onclick="triggerScan()">${_zIcon("zap", 13)}<span>Run Market Scan</span></button>
+            <button class="btn btn-gold btn-sm" onclick="triggerScan({ showTopPopup: true })">${_zIcon("zap", 13)}<span>Run Market Scan</span></button>
           `;
         }
       }
@@ -9522,6 +9705,26 @@ async function triggerV6BestSetupFlow() {
 
     renderV6BestSetupCard(setupData);
 
+    const v6Plan = setupData.trade_plan || {};
+    const v6Dir = String(setupData.direction || "WAIT").toUpperCase();
+    const v6Approved = v6Dir.includes("BUY") || v6Dir.includes("SELL");
+    showTopSignalPopup({
+      symbol: setupData.symbol || currentSymbol,
+      proposed_direction: v6Dir,
+      setup_status: v6Approved ? "APPROVE" : v6Dir,
+      ai_score: setupData.quality_score?.total_score,
+      entry_price: v6Plan.entry_price,
+      stop_loss: v6Plan.stop_loss,
+      take_profit_1: v6Plan.tp1,
+      take_profit_2: v6Plan.tp2,
+      take_profit_3: v6Plan.tp3,
+      risk_reward_ratio: v6Plan.risk_reward_ratio,
+      smart_analysis: {
+        synthesized_cause_en: setupData.strategy?.name ? `${setupData.strategy.name} · ${setupData.regime || ""}` : undefined,
+        synthesized_cause_kh: setupData.strategy?.name ? `${setupData.strategy.name} · ${setupData.regime || ""}` : undefined,
+      },
+    }, { mode: "v6_best_setup", targetCardId: "v6-best-setup-card" });
+
     const toast = document.getElementById("cockpit-status-toast");
     if (toast) {
       toast.innerHTML = `<span class="toast-clock">${_zIcon("zap", 13)}</span> <b>V6 Best Setup: ${escapeHtml(setupData.symbol)} · ${setupData.direction} · Score ${setupData.quality_score?.total_score || 0}/100</b>`;
@@ -9529,6 +9732,7 @@ async function triggerV6BestSetupFlow() {
 
   } catch (err) {
     console.error("V6 Best Setup error:", err);
+    showTopSignalPopup({ symbol: currentSymbol, setup_status: "UNAVAILABLE", proposed_direction: "NONE" }, { mode: "error", errorMessage: err.message });
     const toast = document.getElementById("cockpit-status-toast");
     if (toast) toast.innerText = `V6 Best Setup error: ${err.message}`;
   } finally {
@@ -9757,239 +9961,6 @@ function toggleV6ConceptOnChart(conceptId) {
     }
   } else {
     v6ActiveChartOverlays[conceptId] = true;
-    if (window.taikryChart && typeof window.taikryChart.addCustomOverlay === "function") {
-      window.taikryChart.addCustomOverlay({
-        id: conceptId,
-        name: concept.name,
-        overlay: concept.chart_overlay,
-        levels: concept.levels,
-        bias: concept.bias
-      });
-    }
-  }
-  renderV6ConceptsGrid();
-}
-
-
-// ============================================================================
-// DEDICATED TRADE JOURNAL & PNL ANALYTICS SYSTEM
-// ============================================================================
-window.journalFilterStatus = "ALL";
-window.journalSearchQuery = "";
-
-async function openDedicatedJournalModal() {
-  const modal = document.getElementById("modal-trade-journal");
-  if (!modal) return;
-  modal.classList.remove("modal-hidden");
-  await refreshDedicatedJournalData();
-}
-
-function closeDedicatedJournalModal() {
-  const modal = document.getElementById("modal-trade-journal");
-  if (modal) modal.classList.add("modal-hidden");
-}
-
-async function refreshDedicatedJournalData() {
-  const container = document.getElementById("journal-trades-container");
-  if (container) {
-    container.innerHTML = `<div class="journal-loading-state">${_zIcon("loader", 14, "zyrox-ico-spin")} <span>Loading institutional trade ledger & PnL metrics...</span></div>`;
-  }
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/me/paper-trades`);
-    if (res.ok) {
-      const data = await res.json();
-      window.paperTradeCache = data.trades || [];
-      window.paperTradeSummary = data.account_summary || {};
-
-      // Update Cockpit Quick Bar
-      updateCockpitJournalKPI(data.account_summary);
-
-      // Update Modal KPI Ribbon
-      updateModalJournalKPI(data.account_summary, window.paperTradeCache);
-
-      // Render Grid
-      renderDedicatedJournalGrid();
-    } else {
-      if (container) {
-        container.innerHTML = `<div class="journal-empty-state"><span>Please sign in to view your private Trade Journal.</span></div>`;
-      }
-    }
-  } catch (err) {
-    console.error("Failed to load journal:", err);
-    if (container) {
-      container.innerHTML = `<div class="journal-empty-state"><span>Unable to load trading journal at this time.</span></div>`;
-    }
-  }
-}
-
-function updateCockpitJournalKPI(summary) {
-  if (!summary) return;
-  const wrEl = document.getElementById("cp-j-winrate");
-  const pfEl = document.getElementById("cp-j-pf");
-  const pnlEl = document.getElementById("cp-j-pnl");
-  const totEl = document.getElementById("cp-j-total");
-
-  if (wrEl) wrEl.textContent = `${Number(summary.win_rate_percent || 0).toFixed(1)}%`;
-  if (pfEl) pfEl.textContent = summary.profit_factor != null ? Number(summary.profit_factor).toFixed(2) : "1.00";
-  if (pnlEl) {
-    const pnl = Number(summary.realized_pnl || summary.today_realized_pnl || 0);
-    pnlEl.textContent = `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`;
-    pnlEl.className = pnl >= 0 ? "val-green" : "val-red";
-  }
-  if (totEl) totEl.textContent = String((summary.wins || 0) + (summary.losses || 0) + (summary.open_trades_count || 0));
-}
-
-function updateModalJournalKPI(summary, trades) {
-  const realizedEl = document.getElementById("j-kpi-realized-pnl");
-  const todayEl = document.getElementById("j-kpi-today-pnl");
-  const winRateEl = document.getElementById("j-kpi-win-rate");
-  const winLossEl = document.getElementById("j-kpi-win-loss");
-  const pfEl = document.getElementById("j-kpi-profit-factor");
-  const expEl = document.getElementById("j-kpi-expectancy");
-  const openCountEl = document.getElementById("j-kpi-open-count");
-  const unrealizedEl = document.getElementById("j-kpi-unrealized-pnl");
-
-  const closed = (trades || []).filter(t => t.status === "CLOSED");
-  const open = (trades || []).filter(t => t.status === "OPEN");
-  const wins = closed.filter(t => Number(t.pnl || 0) > 0);
-  const losses = closed.filter(t => Number(t.pnl || 0) < 0);
-
-  const totalRealized = closed.reduce((acc, t) => acc + Number(t.pnl || 0), 0);
-  const totalUnrealized = open.reduce((acc, t) => acc + Number(t.unrealized_pnl || 0), 0);
-  const todayPnl = Number(summary?.today_realized_pnl || 0);
-
-  const winRate = closed.length > 0 ? (wins.length / closed.length) * 100 : 0;
-  const grossWin = wins.reduce((acc, t) => acc + Number(t.pnl || 0), 0);
-  const grossLoss = Math.abs(losses.reduce((acc, t) => acc + Number(t.pnl || 0), 0));
-  const profitFactor = grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? 9.99 : 0);
-
-  const rSum = closed.reduce((acc, t) => acc + Number(t.r_multiple || 0), 0);
-  const expectancy = closed.length > 0 ? rSum / closed.length : 0;
-
-  if (realizedEl) {
-    realizedEl.textContent = `${totalRealized >= 0 ? "+" : ""}$${totalRealized.toFixed(2)}`;
-    realizedEl.className = `j-kpi-value ${totalRealized >= 0 ? "text-green" : "text-red"}`;
-  }
-  if (todayEl) todayEl.textContent = `Today: ${todayPnl >= 0 ? "+" : ""}$${todayPnl.toFixed(2)}`;
-  if (winRateEl) winRateEl.textContent = `${winRate.toFixed(1)}%`;
-  if (winLossEl) winLossEl.textContent = `${wins.length}W / ${losses.length}L (${closed.length} closed)`;
-  if (pfEl) pfEl.textContent = profitFactor.toFixed(2);
-  if (expEl) expEl.textContent = `Expectancy: ${expectancy >= 0 ? "+" : ""}${expectancy.toFixed(2)}R`;
-  if (openCountEl) openCountEl.textContent = String(open.length);
-  if (unrealizedEl) unrealizedEl.textContent = `Floating: ${totalUnrealized >= 0 ? "+" : ""}$${totalUnrealized.toFixed(2)}`;
-}
-
-function filterJournalByStatus(filterStatus, btn) {
-  window.journalFilterStatus = filterStatus;
-  document.querySelectorAll("#journal-status-filters .j-filter-btn").forEach(b => b.classList.remove("active"));
-  if (btn) btn.classList.add("active");
-  renderDedicatedJournalGrid();
-}
-
-function onJournalSearchInput(query) {
-  window.journalSearchQuery = (query || "").trim().toLowerCase();
-  renderDedicatedJournalGrid();
-}
-
-function renderDedicatedJournalGrid() {
-  const container = document.getElementById("journal-trades-container");
-  if (!container) return;
-
-  const allTrades = window.paperTradeCache || [];
-  if (allTrades.length === 0) {
-    container.innerHTML = `
-      <div class="journal-empty-state">
-        <span class="empty-icon">📓</span>
-        <strong>No trades in your journal yet</strong>
-        <p>Execute paper trades or connect live execution signals to populate your institutional performance journal.</p>
-      </div>`;
-    return;
-  }
-
-  const statusFilter = window.journalFilterStatus || "ALL";
-  const query = window.journalSearchQuery || "";
-
-  let filtered = allTrades.filter(t => {
-    const isClosed = t.status === "CLOSED";
-    const pnl = Number(t.pnl || 0);
-
-    if (statusFilter === "OPEN" && t.status !== "OPEN") return false;
-    if (statusFilter === "WON" && (!isClosed || pnl <= 0)) return false;
-    if (statusFilter === "LOST" && (!isClosed || pnl >= 0)) return false;
-
-    if (query) {
-      const matchSym = String(t.symbol || "").toLowerCase().includes(query);
-      const matchNotes = String(t.journal_notes || "").toLowerCase().includes(query);
-      const matchEmotion = String(t.emotion_tag || "").toLowerCase().includes(query);
-      const matchMistake = String(t.mistake_tag || "").toLowerCase().includes(query);
-      const matchTags = (t.journal_tags || []).some(tg => String(tg).toLowerCase().includes(query));
-      if (!matchSym && !matchNotes && !matchEmotion && !matchMistake && !matchTags) return false;
-    }
-    return true;
-  });
-
-  if (filtered.length === 0) {
-    container.innerHTML = `
-      <div class="journal-empty-state">
-        <span>No trades match your current filters.</span>
-      </div>`;
-    return;
-  }
-
-  container.innerHTML = `
-    <div class="journal-trades-grid">
-      ${filtered.map(t => {
-        const isOpen = t.status === "OPEN";
-        const pnlValue = isOpen ? t.unrealized_pnl : t.pnl;
-        const pnlNum = Number(pnlValue || 0);
-        const rVal = t.r_multiple != null && Number.isFinite(Number(t.r_multiple)) ? Number(t.r_multiple) : null;
-        const isWin = !isOpen && pnlNum > 0;
-        const isLoss = !isOpen && pnlNum < 0;
-
-        let statusClass = "status-open";
-        let statusText = `${_zBeacon("bull")} OPEN ACTIVE`;
-        if (isWin) {
-          statusClass = "status-win";
-          statusText = `${_zIcon("trophy", 12)} WINNER · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
-        } else if (isLoss) {
-          statusClass = "status-loss";
-          statusText = `${_zIcon("alert-octagon", 12)} LOSS · ${rVal != null ? rVal.toFixed(2) + "R" : ""}`;
-        }
-
-        const dateStr = t.created_at ? new Date(t.created_at).toLocaleString() : "Recent";
-        const emotionIcon = t.emotion_tag ? getEmotionBadgeIcon(t.emotion_tag) : "";
-
-        return `
-        <div class="journal-trade-card ${statusClass}">
-          <div class="jt-card-header">
-            <div class="jt-header-left">
-              <span class="jt-sym">${escapeHtml(String(t.symbol || "N/A"))}</span>
-              <span class="jt-dir ${t.direction === 'BUY' ? 'dir-buy' : 'dir-sell'}">${escapeHtml(String(t.direction || "BUY"))}</span>
-              <span class="jt-id">#${t.id}</span>
-            </div>
-            <div class="jt-header-right">
-              <span class="jt-status-badge ${statusClass}">${statusText}</span>
-              <span class="jt-date">${escapeHtml(dateStr)}</span>
-            </div>
-          </div>
-
-          <div class="jt-metrics-grid">
-            <div class="jt-metric"><span class="jtm-label">Entry</span><strong>$${Number(t.entry_price || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">${isOpen ? "Live Price" : "Exit Price"}</span><strong>${t.exit_price ? "$" + Number(t.exit_price).toLocaleString() : (t.current_price ? "$" + Number(t.current_price).toLocaleString() : "—")}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Stop Loss</span><strong class="text-red">$${Number(t.stop_loss || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Take Profit</span><strong class="text-green">$${Number(t.take_profit_1 || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Lots / Risk</span><strong>${t.lot_size || 0.1} lots · $${Number(t.risk_amount || 0).toFixed(0)}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">${isOpen ? "Floating PnL" : "Realized PnL"}</span><strong class="${pnlNum >= 0 ? 'text-green' : 'text-red'}">${pnlNum >= 0 ? '+' : ''}$${pnlNum.toFixed(2)}</strong></div>
-          </div>
-
-          <div class="jt-psychology-row">
-            ${t.emotion_tag ? `<span class="jt-tag emotion-tag">${emotionIcon} ${escapeHtml(t.emotion_tag)}</span>` : `<span class="jt-tag tag-empty">+ Add Emotion</span>`}
-            ${t.mistake_tag ? `<span class="jt-tag mistake-tag">${_zIcon("alert-triangle", 11)} ${escapeHtml(t.mistake_tag)}</span>` : ''}
-            ${(t.journal_tags || []).map(tg => `<span class="jt-tag strategy-tag">${_zIcon("file-text", 11)} ${escapeHtml(tg)}</span>`).join("")}
-          </div>
-
-          <div class="jt-notes-preview">
-            <span class="jtn-label">Trader Reflections:</span>
             <p class="jtn-text">${escapeHtml(t.journal_notes || "No reflection notes recorded for this trade yet. Click 'Edit Journal' to record what you learned.")}</p>
           </div>
 
@@ -10081,6 +10052,11 @@ function closeAllModals() {
   const sheet = document.getElementById("mobile-more-sheet");
   if (sheet && sheet.classList.contains("active")) {
     sheet.classList.remove("active");
+  }
+
+  // Top Signal / Best Setup Quick Popup
+  if (typeof closeTopSignalPopup === "function") {
+    closeTopSignalPopup();
   }
 }
 
@@ -10297,7 +10273,7 @@ function _getCommandPaletteItems() {
     { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-portfolio", icon: "briefcase", title: kh ? "ផលប័ត្រជួញដូរសាកល្បង (Portfolio)" : "Paper Portfolio & Health Audit", sub: "portfolio paper", badge: "Pane", run: () => switchNavPane("portfolio") },
     { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-debate", icon: "message-square", title: kh ? "ការជជែកដេញដោល AI (Debate)" : "Multi-Agent Debate", sub: "debate consensus", badge: "Pane", run: () => switchNavPane("debate") },
     { group: kh ? "ការចូលប្រើរហ័ស" : "Workspaces", id: "nav-macro", icon: "calendar", title: kh ? "ប្រតិទិនសេដ្ឋកិច្ច (Macro Calendar)" : "Economic Calendar & Blackout", sub: "macro news calendar", badge: "Pane", run: () => switchNavPane("macro") },
-    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-scan", icon: "zap", title: kh ? "ស្កេនទីផ្សារដោយ AI ឥឡូវនេះ" : "Run AI Market Scan Now", sub: "analyze scan", badge: "Run", run: () => { if (typeof triggerScan === "function") triggerScan(); } },
+    { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-scan", icon: "zap", title: kh ? "ស្កេនទីផ្សារដោយ AI ឥឡូវនេះ" : "Run AI Market Scan Now", sub: "analyze scan", badge: "Run", run: () => { if (typeof triggerScan === "function") triggerScan({ showTopPopup: true }); } },
     { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-lang", icon: "globe", title: kh ? "ប្តូរភាសា (English / ភាសាខ្មែរ)" : "Toggle Language (English / Khmer)", sub: "language khmer english", badge: "EN/KH", run: () => { if (typeof toggleLanguage === "function") toggleLanguage(); } },
     { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-journal", icon: "book-open", title: kh ? "បើកសៀវភៅកត់ត្រាការជួញដូរ (Journal)" : "Open Trading Journal", sub: "journal pnl", badge: "Modal", run: () => { if (typeof openDedicatedJournalModal === "function") openDedicatedJournalModal(); } },
     { group: kh ? "សកម្មភាពរហ័ស" : "Quick Actions", id: "act-billing", icon: "credit-card", title: kh ? "គម្រោងសមាជិក និង Bakong KHQR" : "Billing Plans & Bakong KHQR", sub: "billing plans khqr", badge: "/billing", run: () => { window.location.href = "/billing"; } }

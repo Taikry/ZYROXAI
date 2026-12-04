@@ -351,7 +351,7 @@
             <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             <span class="nav-tooltip">VIP Tier</span>
           </button>
-          <button class="nav-icon-btn" id="btn-scan" onclick="triggerScan()" title="Trigger Market Scan Now">
+          <button class="nav-icon-btn" id="btn-scan" onclick="triggerScan({ showTopPopup: true })" title="Trigger Market Scan Now">
             <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span class="nav-tooltip" id="t-scan-btn">Scan Now</span>
           </button>
@@ -3788,7 +3788,7 @@
           <span class="mm-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-search"></use></svg></span>
           <span class="mm-text">Search Universe</span>
         </button>
-        <button type="button" class="mobile-more-btn" onclick="triggerScan(); closeMobileMoreSheet();">
+        <button type="button" class="mobile-more-btn" onclick="triggerScan({ showTopPopup: true }); closeMobileMoreSheet();">
           <span class="mm-icon"><svg class="zyrox-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-zap"></use></svg></span>
           <span class="mm-text">Scan Market Now</span>
         </button>
@@ -4249,6 +4249,10 @@
         </div>
       </div>
     </div>
+
+    <aside id="zyrox-top-signal-popup" class="zyrox-top-signal-popup top-signal-hidden" role="region" aria-live="polite" aria-label="Latest Analysis and Best Setup Popup">
+      <div id="zyrox-top-signal-body" class="top-signal-popup-inner"></div>
+    </aside>
 
     <div id="zyrox-toast-container" role="region" aria-label="Notifications" aria-live="polite"></div>
 </body>

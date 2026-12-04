@@ -3126,7 +3126,7 @@ def update_xauusd_admin_config_endpoint(
     )
     if token:
         from taikry.database.session import SessionLocal
-        from taikry.auth.auth_service import authenticate_session
+        from taikry.saas.auth_service import authenticate_session
         db = SessionLocal()
         try:
             u = authenticate_session(db, token)

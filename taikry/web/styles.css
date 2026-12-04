@@ -6512,6 +6512,7 @@ html, body {
   padding: 2px 7px;
   border-radius: 5px;
   background: rgba(8, 12, 20, 0.78);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: #cbd5e1;
@@ -14723,4 +14724,259 @@ button:focus-visible,
   border: 1px solid rgba(56, 189, 248, 0.24);
   color: #67e8f9;
   font-size: 10px;
+}
+
+/* ============================================================================
+   Auto Top Floating Signal & Best Setup Quick Popup (Zero-Scroll UX)
+   ============================================================================ */
+.zyrox-top-signal-popup {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(780px, calc(100vw - 24px));
+  z-index: 99980;
+  background: rgba(9, 14, 24, 0.96);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  animation: zyroxTopPopupIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.zyrox-top-signal-popup.top-signal-hidden {
+  display: none !important;
+}
+
+.zyrox-top-signal-popup.top-signal-approve {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.zyrox-top-signal-popup.top-signal-wait {
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+.zyrox-top-signal-popup.top-signal-reject,
+.zyrox-top-signal-popup.top-signal-error {
+  border-color: rgba(244, 63, 94, 0.52);
+}
+
+@keyframes zyroxTopPopupIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.top-signal-popup-inner {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.top-signal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.top-signal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.top-signal-mode-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.top-signal-symbol {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.top-signal-dir-pill {
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.top-signal-dir-pill.is-buy {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.top-signal-dir-pill.is-sell {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+}
+
+.top-signal-dir-pill.is-neutral {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+}
+
+.top-signal-status-pill {
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.top-signal-status-pill.status-approve {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.top-signal-status-pill.status-wait {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+.top-signal-status-pill.status-reject {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.top-signal-score-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.top-signal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.top-signal-close-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.top-signal-hero-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.top-signal-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.top-signal-switch-btn.is-active {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+}
+
+.top-signal-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .top-signal-levels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.top-signal-level-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.top-signal-level-lbl {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #94a3b8;
+}
+
+.top-signal-level-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.top-signal-level-val.is-sl {
+  color: #fb7185;
+}
+
+.top-signal-level-val.is-tp {
+  color: #34d399;
+}
+
+.top-signal-level-val.is-entry {
+  color: #7dd3fc;
+}
+
+.top-signal-summary {
+  margin: 0;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.top-signal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.top-signal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }

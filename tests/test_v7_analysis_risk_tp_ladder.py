@@ -341,9 +341,16 @@ def test_paper_trading_and_frontend_tp_ladder_contracts():
     app_js = (root / "taikry" / "web" / "app.js").read_text(encoding="utf-8")
     chart_js = (root / "taikry" / "web" / "chart.js").read_text(encoding="utf-8")
 
+    styles_css = (root / "taikry" / "web" / "styles.css").read_text(encoding="utf-8")
+
     assert 'id="exec-tp3"' in index_html
     assert 'id="t-tp3-label"' in index_html
+    assert 'id="zyrox-top-signal-popup"' in index_html
+    assert 'triggerScan({ showTopPopup: true })' in index_html
     assert '<option value="1.0">' in index_html
     assert 'localStorage.getItem("zyrox_risk_floor") || "1.0"' in app_js
     assert 'document.getElementById("exec-tp3")' in app_js
+    assert "function showTopSignalPopup(" in app_js
+    assert "function closeTopSignalPopup()" in app_js
     assert "sig.take_profit_3" in chart_js
+    assert ".zyrox-top-signal-popup" in styles_css
