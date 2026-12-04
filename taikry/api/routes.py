@@ -3781,12 +3781,26 @@ def evaluate_trade_risk(req: RiskEvaluateRequest):
     raw_lots = risk_amount_usd / (risk_dist * contract_size) if risk_dist > 0 else 0.0
     recommended_lots = min(10.0, math.floor(raw_lots * 100) / 100.0) if raw_lots >= 0.01 else 0.0
 
+    dec = 3 if "JPY" in req.symbol.upper() else (2 if req.entry_price > 10 else 4)
+    sign = 1.0 if req.direction.upper() == "BUY" else -1.0
+    tp1_ladder = round(req.entry_price + sign * risk_dist * 1.0, dec) if risk_dist > 0 else req.take_profit
+    tp2_ladder = round(req.entry_price + sign * risk_dist * 2.0, dec) if risk_dist > 0 else None
+    tp3_ladder = round(req.entry_price + sign * risk_dist * 3.0, dec) if risk_dist > 0 else None
+
     return {
         "symbol": req.symbol.upper(),
         "direction": req.direction.upper(),
         "entry_price": req.entry_price,
         "stop_loss": req.stop_loss,
         "take_profit": req.take_profit,
+        "take_profit_1": req.take_profit,
+        "take_profit_2": tp2_ladder,
+        "take_profit_3": tp3_ladder,
+        "recommended_tp_ladder": {
+            "tp1": {"price": tp1_ladder, "rr": "1:1.00"},
+            "tp2": {"price": tp2_ladder, "rr": "1:2.00"},
+            "tp3": {"price": tp3_ladder, "rr": "1:3.00"},
+        },
         "risk_distance": round(risk_dist, 4),
         "reward_distance": round(reward_dist, 4),
         "calculated_rr": f"1:{rr_ratio}",
@@ -3817,6 +3831,7 @@ class CandidateRiskEvaluationRequest(BaseModel):
     stop_loss: float = Field(gt=0, description="Stop loss level")
     take_profit_1: float = Field(gt=0, description="Take profit 1 level")
     take_profit_2: Optional[float] = Field(default=None, description="Take profit 2 level")
+    take_profit_3: Optional[float] = Field(default=None, description="Take profit 3 level")
     spread_price: Optional[float] = Field(default=None, description="Current broker spread in price units")
     account_equity: Optional[float] = Field(default=INITIAL_PAPER_BALANCE, gt=0, description="Account balance")
     risk_mode: Optional[str] = Field(default=None, description="CONSERVATIVE, BALANCED, AGGRESSIVE, or CUSTOM; uses saved user setting when omitted")
@@ -3987,6 +4002,7 @@ def evaluate_trade_candidate(
         stop_loss=req.stop_loss,
         take_profit_1=req.take_profit_1,
         take_profit_2=req.take_profit_2,
+        take_profit_3=req.take_profit_3,
         spread_price=req.spread_price,
         account_equity=req.account_equity or INITIAL_PAPER_BALANCE,
         risk_mode=req.risk_mode,

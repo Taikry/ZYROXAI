@@ -241,8 +241,9 @@ class TechnicalAnalystAgent:
                 structural_sl = entry_price - (base_stop_atr * atr)
             sl = self._round_price(structural_sl, decimals)
             risk = entry_price - sl
-            tp1 = self._round_price(entry_price + (2.0 * risk), decimals)
-            tp2 = self._round_price(entry_price + (3.0 * risk), decimals)
+            tp1 = self._round_price(entry_price + (1.0 * risk), decimals)
+            tp2 = self._round_price(entry_price + (2.0 * risk), decimals)
+            tp3 = self._round_price(entry_price + (3.0 * risk), decimals)
             invalidation = f"Long thesis invalidates below the confirmed {setup_timeframe} swing low or the stated stop-loss."
         elif direction == "SHORT":
             structural_sl = swing_high + atr_buffer
@@ -251,11 +252,12 @@ class TechnicalAnalystAgent:
                 structural_sl = entry_price + (base_stop_atr * atr)
             sl = self._round_price(structural_sl, decimals)
             risk = sl - entry_price
-            tp1 = self._round_price(entry_price - (2.0 * risk), decimals)
-            tp2 = self._round_price(entry_price - (3.0 * risk), decimals)
+            tp1 = self._round_price(entry_price - (1.0 * risk), decimals)
+            tp2 = self._round_price(entry_price - (2.0 * risk), decimals)
+            tp3 = self._round_price(entry_price - (3.0 * risk), decimals)
             invalidation = f"Short thesis invalidates above the confirmed {setup_timeframe} swing high or the stated stop-loss."
         else:
-            sl = tp1 = tp2 = None
+            sl = tp1 = tp2 = tp3 = None
             risk = 0.0
             invalidation = "No directional setup passed the technical confluence threshold."
 
@@ -304,9 +306,11 @@ class TechnicalAnalystAgent:
                 "suggested_stop_loss": sl,
                 "take_profit_1": tp1,
                 "take_profit_2": tp2,
+                "take_profit_3": tp3,
                 "risk_distance": self._round_price(risk, decimals) if risk else None,
-                "risk_reward_tp1": "1:2.00" if setup_eligible else None,
-                "risk_reward_tp2": "1:3.00" if setup_eligible else None,
+                "risk_reward_tp1": "1:1.00" if setup_eligible else None,
+                "risk_reward_tp2": "1:2.00" if setup_eligible else None,
+                "risk_reward_tp3": "1:3.00" if setup_eligible else None,
                 "swing_high": self._round_price(swing_high, decimals),
                 "swing_low": self._round_price(swing_low, decimals),
                 "ema_20": self._round_price(primary["ema_20"], decimals),

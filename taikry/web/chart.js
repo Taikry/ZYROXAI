@@ -70,6 +70,7 @@
       sl: "កាត់ខាត (SL)",
       tp1: "ចំណេញ ១ (TP1)",
       tp2: "ចំណេញ ២ (TP2)",
+      tp3: "ចំណេញ ៣ (TP3)",
       bos: "បំបែករចនាសម្ព័ន្ធ (BOS)",
       choch: "ផ្លាស់ប្តូរចរិតលក្ខណៈ (CHoCH)",
       fvg: "គម្លាតតម្លៃអតុល្យភាព (FVG)",
@@ -117,6 +118,7 @@
       sl: "Stop Loss",
       tp1: "Take Profit 1",
       tp2: "Take Profit 2",
+      tp3: "Take Profit 3",
       bos: "Break of Structure (BOS)",
       choch: "Change of Character (CHoCH)",
       fvg: "Fair Value Gap (FVG)",
@@ -1756,7 +1758,7 @@
         });
       }
 
-      // 6. ACTIVE TRADE SIGNAL OVERLAY (ENTRY, SL, TP1, TP2, R:R RISK/REWARD BOX)
+      // 6. ACTIVE TRADE SIGNAL OVERLAY (ENTRY, SL, TP1, TP2, TP3, R:R RISK/REWARD BOX)
       if (this.indicatorSettings.trade_signals && this.activeTradeSignal) {
         const sig = this.activeTradeSignal;
         const sigSym = String(sig.symbol || "").toUpperCase();
@@ -1772,6 +1774,7 @@
           const sl = Number(sig.stop_loss ?? sig.candidate_plan?.stop_loss);
           const tp1 = Number(sig.take_profit_1 ?? sig.candidate_plan?.take_profit_1);
           const tp2 = Number(sig.take_profit_2 ?? sig.candidate_plan?.take_profit_2);
+          const tp3 = Number(sig.take_profit_3 ?? sig.candidate_plan?.take_profit_3);
           const rr = sig.risk_reward_ratio || sig.candidate_plan?.risk_reward_ratio || "";
           const score = Number(sig.ai_score ?? sig.confidence_score ?? sig.candidate_plan?.confidence);
           const status = String(sig.setup_status || (sig.candidate_plan ? "ANALYSIS ONLY" : "ACTIVE")).toUpperCase();
@@ -1781,6 +1784,7 @@
             const ySL = priceToY(sl);
             const yTP1 = Number.isFinite(tp1) && tp1 > 0 ? priceToY(tp1) : null;
             const yTP2 = Number.isFinite(tp2) && tp2 > 0 ? priceToY(tp2) : null;
+            const yTP3 = Number.isFinite(tp3) && tp3 > 0 ? priceToY(tp3) : null;
 
             if (yEntry !== null && ySL !== null) {
               const startIdx = Math.max(0, this.candlesData.length - 28);
@@ -1862,6 +1866,18 @@
                   <rect x="${tagX}" y="${yTP2 - 10}" width="${tagW}" height="20" fill="#241a04" stroke="${tp2Color}" stroke-width="1.2" rx="4" />
                   <text x="${tagX + 8}" y="${yTP2 + 4}" fill="${tp2Color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
                     TP2: ${this.formatPrice(tp2)}
+                  </text>
+                `;
+              }
+
+              // 6b. Take Profit 3 Line (Teal dashed — 1:3 extension)
+              if (yTP3 !== null) {
+                const tp3Color = "#14b8a6";
+                svgElements += `
+                  <line x1="0" y1="${yTP3}" x2="${paneWidth}" y2="${yTP3}" stroke="${tp3Color}" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.85" />
+                  <rect x="${tagX}" y="${yTP3 - 10}" width="${tagW}" height="20" fill="#042220" stroke="${tp3Color}" stroke-width="1.2" rx="4" />
+                  <text x="${tagX + 8}" y="${yTP3 + 4}" fill="${tp3Color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
+                    TP3: ${this.formatPrice(tp3)}
                   </text>
                 `;
               }

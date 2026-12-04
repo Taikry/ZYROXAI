@@ -160,8 +160,9 @@ const I18N = {
     exec_title: "Trade Execution Signal (ចំណុចប្រតិបត្តិការជួញដូរ)",
     entry_label: "Entry Price",
     sl_label: "Stop Loss (SL)",
-    tp1_label: "Take Profit 1 (TP1)",
-    tp2_label: "Take Profit 2 (TP2)",
+    tp1_label: "Take Profit 1 (TP1 · 1:1)",
+    tp2_label: "Take Profit 2 (TP2 · 1:2)",
+    tp3_label: "Take Profit 3 (TP3 · 1:3)",
     plan_entry_label: "ENTRY",
     plan_sl_label: "STOP LOSS (SL)",
     plan_tp_label: "TAKE PROFIT (TP1)",
@@ -214,8 +215,9 @@ const I18N = {
     exec_title: "ចំណុចប្រតិបត្តិការជួញដូរ (Entry / SL / TP)",
     entry_label: "តម្លៃចូល (Entry)",
     sl_label: "កាត់ខាត (SL)",
-    tp1_label: "ចំណេញទី ១ (TP1)",
-    tp2_label: "ចំណេញទី ២ (TP2)",
+    tp1_label: "ចំណេញទី ១ (TP1 · 1:1)",
+    tp2_label: "ចំណេញទី ២ (TP2 · 1:2)",
+    tp3_label: "ចំណេញទី ៣ (TP3 · 1:3)",
     plan_entry_label: "ចូល",
     plan_sl_label: "កាត់ខាត (SL)",
     plan_tp_label: "គោលដៅចំណេញ (TP1)",
@@ -474,6 +476,7 @@ function toggleLanguage() {
   setTxt("t-sl-label", dict.sl_label);
   setTxt("t-tp1-label", dict.tp1_label);
   setTxt("t-tp2-label", dict.tp2_label);
+  setTxt("t-tp3-label", dict.tp3_label);
   setTxt("plan-entry-label", dict.plan_entry_label);
   setTxt("plan-sl-label", dict.plan_sl_label);
   setTxt("plan-tp-label", dict.plan_tp_label);
@@ -1238,8 +1241,10 @@ function updateExecutionCard(data) {
 
     document.getElementById("exec-entry").innerText = data.entry_price || data.verified_price || "---";
     document.getElementById("exec-sl").innerText = data.stop_loss || "---";
-    document.getElementById("exec-tp1").innerText = data.take_profit_1 || "---";
-    document.getElementById("exec-tp2").innerText = data.take_profit_2 || "---";
+    document.getElementById("exec-tp1").innerText = data.take_profit_1 != null ? `${data.take_profit_1}${data.risk_reward_1 ? ` (${data.risk_reward_1})` : ""}` : "---";
+    document.getElementById("exec-tp2").innerText = data.take_profit_2 != null ? `${data.take_profit_2}${data.risk_reward_2 ? ` (${data.risk_reward_2})` : ""}` : "---";
+    const execTp3El = document.getElementById("exec-tp3");
+    if (execTp3El) execTp3El.innerText = data.take_profit_3 != null ? `${data.take_profit_3}${data.risk_reward_3 ? ` (${data.risk_reward_3})` : ""}` : "---";
     document.getElementById("exec-rr").innerText = data.risk_reward_ratio || "---";
   } else {
     if (badge) {
@@ -1269,6 +1274,8 @@ function updateExecutionCard(data) {
     document.getElementById("exec-sl").innerText = hasCandidatePlan ? formatCandidateLevel(candidate.stop_loss) : "---";
     document.getElementById("exec-tp1").innerText = hasCandidatePlan ? formatCandidateLevel(candidate.take_profit_1) : "---";
     document.getElementById("exec-tp2").innerText = hasCandidatePlan && candidate.take_profit_2 != null ? formatCandidateLevel(candidate.take_profit_2) : "---";
+    const execTp3El = document.getElementById("exec-tp3");
+    if (execTp3El) execTp3El.innerText = hasCandidatePlan && candidate.take_profit_3 != null ? formatCandidateLevel(candidate.take_profit_3) : "---";
     document.getElementById("exec-rr").innerText = hasCandidatePlan ? (candidate.risk_reward_ratio || candidate.calculated_rr || "N/A") : (data.risk_reward_ratio || "N/A");
   }
 
@@ -3621,6 +3628,7 @@ async function executeCockpitSmartTrade() {
         entry_price: entry,
         stop_loss: sl,
         take_profit_1: tp1,
+        take_profit_2: Number.isFinite(tp2) && tp2 > 0 ? tp2 : undefined,
         risk_percentage: riskPct
       })
     });
@@ -4057,10 +4065,19 @@ function updateCockpitPlanCard(data) {
   if (invalPrice) invalPrice.innerText = approved ? sl : "N/A";
 
   const tp = (approved || showPreviewLevels) && Number.isFinite(takeProfit) && takeProfit > 0 ? takeProfit.toFixed(decimals) : "N/A";
+  const rawTP2 = Number(data.take_profit_2 ?? candidate?.take_profit_2);
+  const rawTP3 = Number(data.take_profit_3 ?? candidate?.take_profit_3);
+  const tp2Str = (approved || showPreviewLevels) && Number.isFinite(rawTP2) && rawTP2 > 0 ? rawTP2.toFixed(decimals) : null;
+  const tp3Str = (approved || showPreviewLevels) && Number.isFinite(rawTP3) && rawTP3 > 0 ? rawTP3.toFixed(decimals) : null;
+  const tpLadderSuffix = [
+    tp !== "N/A" ? `TP1 ${tp} (${data.risk_reward_1 || rrRatio || "1:1.00"})` : null,
+    tp2Str ? `TP2 ${tp2Str} (${data.risk_reward_2 || candidate?.risk_reward_2 || "1:2.00"})` : null,
+    tp3Str ? `TP3 ${tp3Str} (${data.risk_reward_3 || candidate?.risk_reward_3 || "1:3.00"})` : null,
+  ].filter(Boolean).join(" · ");
   if (tpVal) {
     tpVal.innerText = approved
-      ? `${tp} (${data.risk_reward_ratio || "R:R N/A"})`
-      : (showPreviewLevels ? `${tp} (${candidate.risk_reward_ratio || "R:R N/A"}) · ${isKhmer ? "មើលប៉ុណ្ណោះ" : "ANALYSIS ONLY"}` : (isKhmer ? "N/A · រង់ចាំការអនុម័ត" : "N/A · Awaiting approved scan"));
+      ? (tpLadderSuffix || `${tp} (${data.risk_reward_ratio || "R:R N/A"})`)
+      : (showPreviewLevels ? `${tpLadderSuffix || `${tp} (${candidate.risk_reward_ratio || "R:R N/A"})`} · ${isKhmer ? "មើលប៉ុណ្ណោះ" : "ANALYSIS ONLY"}` : (isKhmer ? "N/A · រង់ចាំការអនុម័ត" : "N/A · Awaiting approved scan"));
   }
 
   // Valid Until in GMT+7
@@ -4194,18 +4211,19 @@ function updateRiskRewardConfirmationCard(data) {
   const rewardDist2 = Number(rrVal.reward_distance_2 ?? (hasLevels && Number.isFinite(tp2) && tp2 > 0 ? Math.abs(tp2 - entry) : 0));
   const rewardDist3 = Number(rrVal.reward_distance_3 ?? (hasLevels && Number.isFinite(tp3) && tp3 > 0 ? Math.abs(tp3 - entry) : 0));
 
-  const minRequired = Number(rrVal.min_required_rr ?? 1.1);
+  const minRequired = Number(rrVal.min_required_rr ?? data.risk_profile?.min_risk_reward_ratio ?? 1.0);
 
-  let rawRR1 = rrVal.rr_tp1 ?? data.risk_reward_1 ?? data.risk_reward_ratio;
-  if (typeof rawRR1 === "string" && rawRR1.includes(":")) {
-    rawRR1 = Number(rawRR1.split(":").pop());
-  }
-  const numRR1 = Number(rawRR1);
+  const parseRRNumber = (val) => {
+    if (val === null || val === undefined || val === "") return NaN;
+    if (typeof val === "string" && val.includes(":")) return Number(val.split(":").pop());
+    return Number(val);
+  };
+  const numRR1 = parseRRNumber(rrVal.rr_tp1 ?? data.risk_reward_1 ?? data.risk_reward_ratio);
   const hasRR1 = Number.isFinite(numRR1) && numRR1 > 0;
   const computedRR1 = hasRR1 ? numRR1 : (hasLevels && riskDist > 0 ? (rewardDist1 / riskDist) : 0);
 
-  const rawRR2 = rrVal.rr_tp2 ?? data.risk_reward_2;
-  const rawRR3 = rrVal.rr_tp3 ?? data.risk_reward_3;
+  const numRR2 = parseRRNumber(rrVal.rr_tp2 ?? data.risk_reward_2 ?? candidate?.risk_reward_2);
+  const numRR3 = parseRRNumber(rrVal.rr_tp3 ?? data.risk_reward_3 ?? candidate?.risk_reward_3);
 
   // Determine gate status: APPROVED | REJECTED | INVALID | WAIT
   let status = rrVal.status;
@@ -4241,9 +4259,9 @@ function updateRiskRewardConfirmationCard(data) {
   if (pillTp1) pillTp1.innerText = fmt(tp1);
   if (pillTp1RR) pillTp1RR.innerText = computedRR1 > 0 ? `1:${computedRR1.toFixed(2)}` : "--";
   if (pillTp2) pillTp2.innerText = fmt(tp2);
-  if (pillTp2RR) pillTp2RR.innerText = Number(rawRR2) > 0 ? `1:${Number(rawRR2).toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist2 > 0 ? `1:${(rewardDist2 / riskDist).toFixed(2)}` : "--");
+  if (pillTp2RR) pillTp2RR.innerText = Number.isFinite(numRR2) && numRR2 > 0 ? `1:${numRR2.toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist2 > 0 ? `1:${(rewardDist2 / riskDist).toFixed(2)}` : "--");
   if (pillTp3) pillTp3.innerText = fmt(tp3);
-  if (pillTp3RR) pillTp3RR.innerText = Number(rawRR3) > 0 ? `1:${Number(rawRR3).toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist3 > 0 ? `1:${(rewardDist3 / riskDist).toFixed(2)}` : "--");
+  if (pillTp3RR) pillTp3RR.innerText = Number.isFinite(numRR3) && numRR3 > 0 ? `1:${numRR3.toFixed(2)}` : (hasLevels && riskDist > 0 && rewardDist3 > 0 ? `1:${(rewardDist3 / riskDist).toFixed(2)}` : "--");
 
   // Status Badge Class
   const statusCls = `status-${status.toLowerCase()}`;
@@ -4320,8 +4338,9 @@ async function executePlanTradeBridge() {
   const entry = Number(analysis?.entry_price);
   const sl = Number(analysis?.stop_loss);
   const tp1 = Number(analysis?.take_profit_1);
+  const tp2 = Number(analysis?.take_profit_2);
   const riskPct = Number(localStorage.getItem("zyrox_risk_cap") || "0.5");
-  const rrFloor = Number(localStorage.getItem("zyrox_risk_floor") || "2.0");
+  const rrFloor = Number(localStorage.getItem("zyrox_risk_floor") || "1.0");
   if (analysis?.setup_status !== "APPROVE" || !["BUY", "SELL"].includes(dir)) {
     reportError("No approved BUY/SELL setup is available. Run a fresh scan and wait for approval.");
     return;
@@ -4334,12 +4353,12 @@ async function executePlanTradeBridge() {
     reportError("The approved setup has price levels that do not match its direction. No paper trade was recorded.");
     return;
   }
-  if (!Number.isFinite(riskPct) || riskPct < 0.1 || riskPct > 2 || !Number.isFinite(rrFloor) || rrFloor < 2 || rrFloor > 3) {
+  if (!Number.isFinite(riskPct) || riskPct < 0.1 || riskPct > 2 || !Number.isFinite(rrFloor) || rrFloor < 1 || rrFloor > 3) {
     reportError("Saved paper-trading risk preferences are invalid. Update the risk settings before continuing.");
     return;
   }
   const actualRR = Math.abs(tp1 - entry) / Math.abs(entry - sl);
-  if (actualRR < rrFloor) {
+  if (actualRR + 1e-6 < rrFloor) {
     reportError(`This setup's calculated R:R (1:${actualRR.toFixed(2)}) is below your saved 1:${rrFloor.toFixed(1)} paper-trade minimum.`);
     return;
   }
@@ -4359,6 +4378,7 @@ async function executePlanTradeBridge() {
         entry_price: entry,
         stop_loss: sl,
         take_profit_1: tp1,
+        take_profit_2: Number.isFinite(tp2) && tp2 > 0 ? tp2 : undefined,
         risk_percentage: riskPct
       })
     });
@@ -5689,7 +5709,7 @@ async function loadMT5BridgeData() {
 function loadSettingsData() {
   const sym = localStorage.getItem("zyrox_default_symbol") || "XAUUSD";
   const tf = localStorage.getItem("zyrox_default_timeframe") || "15";
-  const rr = localStorage.getItem("zyrox_risk_floor") || "2.0";
+  const rr = localStorage.getItem("zyrox_risk_floor") || "1.0";
   const cap = localStorage.getItem("zyrox_risk_cap") || "0.5";
   const lang = localStorage.getItem("zyrox_lang") || (isKhmer ? "kh" : "en");
   const den = localStorage.getItem("zyrox_density") || "dense";
@@ -5824,7 +5844,7 @@ async function saveServerRiskSettings() {
 function saveSettingsData() {
   const sym = document.getElementById("setting-default-symbol")?.value || "XAUUSD";
   const tf = document.getElementById("setting-default-timeframe")?.value || "15";
-  const rr = document.getElementById("setting-risk-floor")?.value || "2.0";
+  const rr = document.getElementById("setting-risk-floor")?.value || "1.0";
   const cap = document.getElementById("setting-risk-cap")?.value || "0.5";
   const lang = document.getElementById("setting-language")?.value || "en";
   const den = document.getElementById("setting-density")?.value || "dense";

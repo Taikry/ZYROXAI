@@ -17,6 +17,7 @@ from taikry.config import (
     MAX_DAILY_LOSS_PERCENT,
     MAX_SIMULTANEOUS_POSITIONS,
     MIN_RISK_REWARD_RATIO,
+    TP1_RISK_REWARD_RATIO,
     SLIPPAGE_PIPS,
     COMMISSION_PER_LOT,
     get_symbol_config
@@ -130,10 +131,11 @@ class PaperTradingEngine:
         ):
             return {"success": False, "reason": "Take-profit 2 must be beyond take-profit 1 in the trade direction."}
         configured_rr = abs(take_profit_1 - entry_price) / abs(entry_price - stop_loss)
-        if configured_rr < MIN_RISK_REWARD_RATIO:
+        paper_min_rr = min(float(MIN_RISK_REWARD_RATIO), float(TP1_RISK_REWARD_RATIO))
+        if configured_rr < paper_min_rr:
             return {
                 "success": False,
-                "reason": f"Take-profit 1 offers R:R 1:{configured_rr:.2f}, below the configured 1:{MIN_RISK_REWARD_RATIO:g} minimum.",
+                "reason": f"Take-profit 1 offers R:R 1:{configured_rr:.2f}, below the configured 1:{paper_min_rr:g} minimum.",
             }
 
         cfg = get_symbol_config(symbol)
@@ -169,10 +171,10 @@ class PaperTradingEngine:
             if (direction == "BUY" and not stop_loss < actual_entry < take_profit_1) or (direction == "SELL" and not stop_loss > actual_entry > take_profit_1):
                 return {"success": False, "reason": "Modeled slippage moves entry outside the approved price range."}
             actual_rr = abs(take_profit_1 - actual_entry) / abs(actual_entry - stop_loss)
-            if actual_rr < (MIN_RISK_REWARD_RATIO * 0.95):
+            if actual_rr < (paper_min_rr * 0.90):
                 return {
                     "success": False,
-                    "reason": f"Modeled slippage reduces R:R to 1:{actual_rr:.2f}, below the configured minimum 1:{MIN_RISK_REWARD_RATIO:g}.",
+                    "reason": f"Modeled slippage reduces R:R to 1:{actual_rr:.2f}, below the configured minimum 1:{paper_min_rr:g}.",
                 }
 
             # 3. Position Sizing
@@ -367,10 +369,11 @@ class PaperTradingEngine:
         ):
             return {"success": False, "reason": f"Stop-loss, limit price, and take-profit levels do not match {otype}."}
         configured_rr = abs(take_profit_1 - limit_price) / abs(limit_price - stop_loss)
-        if configured_rr < MIN_RISK_REWARD_RATIO:
+        limit_min_rr = min(float(MIN_RISK_REWARD_RATIO), float(TP1_RISK_REWARD_RATIO))
+        if configured_rr < limit_min_rr:
             return {
                 "success": False,
-                "reason": f"Limit order R:R is 1:{configured_rr:.2f}, below minimum 1:{MIN_RISK_REWARD_RATIO:g}.",
+                "reason": f"Limit order R:R is 1:{configured_rr:.2f}, below minimum 1:{limit_min_rr:g}.",
             }
         if not self.check_daily_loss_limit(user_id=user_id):
             return {"success": False, "reason": f"Daily loss limit ({MAX_DAILY_LOSS_PERCENT}%) breached."}

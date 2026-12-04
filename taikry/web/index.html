@@ -1426,12 +1426,16 @@
                   <div class="exec-val val-red" id="exec-sl">---</div>
                 </div>
                 <div class="exec-level-box">
-                  <div class="exec-label" id="t-tp1-label">Take Profit 1 (TP1)</div>
+                  <div class="exec-label" id="t-tp1-label">Take Profit 1 (TP1 · 1:1)</div>
                   <div class="exec-val val-green" id="exec-tp1">---</div>
                 </div>
                 <div class="exec-level-box">
-                  <div class="exec-label" id="t-tp2-label">Take Profit 2 (TP2)</div>
+                  <div class="exec-label" id="t-tp2-label">Take Profit 2 (TP2 · 1:2)</div>
                   <div class="exec-val val-green" id="exec-tp2">---</div>
+                </div>
+                <div class="exec-level-box">
+                  <div class="exec-label" id="t-tp3-label">Take Profit 3 (TP3 · 1:3)</div>
+                  <div class="exec-val val-green" id="exec-tp3">---</div>
                 </div>
                 <div class="exec-level-box">
                   <div class="exec-label" id="t-rr-label">Risk-to-Reward</div>
@@ -2580,11 +2584,13 @@
             <div class="settings-field">
               <label class="settings-label" for="setting-risk-floor">Mandatory Risk:Reward Floor</label>
               <select id="setting-risk-floor" class="settings-select">
-                <option value="2.0">Paper-ticket floor: 1:2.0</option>
+                <option value="1.0">Paper-ticket floor: 1:1.0 (TP1 1:1 / TP2 1:2 / TP3 1:3)</option>
+                <option value="1.5">1:1.5 Balanced Confirmation</option>
+                <option value="2.0">1:2.0 Conservative</option>
                 <option value="2.5">1:2.5 Strict</option>
                 <option value="3.0">1:3.0 Elite Asymmetric Only</option>
               </select>
-              <span class="settings-help">This browser preference applies to paper tickets. The server uses its configured floor for analysis.</span>
+              <span class="settings-help">This browser preference applies to paper tickets. Default 1:1.0 allows the Risk Management TP1 1:1 / TP2 1:2 / TP3 1:3 ladder.</span>
             </div>
 
             <div class="settings-field">

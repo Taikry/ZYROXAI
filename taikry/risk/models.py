@@ -206,6 +206,10 @@ class RiskAssessmentResult(BaseModel):
     stop_loss: Optional[float] = None
     take_profit_1: Optional[float] = None
     take_profit_2: Optional[float] = None
+    take_profit_3: Optional[float] = None
+    rr_tp1: Optional[float] = None
+    rr_tp2: Optional[float] = None
+    rr_tp3: Optional[float] = None
     calculated_rr: Optional[str] = None
     min_required_rr: float
     risk_mode: str

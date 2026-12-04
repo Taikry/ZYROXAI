@@ -32,6 +32,9 @@ class ExecutionSimulationAgent:
         current_spread_points: float = 0.25,
         volatility_state: str = "NORMAL_LIQUIDITY",
         commission_per_unit: Optional[float] = None,
+        min_viable_rr: Optional[float] = None,
+        take_profit_2: Optional[float] = None,
+        take_profit_3: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
         Simulates the execution friction on entry and exit.
@@ -77,14 +80,26 @@ class ExecutionSimulationAgent:
         net_reward = max(0.01, gross_reward - total_friction_points)
         net_risk = gross_risk + total_friction_points
         net_rr = round(net_reward / net_risk, 2) if net_risk > 0 else 0.0
+        gross_rr = (gross_reward / gross_risk) if gross_risk > 0 else 0.0
+
+        tp2_net_rr = None
+        if take_profit_2 is not None and gross_risk > 0:
+            tp2_gross = (take_profit_2 - entry_price) if dir_upper in ("BUY", "LONG") else (entry_price - take_profit_2)
+            tp2_net_rr = round(max(0.01, tp2_gross - total_friction_points) / net_risk, 2) if net_risk > 0 else 0.0
+
+        tp3_net_rr = None
+        if take_profit_3 is not None and gross_risk > 0:
+            tp3_gross = (take_profit_3 - entry_price) if dir_upper in ("BUY", "LONG") else (entry_price - take_profit_3)
+            tp3_net_rr = round(max(0.01, tp3_gross - total_friction_points) / net_risk, 2) if net_risk > 0 else 0.0
+
+        min_net_floor = max(0.85, round(float(min_viable_rr) * 0.85, 2)) if min_viable_rr is not None else 0.85
+        is_viable = gross_reward > total_friction_points and net_rr >= min_net_floor
 
         evidence: List[str] = [
             f"Nominal Entry: {entry_price:.2f} -> Net Effective Fill: {effective_entry:.2f} (friction: {total_friction_points:.2f} pts).",
             f"Spread Cost: {spread_cost:.2f} pts | Commission: ${comm_per_unit:.2f}/oz | Est. Slippage: {est_slippage_points:.2f} pts.",
-            f"Gross R:R: {gross_reward/gross_risk:.2f}:1 -> Net Post-Friction R:R: {net_rr:.2f}:1."
+            f"Gross TP1 R:R: {gross_rr:.2f}:1 -> Net Post-Friction R:R: {net_rr:.2f}:1 (min viable {min_net_floor:.2f}:1)."
         ]
-
-        is_viable = net_rr >= 1.80  # Net R:R must remain >= 1:1.8 after all friction
 
         return {
             "agent_id": self.agent_id,
@@ -96,6 +111,9 @@ class ExecutionSimulationAgent:
             "commission_per_unit": comm_per_unit,
             "total_friction_points": round(total_friction_points, 2),
             "net_risk_reward": net_rr,
+            "net_risk_reward_tp2": tp2_net_rr,
+            "net_risk_reward_tp3": tp3_net_rr,
+            "min_viable_net_rr": min_net_floor,
             "is_execution_viable": is_viable,
             "evidence": evidence,
             "rationale": f"Effective fill calculated at {effective_entry:.2f}; net post-friction R:R is {net_rr:.2f}."

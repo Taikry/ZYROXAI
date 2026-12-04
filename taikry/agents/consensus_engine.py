@@ -60,20 +60,38 @@ def _build_candidate_plan(
         target_1 = float(risk_report.get("take_profit_1"))
         target_2_raw = risk_report.get("take_profit_2")
         target_2 = float(target_2_raw) if target_2_raw is not None else None
+        target_3_raw = risk_report.get("take_profit_3")
+        target_3 = float(target_3_raw) if target_3_raw is not None else None
     except (TypeError, ValueError):
         return None
-    prices = [entry, stop, target_1] + ([target_2] if target_2 is not None else [])
+    prices = [entry, stop, target_1] + ([target_2] if target_2 is not None else []) + ([target_3] if target_3 is not None else [])
     if not all(math.isfinite(value) and value > 0 for value in prices):
         return None
 
-    if direction in {"LONG", "BUY"}:
-        geometry_ok = stop < entry < target_1 and (target_2 is None or target_2 > target_1)
+    dec = 3 if "JPY" in str(price_source).upper() else (2 if entry > 10 else 4)
+    risk_dist = abs(entry - stop)
+    is_buy = direction in {"LONG", "BUY"}
+    base_geom_ok = (stop < entry < target_1 and (target_2 is None or target_2 > target_1)) if is_buy else (stop > entry > target_1 and (target_2 is None or target_2 < target_1))
+    if not base_geom_ok:
+        return None
+    if risk_dist > 0:
+        if target_2 is None:
+            target_2 = round((target_1 + risk_dist) if is_buy else (target_1 - risk_dist), dec)
+        if target_3 is None:
+            anchor_tp2 = target_2 if target_2 is not None else target_1
+            raw_tp3 = (entry + 3.0 * risk_dist) if is_buy else (entry - 3.0 * risk_dist)
+            target_3 = round(max(anchor_tp2 + risk_dist, raw_tp3) if is_buy else min(anchor_tp2 - risk_dist, raw_tp3), dec)
+
+    if is_buy:
+        geometry_ok = stop < entry < target_1 and (target_2 is None or target_2 > target_1) and (target_3 is None or target_3 > target_2)
     else:
-        geometry_ok = stop > entry > target_1 and (target_2 is None or target_2 < target_1)
+        geometry_ok = stop > entry > target_1 and (target_2 is None or target_2 < target_1) and (target_3 is None or target_3 < target_2)
     if not geometry_ok:
         return None
 
-    rr_ratio = round(abs(target_1 - entry) / abs(entry - stop), 2)
+    rr_ratio = round(abs(target_1 - entry) / risk_dist, 2) if risk_dist > 0 else 0.0
+    rr2_ratio = round(abs(target_2 - entry) / risk_dist, 2) if (risk_dist > 0 and target_2 is not None) else None
+    rr3_ratio = round(abs(target_3 - entry) / risk_dist, 2) if (risk_dist > 0 and target_3 is not None) else None
     reasons = risk_report.get("reasons") or []
     if isinstance(reasons, str):
         reasons = [reasons]
@@ -86,7 +104,11 @@ def _build_candidate_plan(
         "stop_loss": stop,
         "take_profit_1": target_1,
         "take_profit_2": target_2,
+        "take_profit_3": target_3,
         "risk_reward_ratio": f"1:{rr_ratio:.2f}",
+        "risk_reward_1": f"1:{rr_ratio:.2f}",
+        "risk_reward_2": f"1:{rr2_ratio:.2f}" if rr2_ratio is not None else None,
+        "risk_reward_3": f"1:{rr3_ratio:.2f}" if rr3_ratio is not None else None,
         "reference_price_source": str(data_quality.get("reference_source") or price_source or "unknown"),
         "entry_basis": "VERIFIED_BID_ASK_SIDE" if quote_verified else "REFERENCE_PRICE_NO_BID_ASK",
         "reasons": [str(reason) for reason in reasons if reason],
@@ -485,6 +507,7 @@ class AIConsensusEngine:
                     "risk_validator": "RUNNING",
                 }
             })
+            eff_risk_min_rr = max(1.0, float(active_risk_profile.get("min_risk_reward_ratio", 1.0)))
             if a4_ad:
                 risk_out = a4_ad.execute(
                     symbol=symbol,
@@ -495,8 +518,10 @@ class AIConsensusEngine:
                     agent3_report=agent3_out,
                     simulated_equity=simulated_equity,
                     open_positions_count=open_positions_count,
-                    risk_mode=risk_mode,
+                    risk_mode=effective_risk_mode,
                     risk_options=risk_options,
+                    min_risk_reward_ratio=eff_risk_min_rr,
+                    trade_style=trade_style,
                     **risk_quote_fields
                 )
             else:
@@ -668,6 +693,9 @@ class AIConsensusEngine:
                         entry_price=candidate_entry,
                         stop_loss=candidate_sl,
                         take_profit_1=candidate_tp1,
+                        take_profit_2=risk_out.get("take_profit_2"),
+                        take_profit_3=risk_out.get("take_profit_3"),
+                        min_viable_rr=eff_risk_min_rr,
                         current_spread_points=data_quality_out.get("spread_points") or symbol_cfg.get("spread_estimate", 0.25),
                         volatility_state=regime_out.get("volatility_state", "NORMAL_LIQUIDITY"),
                         commission_per_unit=commission_per_unit,
@@ -709,10 +737,11 @@ class AIConsensusEngine:
                     stop_loss=float(risk_out["stop_loss"]),
                     take_profit_1=float(risk_out["take_profit_1"]),
                     take_profit_2=(float(risk_out["take_profit_2"]) if risk_out.get("take_profit_2") is not None else None),
+                    take_profit_3=(float(risk_out["take_profit_3"]) if risk_out.get("take_profit_3") is not None else None),
                     spread_price=risk_quote_fields.get("spread_price"),
                     account_equity=float(simulated_equity),
-                    risk_mode=risk_mode,
-                    custom_risk_options=risk_options,
+                    risk_mode=effective_risk_mode,
+                    custom_risk_options=risk_options or {"min_risk_reward_ratio": eff_risk_min_rr},
                     candle_df=v3_candles,
                     timeframe=setup_timeframe,
                     structure_info={
@@ -726,6 +755,8 @@ class AIConsensusEngine:
                     persist_log=True,
                 )
                 risk_out["risk_v3"] = v3_assessment.dict()
+                if v3_assessment.take_profit_3 is not None and not risk_out.get("take_profit_3"):
+                    risk_out["take_profit_3"] = v3_assessment.take_profit_3
                 v3_decision = v3_assessment.decision.value
                 if v3_decision in {"APPROVED", "APPROVED_WITH_REDUCED_RISK"}:
                     sizing = v3_assessment.sizing
@@ -787,7 +818,11 @@ class AIConsensusEngine:
             sl = candidate_plan.get("stop_loss")
             tp1 = candidate_plan.get("take_profit_1")
             tp2 = candidate_plan.get("take_profit_2")
+            tp3 = candidate_plan.get("take_profit_3")
             rr_str = candidate_plan.get("risk_reward_ratio", "N/A")
+            rr1_str = candidate_plan.get("risk_reward_1", rr_str)
+            rr2_str = candidate_plan.get("risk_reward_2")
+            rr3_str = candidate_plan.get("risk_reward_3")
             if proposed_dir == "NONE":
                 proposed_dir = candidate_plan.get("direction", "NONE")
         elif setup_status == "APPROVE":
@@ -795,13 +830,64 @@ class AIConsensusEngine:
             sl = risk_out.get("stop_loss")
             tp1 = risk_out.get("take_profit_1")
             tp2 = risk_out.get("take_profit_2")
+            tp3 = risk_out.get("take_profit_3")
             rr_str = risk_out.get("calculated_rr", "N/A")
+            rr1_str = risk_out.get("risk_reward_1", rr_str)
+            rr2_str = risk_out.get("risk_reward_2")
+            rr3_str = risk_out.get("risk_reward_3")
         else:
             entry_price = risk_out.get("entry_price")
             sl = risk_out.get("stop_loss")
             tp1 = risk_out.get("take_profit_1")
             tp2 = risk_out.get("take_profit_2")
+            tp3 = risk_out.get("take_profit_3")
             rr_str = risk_out.get("calculated_rr", "N/A")
+            rr1_str = risk_out.get("risk_reward_1", rr_str)
+            rr2_str = risk_out.get("risk_reward_2")
+            rr3_str = risk_out.get("risk_reward_3")
+
+        if tp3 is None and entry_price and sl and abs(float(entry_price) - float(sl)) > 0 and proposed_dir in {"LONG", "SHORT"}:
+            dec = 3 if "JPY" in str(symbol).upper() else (2 if float(entry_price) > 10 else 4)
+            r_dist = abs(float(entry_price) - float(sl))
+            tp3 = round(float(entry_price) + (3.0 * r_dist), dec) if proposed_dir == "LONG" else round(float(entry_price) - (3.0 * r_dist), dec)
+            if tp2 is not None and ((proposed_dir == "LONG" and tp3 <= float(tp2)) or (proposed_dir == "SHORT" and tp3 >= float(tp2))):
+                tp3 = round(float(tp2) + r_dist, dec) if proposed_dir == "LONG" else round(float(tp2) - r_dist, dec)
+
+        rr_validation_payload = None
+        if entry_price and sl and tp1 and proposed_dir in {"LONG", "SHORT"}:
+            try:
+                from taikry.trading.risk_reward_gate import validate_signal_risk_reward
+                rr_gate_res = validate_signal_risk_reward(
+                    symbol=symbol,
+                    direction="BUY" if proposed_dir == "LONG" else "SELL",
+                    entry=float(entry_price),
+                    stop_loss=float(sl),
+                    take_profit_1=float(tp1),
+                    take_profit_2=(float(tp2) if tp2 is not None else None),
+                    take_profit_3=(float(tp3) if tp3 is not None else None),
+                    bid=data_quality_out.get("bid_price"),
+                    ask=data_quality_out.get("ask_price"),
+                    spread=data_quality_out.get("spread") or data_quality_out.get("spread_price"),
+                    quote_verified=bool(data_quality_out.get("bid_price") is not None or verified_price),
+                    quote_fresh=data_quality_ok,
+                    confluence_score=(None if ai_score >= min_ai_score_threshold else int(ai_score)),
+                    min_rr_threshold=eff_risk_min_rr,
+                    technical_confirmed=(setup_status == "APPROVE"),
+                    other_checks_passed=(setup_status == "APPROVE"),
+                )
+                rr_validation_payload = (
+                    rr_gate_res.to_dict()
+                    if hasattr(rr_gate_res, "to_dict")
+                    else (rr_gate_res.model_dump() if hasattr(rr_gate_res, "model_dump") else rr_gate_res.__dict__)
+                )
+                if not rr1_str and rr_validation_payload.get("rr_tp1") is not None:
+                    rr1_str = f"1:{float(rr_validation_payload['rr_tp1']):.2f}"
+                if not rr2_str and rr_validation_payload.get("rr_tp2") is not None:
+                    rr2_str = f"1:{float(rr_validation_payload['rr_tp2']):.2f}"
+                if not rr3_str and rr_validation_payload.get("rr_tp3") is not None:
+                    rr3_str = f"1:{float(rr_validation_payload['rr_tp3']):.2f}"
+            except Exception as exc:
+                logger.warning("Failed building rr_validation summary for %s: %s", symbol, exc)
 
         for ag, name in [
             (agent1_out, "Agent 1 (Technical)"),
@@ -1062,8 +1148,13 @@ class AIConsensusEngine:
             "stop_loss": sl,
             "take_profit_1": tp1,
             "take_profit_2": tp2,
+            "take_profit_3": tp3,
             "candidate_plan": candidate_plan,
             "risk_reward_ratio": rr_str,
+            "risk_reward_1": rr1_str,
+            "risk_reward_2": rr2_str,
+            "risk_reward_3": rr3_str,
+            "rr_validation": rr_validation_payload,
             "risk_profile": active_risk_profile,
             "invalidation_rules": agent1_out.get("invalidation_level") or agent2_out.get("invalidation_level"),
             "smart_analysis": smart_analysis,
@@ -1158,6 +1249,7 @@ class AIConsensusEngine:
         sl = risk.get("stop_loss") if setup_status == "APPROVE" else "N/A"
         tp1 = risk.get("take_profit_1") if setup_status == "APPROVE" else "N/A"
         tp2 = risk.get("take_profit_2") if setup_status == "APPROVE" else "N/A"
+        tp3 = risk.get("take_profit_3") if setup_status == "APPROVE" else "N/A"
         rr = risk.get("calculated_rr", "N/A")
 
         htf = agent1.get("multi_timeframe_alignment", {})
@@ -1237,7 +1329,7 @@ Stop Loss:
 {sl}
 
 Take Profit:
-TP1: {tp1} | TP2: {tp2}
+TP1: {tp1} | TP2: {tp2} | TP3: {tp3}
 
 Risk-to-Reward:
 {rr}

@@ -202,6 +202,10 @@ SLIPPAGE_PIPS = float(os.getenv("SLIPPAGE_PIPS", "1.0"))
 COMMISSION_PER_LOT = float(os.getenv("COMMISSION_PER_LOT", "7.0")) # $7 per standard round-turn lot
 
 # =====================================================================
+TP1_RISK_REWARD_RATIO = 1.0
+TP2_RISK_REWARD_RATIO = 2.0
+TP3_RISK_REWARD_RATIO = 3.0
+
 # Selectable Risk Profiles & Adaptive Analysis Options
 # =====================================================================
 RISK_PROFILES: Dict[str, Dict[str, Any]] = {
@@ -212,13 +216,16 @@ RISK_PROFILES: Dict[str, Dict[str, Any]] = {
         "badge": "🛡️ Conservative",
         "badge_kh": "🛡️ ប្រុងប្រយ័ត្នខ្ពស់",
         "risk_per_trade_percent": 0.25,
-        "min_risk_reward_ratio": 2.5,
-        "min_ai_score": 85,
-        "max_spread_pct": 0.10,
+        "min_risk_reward_ratio": 1.5,
+        "tp1_rr": 1.5,
+        "tp2_rr": 2.5,
+        "tp3_rr": 3.5,
+        "min_ai_score": 78,
+        "max_spread_pct": 0.15,
         "news_filter_mode": "STRICT",
         "directional_share_threshold": 0.65,
-        "description": "Maximum capital preservation. Requires 1:2.5+ R:R, 85%+ AI consensus score, and strict news lockout.",
-        "description_kh": "ការពារដើមទុនជាចម្បង។ ទាមទារ R:R យ៉ាងតិច 1:2.5 ពិន្ទុ AI 85% ឡើង និងផ្អាកជួញដូរពេលមានព័ត៌មានធំៗ។"
+        "description": "Maximum capital preservation. Requires 1:1.5+ R:R, 78%+ AI consensus score, and strict news lockout.",
+        "description_kh": "ការពារដើមទុនជាចម្បង។ ទាមទារ R:R យ៉ាងតិច 1:1.5 ពិន្ទុ AI 78% ឡើង និងផ្អាកជួញដូរពេលមានព័ត៌មានធំៗ។"
     },
     "BALANCED": {
         "id": "BALANCED",
@@ -227,13 +234,16 @@ RISK_PROFILES: Dict[str, Dict[str, Any]] = {
         "badge": "⚖️ Balanced",
         "badge_kh": "⚖️ តុល្យភាពស្ដង់ដារ",
         "risk_per_trade_percent": 0.50,
-        "min_risk_reward_ratio": 2.0,
-        "min_ai_score": 75,
+        "min_risk_reward_ratio": 1.0,
+        "tp1_rr": TP1_RISK_REWARD_RATIO,
+        "tp2_rr": TP2_RISK_REWARD_RATIO,
+        "tp3_rr": TP3_RISK_REWARD_RATIO,
+        "min_ai_score": 68,
         "max_spread_pct": 0.20,
         "news_filter_mode": "STANDARD",
         "directional_share_threshold": 0.55,
-        "description": "Standard institutional parameters. 1:2.0+ R:R, 75%+ AI score, 20% spread buffer.",
-        "description_kh": "ការកំណត់ស្ដង់ដារស្ថាប័ន។ R:R 1:2.0 ឡើង ពិន្ទុ AI 75% ឡើង និងកម្រិត Spread 20% នៃ Stop Loss។"
+        "description": "Standard Risk Management target ladder: TP1 1:1, TP2 1:2, TP3 1:3 with 68%+ AI confluence and 20% spread buffer.",
+        "description_kh": "ការកំណត់ស្ដង់ដារ Risk Management: TP1 1:1, TP2 1:2, TP3 1:3, ពិន្ទុ AI 68% ឡើង និង Spread 20% នៃ Stop Loss។"
     },
     "AGGRESSIVE": {
         "id": "AGGRESSIVE",
@@ -242,13 +252,16 @@ RISK_PROFILES: Dict[str, Dict[str, Any]] = {
         "badge": "🚀 Aggressive / Scalp",
         "badge_kh": "🚀 សកម្ម / ឱកាសច្រើន",
         "risk_per_trade_percent": 1.00,
-        "min_risk_reward_ratio": 1.5,
-        "min_ai_score": 65,
+        "min_risk_reward_ratio": 1.0,
+        "tp1_rr": TP1_RISK_REWARD_RATIO,
+        "tp2_rr": TP2_RISK_REWARD_RATIO,
+        "tp3_rr": TP3_RISK_REWARD_RATIO,
+        "min_ai_score": 60,
         "max_spread_pct": 0.25,
         "news_filter_mode": "FLEXIBLE",
         "directional_share_threshold": 0.50,
-        "description": "Dynamic scalp & momentum mode. Lower 1:1.5 R:R floor and 65%+ score to capture more intraday opportunities.",
-        "description_kh": "របៀប Scalp និងចាប់យកឱកាសលឿន។ R:R 1:1.5 និងពិន្ទុ AI 65% ដើម្បីចាប់យកឱកាសបានច្រើនឡើង។"
+        "description": "Dynamic scalp & momentum mode. TP1 1:1, TP2 1:2, TP3 1:3 ladder with 60%+ AI confluence and 15m news buffer.",
+        "description_kh": "របៀប Scalp និងចាប់យកឱកាសលឿន។ កម្រិត TP1 1:1, TP2 1:2, TP3 1:3, ពិន្ទុ AI 60% ឡើង និងគម្លាតដំណឹង ១៥នាទី។"
     },
     "CUSTOM": {
         "id": "CUSTOM",
@@ -257,13 +270,16 @@ RISK_PROFILES: Dict[str, Dict[str, Any]] = {
         "badge": "⚙️ Custom",
         "badge_kh": "⚙️ កំណត់តាមបំណង",
         "risk_per_trade_percent": 0.50,
-        "min_risk_reward_ratio": 2.0,
-        "min_ai_score": 70,
+        "min_risk_reward_ratio": 1.0,
+        "tp1_rr": TP1_RISK_REWARD_RATIO,
+        "tp2_rr": TP2_RISK_REWARD_RATIO,
+        "tp3_rr": TP3_RISK_REWARD_RATIO,
+        "min_ai_score": 68,
         "max_spread_pct": 0.20,
         "news_filter_mode": "STANDARD",
         "directional_share_threshold": 0.55,
-        "description": "Trader-defined custom risk limits and thresholds.",
-        "description_kh": "ការកំណត់កម្រិតហានិភ័យ និង R:R ដោយផ្ទាល់តាមចិត្តអ្នកជួញដូរ។"
+        "description": "Trader-defined custom risk limits and 1:1 / 1:2 / 1:3 target thresholds.",
+        "description_kh": "ការកំណត់កម្រិតហានិភ័យ និង R:R 1:1 / 1:2 / 1:3 ដោយផ្ទាល់តាមចិត្តអ្នកជួញដូរ។"
     }
 }
 

@@ -110,6 +110,7 @@ class RiskIntelligenceService:
         stop_loss: float,
         take_profit_1: float,
         take_profit_2: Optional[float] = None,
+        take_profit_3: Optional[float] = None,
         spread_price: Optional[float] = None,
         account_equity: float = INITIAL_PAPER_BALANCE,
         risk_mode: Optional[str] = None,
@@ -136,19 +137,23 @@ class RiskIntelligenceService:
 
         # 1. Resolve Active Risk Profile & User Settings
         user_settings = self.get_user_risk_settings(user_id)
-        effective_mode = risk_mode or user_settings.get("risk_mode", "BALANCED")
-        merged_overrides = dict(user_settings)
+        saved_mode = str(user_settings.get("risk_mode", "BALANCED")).strip().upper()
+        effective_mode = str(risk_mode or saved_mode or "BALANCED").strip().upper()
+        # Only inherit persisted user_settings when operating under the user's saved mode or CUSTOM,
+        # preventing a stale BALANCED floor (e.g. 2.0) from overwriting explicit AGGRESSIVE/CONSERVATIVE choices.
+        merged_overrides = dict(user_settings) if effective_mode in (saved_mode, "CUSTOM") else {}
         if custom_risk_options:
             merged_overrides.update(custom_risk_options)
 
         active_profile = get_risk_profile(effective_mode, merged_overrides)
-        from taikry.trading.risk_reward_gate import get_system_min_rr
+        from taikry.trading.risk_reward_gate import DEFAULT_MIN_RISK_REWARD, get_system_min_rr
         system_floor = get_system_min_rr()
         if custom_risk_options and "min_risk_reward_ratio" in custom_risk_options:
-            min_rr = float(custom_risk_options["min_risk_reward_ratio"])
+            min_rr = max(1.0, float(custom_risk_options["min_risk_reward_ratio"]))
         else:
-            min_rr = float(active_profile.get("min_risk_reward_ratio", system_floor))
-        min_rr = max(system_floor, min_rr)
+            min_rr = max(1.0, float(active_profile.get("min_risk_reward_ratio", 1.0)))
+        if system_floor > float(DEFAULT_MIN_RISK_REWARD):
+            min_rr = max(system_floor, min_rr)
         risk_pct = float(active_profile.get("risk_per_trade_percent", RISK_PER_TRADE_PERCENT))
         max_spread_pct = float(active_profile.get("max_spread_pct", 0.20))
         news_mode = str(active_profile.get("news_filter_mode", "STANDARD"))
@@ -336,9 +341,14 @@ class RiskIntelligenceService:
         # Decide canonical decision
         if veto_reasons:
             decision = RiskDecision.REJECTED
-        elif regime_res.regime == MarketRegimeType.LOW_VOLATILITY or news_res.news_status == "ADVISORY_APPROACHING":
+        elif regime_res.regime == MarketRegimeType.UNCERTAIN and not regime_res.is_confirmed:
             decision = RiskDecision.WAIT_FOR_CONFIRMATION
-        elif len(advisory_notes) >= 2 or portfolio_res.total_allocated_risk_pct > 3.0:
+        elif (
+            len(advisory_notes) >= 2
+            or portfolio_res.total_allocated_risk_pct > 3.0
+            or regime_res.regime == MarketRegimeType.LOW_VOLATILITY
+            or news_res.news_status == "ADVISORY_APPROACHING"
+        ):
             decision = RiskDecision.APPROVED_WITH_REDUCED_RISK
             is_reduced = True
             applied_risk_pct = round(risk_pct * 0.5, 3)
@@ -368,6 +378,18 @@ class RiskIntelligenceService:
         can_exec = decision in {RiskDecision.APPROVED, RiskDecision.APPROVED_WITH_REDUCED_RISK}
         can_telegram = can_exec and "XAU" in symbol.upper() and (80 <= quality_res.total_score <= 95)
 
+        dec = 3 if "JPY" in str(symbol).upper() else (2 if entry_price > 10 else 4)
+        tp2_resolved = take_profit_2
+        tp3_resolved = take_profit_3
+        if risk_dist > 0 and direction_norm in {"BUY", "SELL"}:
+            if tp2_resolved is None:
+                tp2_resolved = round(entry_price + (2.0 * risk_dist), dec) if direction_norm == "BUY" else round(entry_price - (2.0 * risk_dist), dec)
+            if tp3_resolved is None:
+                tp3_resolved = round(entry_price + (3.0 * risk_dist), dec) if direction_norm == "BUY" else round(entry_price - (3.0 * risk_dist), dec)
+        rr_tp1_val = round(abs(take_profit_1 - entry_price) / risk_dist, 2) if risk_dist > 0 else None
+        rr_tp2_val = round(abs(tp2_resolved - entry_price) / risk_dist, 2) if (risk_dist > 0 and tp2_resolved is not None) else None
+        rr_tp3_val = round(abs(tp3_resolved - entry_price) / risk_dist, 2) if (risk_dist > 0 and tp3_resolved is not None) else None
+
         result = RiskAssessmentResult(
             assessment_id=assessment_id,
             symbol=symbol.upper(),
@@ -376,7 +398,11 @@ class RiskIntelligenceService:
             entry_price=entry_price,
             stop_loss=stop_loss,
             take_profit_1=take_profit_1,
-            take_profit_2=take_profit_2,
+            take_profit_2=tp2_resolved,
+            take_profit_3=tp3_resolved,
+            rr_tp1=rr_tp1_val,
+            rr_tp2=rr_tp2_val,
+            rr_tp3=rr_tp3_val,
             calculated_rr=calculated_rr_str,
             min_required_rr=min_rr,
             risk_mode=effective_mode,

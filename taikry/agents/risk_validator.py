@@ -20,6 +20,9 @@ from taikry.config import (
     RISK_PER_TRADE_PERCENT,
     INITIAL_PAPER_BALANCE,
     MAX_SIMULTANEOUS_POSITIONS,
+    TP1_RISK_REWARD_RATIO,
+    TP2_RISK_REWARD_RATIO,
+    TP3_RISK_REWARD_RATIO,
     get_symbol_config,
     get_risk_profile,
     RISK_PROFILES
@@ -62,13 +65,11 @@ class RiskValidatorAgent:
         Returns strict institutional verdict adaptive to selected Risk Profile.
         """
 
-        from taikry.trading.risk_reward_gate import get_system_min_rr
+        from taikry.trading.risk_reward_gate import DEFAULT_MIN_RISK_REWARD, get_system_min_rr
         system_floor = get_system_min_rr()
         custom_overrides = dict(risk_options or {})
         if min_risk_reward_ratio is not None:
             custom_overrides["min_risk_reward_ratio"] = min_risk_reward_ratio
-        elif "min_risk_reward_ratio" not in custom_overrides:
-            custom_overrides["min_risk_reward_ratio"] = system_floor
         if risk_per_trade_percent is not None:
             custom_overrides["risk_per_trade_percent"] = risk_per_trade_percent
         if max_spread_pct is not None:
@@ -76,8 +77,9 @@ class RiskValidatorAgent:
         if news_filter_mode is not None:
             custom_overrides["news_filter_mode"] = news_filter_mode
         active_profile = get_risk_profile(risk_mode, custom_overrides)
-        eff_min_rr = float(active_profile.get("min_risk_reward_ratio", system_floor))
-        eff_min_rr = max(system_floor, eff_min_rr)
+        eff_min_rr = max(1.0, float(active_profile.get("min_risk_reward_ratio", TP1_RISK_REWARD_RATIO)))
+        if min_risk_reward_ratio is None and "min_risk_reward_ratio" not in (risk_options or {}) and system_floor > float(DEFAULT_MIN_RISK_REWARD):
+            eff_min_rr = max(system_floor, eff_min_rr)
         eff_risk_pct = float(active_profile.get("risk_per_trade_percent", RISK_PER_TRADE_PERCENT))
         eff_max_spread = float(active_profile.get("max_spread_pct", 0.20))
         eff_news_mode = str(active_profile.get("news_filter_mode", "STANDARD")).upper()
@@ -262,20 +264,38 @@ class RiskValidatorAgent:
         sl = candidate_source.get("suggested_stop_loss", candidate_source.get("stop_loss")) if candidate_source else None
         tp1 = candidate_source.get("take_profit_1") if candidate_source else None
         tp2 = candidate_source.get("take_profit_2") if candidate_source else None
+        tp3 = candidate_source.get("take_profit_3") if candidate_source else None
         normalized_levels = []
-        for level in (sl, tp1, tp2):
+        for level in (sl, tp1, tp2, tp3):
             try:
                 numeric_level = float(level)
                 normalized_levels.append(numeric_level if math.isfinite(numeric_level) and numeric_level > 0 else None)
             except (TypeError, ValueError):
                 normalized_levels.append(None)
-        sl, tp1, tp2 = normalized_levels
+        sl, tp1, tp2, tp3 = normalized_levels
+        tp1_input = tp1
+        tp2_input = tp2
+        tp3_input = tp3
+        should_recalibrate_from_exec = bool(
+            tp1_input is None
+            or candidate_source is klevels_1
+            and (
+                klevels_1.get("suggested_entry") is not None
+                or (bid_price is not None and ask_price is not None)
+            )
+        )
+
+        # Standard Risk Management TP Ladder: TP1 = 1:1 (or higher profile floor), TP2 = 1:2, TP3 = 1:3
+        tp1_mult = max(float(TP1_RISK_REWARD_RATIO), float(eff_min_rr))
+        tp2_mult = max(float(TP2_RISK_REWARD_RATIO), tp1_mult + 1.0)
+        tp3_mult = max(float(TP3_RISK_REWARD_RATIO), tp1_mult + 2.0)
 
         # Do not manufacture a trade direction or price levels when all agents are neutral.
         entry = verified_price
         dec = 3 if "JPY" in str(symbol).upper() else (2 if verified_price > 10 else 4)
+        rr_ratio = rr_tp1 = rr_tp2 = rr_tp3 = 0.0
         if proposed_dir not in ("LONG", "SHORT"):
-            sl = tp1 = tp2 = None
+            sl = tp1 = tp2 = tp3 = None
             risk = reward_tp1 = 0.0
         else:
             # For a real market-entry plan, account for the executable side of
@@ -287,7 +307,7 @@ class RiskValidatorAgent:
             # Check and refine price geometry
             levels_valid = True
             if proposed_dir == "SHORT":
-                # For Short: SL must be above Entry and TP1 below Entry
+                # For Short: SL must be above Entry and TP1/TP2/TP3 progressively lower
                 if not sl or sl <= entry:
                     if atr <= 0:
                         rejection_reasons.append("A valid stop-loss or measured ATR is required to calculate risk levels.")
@@ -297,16 +317,18 @@ class RiskValidatorAgent:
                         sl = round(entry + (atr_mult * atr), dec)
                 if levels_valid:
                     risk = sl - entry
-                    if not tp1 or tp1 >= entry:
-                        tp1 = round(entry - (risk * eff_min_rr), dec)
+                    if should_recalibrate_from_exec or not tp1 or tp1 >= entry:
+                        tp1 = round(entry - (risk * tp1_mult), dec)
                     reward_tp1 = entry - tp1
-                    if not tp2 or tp2 >= tp1:
-                        tp2 = round(entry - (risk * max(eff_min_rr + 0.5, eff_min_rr * 1.5)), dec)
+                    if should_recalibrate_from_exec or tp2_input is None or tp2_input >= tp1:
+                        tp2 = round(min(tp1 - risk, entry - (risk * tp2_mult)), dec)
+                    if should_recalibrate_from_exec or tp3_input is None or tp3_input >= tp2:
+                        tp3 = round(min(tp2 - risk, entry - (risk * tp3_mult)), dec)
                 else:
-                    sl = tp1 = tp2 = None
+                    sl = tp1 = tp2 = tp3 = None
                     risk = reward_tp1 = 0.0
             else:
-                # For Long: SL must be below Entry and TP1 above Entry
+                # For Long: SL must be below Entry and TP1/TP2/TP3 progressively higher
                 if not sl or sl >= entry:
                     if atr <= 0:
                         rejection_reasons.append("A valid stop-loss or measured ATR is required to calculate risk levels.")
@@ -316,18 +338,28 @@ class RiskValidatorAgent:
                         sl = round(entry - (atr_mult * atr), dec)
                 if levels_valid:
                     risk = entry - sl
-                    if not tp1 or tp1 <= entry:
-                        tp1 = round(entry + (risk * eff_min_rr), dec)
+                    if should_recalibrate_from_exec or not tp1 or tp1 <= entry:
+                        tp1 = round(entry + (risk * tp1_mult), dec)
                     reward_tp1 = tp1 - entry
-                    if not tp2 or tp2 <= tp1:
-                        tp2 = round(entry + (risk * max(eff_min_rr + 0.5, eff_min_rr * 1.5)), dec)
+                    if should_recalibrate_from_exec or tp2_input is None or tp2_input <= tp1:
+                        tp2 = round(max(tp1 + risk, entry + (risk * tp2_mult)), dec)
+                    if should_recalibrate_from_exec or tp3_input is None or tp3_input <= tp2:
+                        tp3 = round(max(tp2 + risk, entry + (risk * tp3_mult)), dec)
                 else:
-                    sl = tp1 = tp2 = None
+                    sl = tp1 = tp2 = tp3 = None
                     risk = reward_tp1 = 0.0
 
         if risk > 0 and reward_tp1 > 0:
-            rr_ratio = round(reward_tp1 / risk, 2)
+            rr_tp1 = round(reward_tp1 / risk, 2)
+            rr_ratio = rr_tp1
+            if tp2 is not None:
+                rr_tp2 = round(abs(tp2 - entry) / risk, 2)
+            if tp3 is not None:
+                rr_tp3 = round(abs(tp3 - entry) / risk, 2)
             validation_checks["calculated_rr"] = f"1:{rr_ratio}"
+            validation_checks["rr_tp1"] = rr_tp1
+            validation_checks["rr_tp2"] = rr_tp2
+            validation_checks["rr_tp3"] = rr_tp3
             # Enforce the selected Risk-to-Reward Ratio floor
             if rr_ratio < eff_min_rr:
                 rejection_reasons.append(
@@ -384,15 +416,22 @@ class RiskValidatorAgent:
         be_trigger = None
         partial_tp = tp1
         runner_tp = tp2
+        extension_tp = tp3
         if entry and sl and risk > 0:
             be_trigger = round(entry + risk, dec) if proposed_dir == "LONG" else round(entry - risk, dec)
             if runner_tp is None:
-                runner_tp = round(entry + (2.5 * risk), dec) if proposed_dir == "LONG" else round(entry - (2.5 * risk), dec)
+                runner_tp = round(entry + (2.0 * risk), dec) if proposed_dir == "LONG" else round(entry - (2.0 * risk), dec)
+            if extension_tp is None:
+                extension_tp = round(entry + (3.0 * risk), dec) if proposed_dir == "LONG" else round(entry - (3.0 * risk), dec)
 
         smart_trading = {
             "breakeven_trigger": be_trigger,
             "partial_take_profit": partial_tp,
             "runner_take_profit": runner_tp,
+            "extension_take_profit": extension_tp,
+            "tp1_rr": f"1:{rr_tp1:.2f}" if rr_tp1 > 0 else f"1:{tp1_mult:g}",
+            "tp2_rr": f"1:{rr_tp2:.2f}" if rr_tp2 > 0 else f"1:{tp2_mult:g}",
+            "tp3_rr": f"1:{rr_tp3:.2f}" if rr_tp3 > 0 else f"1:{tp3_mult:g}",
             "recommended_lots": validation_checks.get("recommended_position_lots", 0.0),
             "trade_style": trade_style,
             "scalp_suitability": "HIGH" if (spread_price is not None and risk > 0 and (spread_price / risk) <= 0.15) else "MODERATE"
@@ -407,7 +446,11 @@ class RiskValidatorAgent:
             "stop_loss": sl,
             "take_profit_1": tp1,
             "take_profit_2": tp2,
+            "take_profit_3": tp3,
             "calculated_rr": f"1:{rr_ratio}",
+            "risk_reward_1": f"1:{rr_tp1:.2f}" if rr_tp1 > 0 else f"1:{rr_ratio}",
+            "risk_reward_2": f"1:{rr_tp2:.2f}" if rr_tp2 > 0 else None,
+            "risk_reward_3": f"1:{rr_tp3:.2f}" if rr_tp3 > 0 else None,
             "risk_profile": active_profile,
             "position_sizing": {
                 "risk_percent": eff_risk_pct,
