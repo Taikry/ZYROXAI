@@ -75,6 +75,7 @@
       fvg: "គម្លាតតម្លៃអតុល្យភាព (FVG)",
       ob: "ប្លុកបញ្ជាទិញ (Order Block)",
       sweep: "ការស្រង់សន្ទនីយភាព (Liquidity Sweep)",
+      orderbook_heatmap: "ផែនទី Orderbook",
       saved: "បានរក្សាទុក"
     },
     en: {
@@ -121,6 +122,7 @@
       fvg: "Fair Value Gap (FVG)",
       ob: "Order Block (OB)",
       sweep: "Liquidity Sweep",
+      orderbook_heatmap: "Orderbook Heatmap",
       saved: "Saved"
     }
   };
@@ -151,7 +153,8 @@
     smc_fvg: true,
     smc_ob: true,
     smc_sweeps: true,
-    trade_signals: true
+    trade_signals: true,
+    orderbook_heatmap: true
   };
 
   class TaikryChartWorkspaceController {
@@ -208,14 +211,9 @@
       this.candleCache = {};
       this.proWorkspaceWrapper = null;
       this.tvEmbedWrapper = null;
-      this.orderbookWrapper = null;
-      this.orderbookEngine = null;
-      this._orderbookHeatVisible = true;
-      this._orderbookVolVisible = true;
-      this._orderbookRsiVisible = false;
-      this._orderbookInitPromise = null;
-      this._orderbookLastPayload = null;
-      this._orderbookModulePromise = null;
+      this.orderbookCanvas = null;
+      this.orderbookData = null;
+      this._obAbortController = null;
       this._isSyncingRange = false;
       this.sessionClockTimer = null;
       this.sessionClockContainer = null;
@@ -267,6 +265,10 @@
       if (indEl) indEl.textContent = this.t("indicators");
       const smcEl = document.getElementById("t-toolbar-smc");
       if (smcEl) smcEl.textContent = this.t("smc_overlays");
+      const obBtn = document.getElementById("btn-toggle-orderbook");
+      if (obBtn) obBtn.setAttribute("title", this.t("orderbook_heatmap"));
+      const obEl = document.getElementById("t-toolbar-orderbook");
+      if (obEl) obEl.textContent = this.t("orderbook_heatmap");
       const toolbar = document.getElementById("pro-chart-toolbar");
       if (toolbar) {
         toolbar.querySelectorAll("[data-tool]").forEach((btn) => {
@@ -293,9 +295,11 @@
       const savedEngine = localStorage.getItem("taikry_chart_engine_mode");
       if (savedEngine === "tv_cloud") {
         this.switchEngineMode("tv_cloud");
-      } else if (savedEngine === "orderbook_pro") {
-        this.switchEngineMode("orderbook_pro");
       } else {
+        if (savedEngine === "orderbook_pro") {
+          this.indicatorSettings.orderbook_heatmap = true;
+          this.saveSettings();
+        }
         this.switchEngineMode("native");
       }
     }
@@ -362,18 +366,6 @@
       this.tvEmbedWrapper.style.minHeight = "0";
       this.tvEmbedWrapper.style.position = "relative";
       this.chartContainer.appendChild(this.tvEmbedWrapper);
-
-      // 3. TapeDelta kline-orderbook-chart (14-Day Trial) Wrapper
-      this.orderbookWrapper = document.createElement("div");
-      this.orderbookWrapper.id = "orderbook-trial-wrapper";
-      this.orderbookWrapper.className = "orderbook-trial-wrapper";
-      this.orderbookWrapper.style.display = "none";
-      this.orderbookWrapper.style.width = "100%";
-      this.orderbookWrapper.style.height = "0";
-      this.orderbookWrapper.style.flex = "1 1 0";
-      this.orderbookWrapper.style.minHeight = "0";
-      this.orderbookWrapper.style.position = "relative";
-      this.chartContainer.appendChild(this.orderbookWrapper);
 
       this.updateSessionClocks();
       this.sessionClockTimer = window.setInterval(() => this.updateSessionClocks(), 1000);
@@ -498,10 +490,10 @@
               <span id="freshness-text">CONNECTING · verified candles</span>
             </div>
 
-            <!-- Engine Mode Switcher -->
-            <button class="pro-engine-btn orderbook-btn" id="btn-engine-orderbook" onclick="window.taikryChart.switchEngineMode('orderbook_pro')" title="Orderbook Heatmap Engine (14-Day Trial)">
+            <!-- Native Orderbook Heatmap + Engine Switcher -->
+            <button type="button" class="pro-engine-btn orderbook-btn ${this.indicatorSettings.orderbook_heatmap !== false ? 'is-active' : ''}" id="btn-toggle-orderbook" onclick="window.taikryChart.toggleOrderbookHeatmap()" title="${this.t('orderbook_heatmap')}">
               ${window.ZyroxIcons ? window.ZyroxIcons.html('layers', { size: 14 }) : ''}
-              <span class="engine-text" id="pro-orderbook-btn-text">${(this.lang === 'kh' || this.lang === 'km') ? 'Orderbook ១៤ថ្ងៃ' : 'Orderbook 14d'}</span>
+              <span class="engine-text" id="t-toolbar-orderbook">${this.t('orderbook_heatmap')}</span>
             </button>
             <button class="pro-engine-btn" onclick="window.taikryChart.switchEngineMode('tv_cloud')" title="Switch to TradingView Cloud Widget Embed">
               ${window.ZyroxIcons ? window.ZyroxIcons.html('globe', { size: 14 }) : ''}
@@ -526,12 +518,14 @@
           <span class="quote-item" id="hud-change-wrap">Chg: <b id="hud-change">---</b></span>
           <span class="quote-item">Vol: <b id="hud-vol">---</b></span>
           <span class="quote-item">ATR 14: <b id="hud-atr">---</b></span>
+          <span class="quote-item orderbook-hud-pill" id="pro-orderbook-hud">${this.indicatorSettings.orderbook_heatmap !== false ? 'OB: Loading…' : 'OB: Off'}</span>
           <span class="quote-time" id="hud-time">---</span>
         </div>
 
         <!-- Chart Main Stage & Panes -->
         <div class="pro-chart-stage" id="pro-chart-stage">
           <div class="pro-chart-main-pane" id="pro-chart-main-pane">
+            <canvas class="pro-orderbook-heatmap-canvas" id="pro-orderbook-heatmap-canvas"></canvas>
             <!-- SVG Overlays inside main pane so coordinates match 1:1 without spilling into subpanes -->
             <svg class="pro-chart-svg-overlay" id="pro-chart-svg-overlay"></svg>
             <svg class="pro-chart-drawing-overlay" id="pro-chart-drawing-overlay"></svg>
@@ -545,6 +539,7 @@
 
       this.proWorkspaceWrapper.innerHTML = toolbarHtml;
 
+      this.orderbookCanvas = document.getElementById("pro-orderbook-heatmap-canvas");
       this.overlaySvg = document.getElementById("pro-chart-svg-overlay");
       this.drawingSvg = document.getElementById("pro-chart-drawing-overlay");
 
@@ -573,7 +568,7 @@
 
       const chartTheme = {
         layout: {
-          background: { color: "#080c14" },
+          background: { color: "rgba(8, 12, 20, 0)" },
           textColor: "#94a3b8",
           fontSize: 11,
           fontFamily: "'Inter', 'Battambang', sans-serif"
@@ -693,7 +688,6 @@
           this.handleResize();
         });
         if (this.proWorkspaceWrapper) this._resizeObserver.observe(this.proWorkspaceWrapper);
-        if (this.orderbookWrapper) this._resizeObserver.observe(this.orderbookWrapper);
       } else {
         window.addEventListener("resize", () => this.handleResize());
       }
@@ -921,10 +915,6 @@
       }
 
       this.scheduleOverlayRepaint();
-
-      if (this.currentEngineMode === "orderbook_pro" && this.orderbookEngine) {
-        try { this.orderbookEngine.resize?.(); } catch (_) {}
-      }
     }
 
     // -------------------------------------------------------------------------
@@ -1075,8 +1065,8 @@
         }
         this.setChartState(null);
 
-        if (this.currentEngineMode === "orderbook_pro") {
-          this.refreshOrderbookTrialData(symbol, cleanTf);
+        if (this.indicatorSettings.orderbook_heatmap !== false) {
+          this.loadOrderbookHeatmap(symbol, cleanTf);
         }
 
       } catch (err) {
@@ -1562,6 +1552,7 @@
     scheduleOverlayRepaint() {
       if (this._rafId) cancelAnimationFrame(this._rafId);
       this._rafId = requestAnimationFrame(() => {
+        this.paintOrderbookCanvas();
         this.paintSMCOverlays();
         this.paintDrawings();
       });
@@ -1892,6 +1883,32 @@
             }
           }
         }
+      }
+
+      // 7. ACTIVE PENDING AI LIMIT ORDERS (Native Chart Overlay)
+      if (this.indicatorSettings.orderbook_heatmap !== false && Array.isArray(this.orderbookData?.pending_limit_orders)) {
+        const plotW = timeScale.width() || Math.max(120, paneWidth - 68);
+        this.orderbookData.pending_limit_orders.slice(0, 6).forEach((ord) => {
+          const limPx = Number(ord.limit_price);
+          if (!Number.isFinite(limPx) || limPx <= 0) return;
+          const yLim = priceToY(limPx);
+          if (yLim === null || yLim < 4 || yLim > 2000) return;
+          const isBuy = String(ord.direction || "").toUpperCase() === "BUY";
+          const color = isBuy ? "#10b981" : "#f43f5e";
+          const fill = isBuy ? "rgba(6, 40, 28, 0.92)" : "rgba(48, 12, 22, 0.92)";
+          const tpVal = Number(ord.tp1_price);
+          const lbl = `${String(ord.order_type || (isBuy ? "BUY_LIMIT" : "SELL_LIMIT"))} @ ${this.formatPrice(limPx)}${Number.isFinite(tpVal) && tpVal > 0 ? ` · TP1 ${this.formatPrice(tpVal)}` : ""}`;
+          const pillW = Math.min(220, Math.max(135, lbl.length * 6.1 + 14));
+          const pillX = Math.max(8, plotW - pillW - 76);
+
+          svgElements += `
+            <line x1="0" y1="${yLim}" x2="${plotW}" y2="${yLim}" stroke="${color}" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.92" />
+            <rect x="${pillX}" y="${yLim - 10}" width="${pillW}" height="19" fill="${fill}" stroke="${color}" stroke-width="1" rx="4" />
+            <text x="${pillX + 7}" y="${yLim + 3}" fill="${color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="700">
+              ${lbl}
+            </text>
+          `;
+        });
       }
 
       this.overlaySvg.innerHTML = svgElements;
@@ -2341,43 +2358,30 @@
     }
 
     // -------------------------------------------------------------------------
-    // ENGINE MODE SWITCHER (NATIVE vs ORDERBOOK HEATMAP TRIAL vs TV CLOUD)
+    // ENGINE MODE SWITCHER (NATIVE PRO WITH FREE ORDERBOOK HEATMAP vs TV CLOUD)
     // -------------------------------------------------------------------------
 
     switchEngineMode(mode) {
-      this.currentEngineMode = mode;
-      localStorage.setItem("taikry_chart_engine_mode", mode);
+      const normalized = mode === "tv_cloud" ? "tv_cloud" : "native";
+      if (mode === "orderbook_pro") {
+        this.indicatorSettings.orderbook_heatmap = true;
+        this.saveSettings();
+      }
+      this.currentEngineMode = normalized;
+      localStorage.setItem("taikry_chart_engine_mode", normalized);
 
-      if (!this.proWorkspaceWrapper || !this.tvEmbedWrapper || !this.orderbookWrapper) {
+      if (!this.proWorkspaceWrapper || !this.tvEmbedWrapper) {
         this.setupWorkspaceStructure();
       }
 
-      if (mode !== "orderbook_pro" && this.orderbookEngine) {
-        try { this.orderbookEngine.pause?.(); } catch (_) {}
-      }
-
-      const obToolbarBtn = document.getElementById("btn-engine-orderbook");
-      if (obToolbarBtn) {
-        obToolbarBtn.classList.toggle("is-active", mode === "orderbook_pro");
-      }
-
-      if (mode === "tv_cloud") {
+      if (normalized === "tv_cloud") {
         if (this.proWorkspaceWrapper) this.proWorkspaceWrapper.style.display = "none";
-        if (this.orderbookWrapper) this.orderbookWrapper.style.display = "none";
         if (this.tvEmbedWrapper) {
           this.tvEmbedWrapper.style.display = "block";
           this.renderTVCloudEmbed();
         }
-      } else if (mode === "orderbook_pro") {
-        if (this.proWorkspaceWrapper) this.proWorkspaceWrapper.style.display = "none";
-        if (this.tvEmbedWrapper) this.tvEmbedWrapper.style.display = "none";
-        if (this.orderbookWrapper) {
-          this.orderbookWrapper.style.display = "flex";
-          this.renderOrderbookTrialEngine();
-        }
       } else {
         if (this.tvEmbedWrapper) this.tvEmbedWrapper.style.display = "none";
-        if (this.orderbookWrapper) this.orderbookWrapper.style.display = "none";
         if (this.proWorkspaceWrapper) {
           this.proWorkspaceWrapper.style.display = "flex";
           if (!this.chart) {
@@ -2388,276 +2392,241 @@
               this.chart.timeScale().fitContent();
             }
             this.scheduleOverlayRepaint();
-          }
-        }
-      }
-    }
-
-    async _loadOrderbookChartModule() {
-      if (this._orderbookModulePromise) return this._orderbookModulePromise;
-      const localMjs = "/dashboard/vendor/kline-orderbook-chart/chart-engine.mjs";
-      const localWasm = "/dashboard/vendor/kline-orderbook-chart/chart_engine_bg.wasm";
-      const cdnMjs = "https://cdn.jsdelivr.net/npm/kline-orderbook-chart@2.1.0/dist/chart-engine.mjs";
-      const cdnWasm = "https://cdn.jsdelivr.net/npm/kline-orderbook-chart@2.1.0/dist/chart_engine_bg.wasm";
-
-      this._orderbookModulePromise = (async () => {
-        try {
-          if (!globalThis.__mrdWasmResp && typeof fetch === "function") {
-            globalThis.__mrdWasmResp = fetch(localWasm).catch(() => fetch(cdnWasm));
-          }
-          return await import(localMjs);
-        } catch (localErr) {
-          console.warn("[OrderbookChart] Local vendor import failed, trying jsDelivr fallback:", localErr?.message || localErr);
-          globalThis.__mrdWasmResp = fetch(cdnWasm);
-          return await import(cdnMjs);
-        }
-      })();
-      return this._orderbookModulePromise;
-    }
-
-    _isKhmerUi() {
-      const saved = typeof localStorage !== "undefined" ? localStorage.getItem("taikry_lang") : "";
-      return this.lang === "kh" || this.lang === "km" || saved === "kh" || saved === "km";
-    }
-
-    updateOrderbookLabels() {
-      const isKm = this._isKhmerUi();
-      const btnTxt = document.getElementById("pro-orderbook-btn-text");
-      if (btnTxt) btnTxt.textContent = isKm ? "Orderbook ១៤ថ្ងៃ" : "Orderbook 14d";
-      const badge = document.getElementById("ob-trial-badge");
-      if (badge) badge.textContent = isKm ? "សាកល្បង ១៤ ថ្ងៃ" : "14-Day Trial";
-      const volSpan = document.querySelector("#btn-ob-toggle-vol span");
-      if (volSpan) volSpan.textContent = isKm ? "ទំហំជួញដូរ" : "Vol";
-      const backSpan = document.querySelector("#btn-ob-back-native span");
-      if (backSpan) backSpan.textContent = isKm ? "Native Pro" : "Native Pro";
-    }
-
-    _ensureOrderbookChrome() {
-      if (!this.orderbookWrapper) return;
-      if (!document.getElementById("orderbook-chart-canvas")) {
-        const isKm = this._isKhmerUi();
-        const iconLayers = window.ZyroxIcons ? window.ZyroxIcons.html("layers", { size: 13 }) : "";
-        const iconZap = window.ZyroxIcons ? window.ZyroxIcons.html("zap", { size: 13 }) : "";
-        const iconGlobe = window.ZyroxIcons ? window.ZyroxIcons.html("globe", { size: 13 }) : "";
-        this.orderbookWrapper.innerHTML = `
-          <div class="orderbook-header-bar" id="orderbook-header-bar">
-            <div class="orderbook-title-group">
-              <span class="orderbook-trial-title" id="ob-trial-title">Orderbook Heatmap · ${this.currentSymbol} · ${this.currentTimeframe}</span>
-              <span class="orderbook-trial-badge" id="ob-trial-badge">${isKm ? "សាកល្បង ១៤ ថ្ងៃ" : "14-Day Trial"}</span>
-              <span class="orderbook-source-pill" id="ob-source-pill">LOADING…</span>
-              <span class="pending-limit-meta" id="ob-book-stats">Bid / Ask · Spread --</span>
-            </div>
-            <div class="orderbook-actions-group">
-              <button type="button" class="pro-engine-btn ${this._orderbookHeatVisible ? 'is-active' : ''}" id="btn-ob-toggle-heat" onclick="window.taikryChart.toggleOrderbookLayer('heatmap')">
-                ${iconLayers}
-                <span>Heatmap</span>
-              </button>
-              <button type="button" class="pro-engine-btn ${this._orderbookVolVisible ? 'is-active' : ''}" id="btn-ob-toggle-vol" onclick="window.taikryChart.toggleOrderbookLayer('volume')">
-                <span>${isKm ? "ទំហំជួញដូរ" : "Vol"}</span>
-              </button>
-              <button type="button" class="pro-engine-btn ${this._orderbookRsiVisible ? 'is-active' : ''}" id="btn-ob-toggle-rsi" onclick="window.taikryChart.toggleOrderbookLayer('rsi')">
-                <span>RSI</span>
-              </button>
-              <button type="button" class="pro-engine-btn btn-engine-native" id="btn-ob-back-native" onclick="window.taikryChart.switchEngineMode('native')">
-                ${iconZap}
-                <span>Native Pro</span>
-              </button>
-              <button type="button" class="pro-engine-btn" id="btn-ob-to-tv" onclick="window.taikryChart.switchEngineMode('tv_cloud')">
-                ${iconGlobe}
-                <span>TV Cloud</span>
-              </button>
-            </div>
-          </div>
-          <div class="orderbook-canvas-stage" id="orderbook-canvas-stage">
-            <canvas id="orderbook-chart-canvas" class="orderbook-canvas-el"></canvas>
-            <div id="orderbook-overlay-msg" class="orderbook-overlay-msg" hidden></div>
-          </div>
-        `;
-      } else {
-        const titleEl = document.getElementById("ob-trial-title");
-        if (titleEl) titleEl.textContent = `Orderbook Heatmap · ${this.currentSymbol} · ${this.currentTimeframe}`;
-      }
-    }
-
-    _setOrderbookOverlay(htmlMsg, visible) {
-      const box = document.getElementById("orderbook-overlay-msg");
-      if (!box) return;
-      box.hidden = !visible;
-      if (visible && htmlMsg != null) {
-        box.innerHTML = htmlMsg;
-      } else if (!visible) {
-        box.innerHTML = "";
-      }
-    }
-
-    async renderOrderbookTrialEngine() {
-      if (!this.orderbookWrapper) return;
-      this._ensureOrderbookChrome();
-
-      if (this.orderbookEngine && !this.orderbookEngine.isEngineDead?.()) {
-        try {
-          this.orderbookEngine.resume?.();
-          this.orderbookEngine.resize?.();
-        } catch (_) {}
-        await this.refreshOrderbookTrialData(this.currentSymbol, this.currentTimeframe);
-        return;
-      }
-
-      if (this._orderbookInitPromise) {
-        return this._orderbookInitPromise;
-      }
-
-      const canvas = document.getElementById("orderbook-chart-canvas");
-      if (!canvas) return;
-      const isKm = this._isKhmerUi();
-      this._setOrderbookOverlay(
-        `<div>${isKm ? "កំពុងដំណើរការកញ្ចប់ Orderbook Heatmap WASM (សាកល្បង ១៤ ថ្ងៃ)…" : "Initializing Orderbook Heatmap WASM Engine (14-Day Trial)…"}</div>`,
-        true
-      );
-
-      this._orderbookInitPromise = (async () => {
-        try {
-          const mod = await this._loadOrderbookChartModule();
-          const licenseKey = String(
-            window.ZYROX_ORDERBOOK_LICENSE_KEY ||
-            (typeof localStorage !== "undefined" ? localStorage.getItem("taikry_orderbook_license_key") : "") ||
-            "trial"
-          ).trim() || "trial";
-
-          if (this.orderbookEngine) {
-            try { this.orderbookEngine.destroy?.(); } catch (_) {}
-            this.orderbookEngine = null;
-          }
-
-          this.orderbookEngine = await mod.createChartBridge(canvas, {
-            licenseKey,
-            brand: {
-              url: "/billing",
-              text: "ZYROX AI",
-              title: "Orderbook Heatmap (14-Day Trial)"
+            if (this.indicatorSettings.orderbook_heatmap !== false) {
+              this.loadOrderbookHeatmap(this.currentSymbol, this.currentTimeframe);
             }
-          });
-          this.orderbookEngine.start?.();
-          try { this.orderbookEngine.setTheme?.("dark"); } catch (_) {}
-          this._setOrderbookOverlay("", false);
-          await this.refreshOrderbookTrialData(this.currentSymbol, this.currentTimeframe);
-        } catch (err) {
-          console.error("[OrderbookChart] Initialization failed:", err);
-          const msg = err?.message || "Orderbook WASM initialization failed.";
-          this._setOrderbookOverlay(
-            `<div style="max-width:420px;">
-              <div style="font-weight:700;color:#f87171;margin-bottom:6px;">${isKm ? "មិនអាចផ្ទុក Orderbook Engine បានទេ" : "Orderbook Trial Engine Unavailable"}</div>
-              <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px;">${msg}</div>
-              <button type="button" class="pro-engine-btn btn-engine-native" onclick="window.taikryChart.switchEngineMode('native')">${isKm ? "ត្រឡប់ទៅ Native Pro Chart" : "Return to Native Pro Chart"}</button>
-            </div>`,
-            true
-          );
-        } finally {
-          this._orderbookInitPromise = null;
+          }
         }
-      })();
-      return this._orderbookInitPromise;
-    }
-
-    _applyOrderbookLayers(eng, payload) {
-      if (!eng) return;
-      try {
-        if (this._orderbookVolVisible) eng.enableVolume?.();
-        else eng.disableVolume?.();
-      } catch (_) {}
-      try {
-        if (this._orderbookRsiVisible) eng.enableRsi?.();
-        else eng.disableRsi?.();
-      } catch (_) {}
-      try {
-        const hm = payload?.heatmap;
-        if (this._orderbookHeatVisible && hm && Array.isArray(hm.data) && hm.data.length > 0) {
-          eng.setHeatmap(hm.data, hm.rows, hm.cols, hm.time_start, hm.x_step, hm.price_min, hm.y_step);
-        } else if (hm && hm.rows > 0 && hm.cols > 0) {
-          eng.setHeatmap(new Float64Array(hm.rows * hm.cols), hm.rows, hm.cols, hm.time_start, hm.x_step, hm.price_min, hm.y_step);
-          eng.clearHeatmapRange?.();
-        }
-      } catch (e) {
-        console.warn("[OrderbookChart] Heatmap layer warning:", e?.message || e);
       }
     }
 
-    toggleOrderbookLayer(layer) {
-      if (layer === "heatmap") this._orderbookHeatVisible = !this._orderbookHeatVisible;
-      else if (layer === "volume") this._orderbookVolVisible = !this._orderbookVolVisible;
-      else if (layer === "rsi") this._orderbookRsiVisible = !this._orderbookRsiVisible;
-
-      const btnMap = {
-        heatmap: [document.getElementById("btn-ob-toggle-heat"), this._orderbookHeatVisible],
-        volume: [document.getElementById("btn-ob-toggle-vol"), this._orderbookVolVisible],
-        rsi: [document.getElementById("btn-ob-toggle-rsi"), this._orderbookRsiVisible]
-      };
-      const pair = btnMap[layer];
-      if (pair && pair[0]) pair[0].classList.toggle("is-active", Boolean(pair[1]));
-      if (this.orderbookEngine && this._orderbookLastPayload) {
-        this._applyOrderbookLayers(this.orderbookEngine, this._orderbookLastPayload);
+    toggleOrderbookHeatmap() {
+      const next = this.indicatorSettings.orderbook_heatmap === false;
+      this.indicatorSettings.orderbook_heatmap = next;
+      this.saveSettings();
+      const btn = document.getElementById("btn-toggle-orderbook");
+      if (btn) btn.classList.toggle("is-active", next);
+      const hud = document.getElementById("pro-orderbook-hud");
+      if (next) {
+        if (hud) hud.textContent = "OB: Loading…";
+        this.loadOrderbookHeatmap(this.currentSymbol, this.currentTimeframe);
+      } else {
+        if (hud) hud.textContent = "OB: Off";
+        this.scheduleOverlayRepaint();
       }
     }
 
-    async refreshOrderbookTrialData(symbol = this.currentSymbol, timeframe = this.currentTimeframe) {
-      if (!this.orderbookEngine || this.currentEngineMode !== "orderbook_pro") return;
+    async loadOrderbookHeatmap(symbol = this.currentSymbol, timeframe = this.currentTimeframe) {
+      if (this.indicatorSettings.orderbook_heatmap === false) return;
+      if (this._obAbortController) {
+        try { this._obAbortController.abort(); } catch (_) {}
+      }
+      const controller = new AbortController();
+      this._obAbortController = controller;
+
       const tfMap = { "1": "M1", "5": "M5", "15": "M15", "30": "M30", "60": "H1", "240": "H4", "D": "D1", "W": "W1" };
       const cleanTf = tfMap[timeframe] || timeframe || "M15";
-      const cleanSym = (symbol || "XAUUSD").toUpperCase();
-
-      const titleEl = document.getElementById("ob-trial-title");
-      const srcEl = document.getElementById("ob-source-pill");
-      const statsEl = document.getElementById("ob-book-stats");
-      if (titleEl) titleEl.textContent = `Orderbook Heatmap · ${cleanSym} · ${cleanTf}`;
+      const cleanSym = String(symbol || "XAUUSD").toUpperCase();
+      const hud = document.getElementById("pro-orderbook-hud");
 
       try {
         const token = typeof localStorage !== "undefined" ? localStorage.getItem("taikry_saas_token") : "";
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         const url = `/api/v1/market/orderbook-heatmap?symbol=${encodeURIComponent(cleanSym)}&timeframe=${encodeURIComponent(cleanTf)}&limit=150&rows=56`;
-        const res = await fetch(url, { headers });
+        const res = await fetch(url, { credentials: "include", headers, signal: controller.signal });
+        if (controller.signal.aborted) return;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!data.success || !data.klines?.timestamps?.length) {
-          if (srcEl) srcEl.textContent = "UNAVAILABLE";
-          return;
-        }
-        this._orderbookLastPayload = data;
-        const eng = this.orderbookEngine;
-        if (!eng || eng.isEngineDead?.()) return;
+        if (controller.signal.aborted) return;
+        this.orderbookData = data;
 
-        const k = data.klines;
-        eng.setPrecision?.(Number.isFinite(data.decimals) ? data.decimals : 2);
-        eng.setCandleInterval?.(data.interval_seconds || 900);
-        eng.setKlines(k.timestamps, k.opens, k.highs, k.lows, k.closes, k.volumes);
-        this._applyOrderbookLayers(eng, data);
-
-        if (Array.isArray(data.pending_limit_orders) && data.pending_limit_orders.length && typeof eng.addHorizontalLine === "function") {
-          const lastTs = k.timestamps[k.timestamps.length - 1];
-          data.pending_limit_orders.slice(0, 4).forEach((ord) => {
-            const isBuy = String(ord.direction || "").toUpperCase() === "BUY";
-            try {
-              eng.addHorizontalLine(lastTs, Number(ord.limit_price), isBuy ? 16 : 239, isBuy ? 185 : 68, isBuy ? 129 : 68, 1.5, true, 0);
-            } catch (_) {}
-          });
-        }
-
-        eng.resetView?.();
-        eng.resize?.();
-
-        if (srcEl) {
-          srcEl.textContent = data.depth_source === "BINANCE_L2_DEPTH" ? "BINANCE L2 DEPTH" : "SMC LIQUIDITY LADDER";
-        }
-        if (statsEl && data.orderbook) {
+        if (hud && data.success && data.orderbook) {
           const ob = data.orderbook;
+          const srcShort = data.depth_source === "BINANCE_L2_DEPTH" ? "BINANCE L2" : "SMC DEPTH";
           const imbSign = ob.imbalance_pct >= 0 ? "+" : "";
           const limCount = Array.isArray(data.pending_limit_orders) ? data.pending_limit_orders.length : 0;
-          const limSuffix = limCount > 0 ? ` · ${limCount} Limit` : "";
-          statsEl.textContent = `Bid ${ob.best_bid} · Ask ${ob.best_ask} · Spread ${ob.spread} · Imb ${imbSign}${ob.imbalance_pct}%${limSuffix}`;
+          const limText = limCount > 0 ? ` · ${limCount} Limit` : "";
+          hud.textContent = `OB [${srcShort}]: Bid ${this.formatPrice(ob.best_bid)} · Ask ${this.formatPrice(ob.best_ask)} · Imb ${imbSign}${ob.imbalance_pct}%${limText}`;
+        } else if (hud) {
+          hud.textContent = "OB: Unavailable";
         }
+        this.scheduleOverlayRepaint();
       } catch (err) {
-        console.warn("[OrderbookChart] Data refresh failed:", err?.message || err);
-        if (srcEl) srcEl.textContent = "FEED DELAYED";
+        if (err && err.name === "AbortError") return;
+        console.warn("[NativeOrderbook] Depth fetch note:", err?.message || err);
+        if (hud) hud.textContent = "OB: Delayed";
       }
+    }
+
+    paintOrderbookCanvas() {
+      const canvas = this.orderbookCanvas || document.getElementById("pro-orderbook-heatmap-canvas");
+      const mainPane = document.getElementById("pro-chart-main-pane");
+      if (!canvas || !mainPane) return;
+
+      const paneW = mainPane.clientWidth;
+      const paneH = mainPane.clientHeight;
+      if (paneW < 20 || paneH < 20) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(paneW * dpr);
+      const targetH = Math.round(paneH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, paneW, paneH);
+
+      if (
+        this.indicatorSettings.orderbook_heatmap === false ||
+        !this.orderbookData?.success ||
+        !this.chart ||
+        !this.mainSeries ||
+        !Array.isArray(this.candlesData) ||
+        !this.candlesData.length
+      ) {
+        return;
+      }
+
+      const timeScale = this.chart.timeScale();
+      const plotW = timeScale.width() || Math.max(120, paneW - 68);
+      const ob = this.orderbookData.orderbook || {};
+      const hm = this.orderbookData.heatmap;
+      const lastClose = Number(this.candlesData[this.candlesData.length - 1]?.close || 0);
+      const midSpot = Number.isFinite(ob.best_bid) && Number.isFinite(ob.best_ask) && ob.best_bid > 0
+        ? (ob.best_bid + ob.best_ask) / 2
+        : lastClose;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, paneH);
+      ctx.clip();
+
+      // 1. Resting Liquidity Thermal Heatmap Matrix (behind candlesticks)
+      if (hm && Array.isArray(hm.data) && hm.rows > 0 && hm.cols > 0) {
+        const rows = hm.rows;
+        const cols = hm.cols;
+        const xPositions = new Array(cols);
+        const klTs = this.orderbookData.klines?.timestamps || [];
+        let estStepPx = 8;
+
+        for (let c = 0; c < cols; c++) {
+          const ts = klTs[c] ?? (hm.time_start + c * hm.x_step);
+          const x = timeScale.timeToCoordinate(ts);
+          xPositions[c] = x;
+          if (c > 0 && x !== null && xPositions[c - 1] !== null && x > xPositions[c - 1]) {
+            estStepPx = Math.max(2, Math.min(48, x - xPositions[c - 1]));
+          }
+        }
+
+        const rowYs = new Array(rows + 1);
+        for (let r = 0; r <= rows; r++) {
+          rowYs[r] = this.mainSeries.priceToCoordinate(hm.price_min + r * hm.y_step);
+        }
+
+        for (let r = 0; r < rows; r++) {
+          const yBot = rowYs[r];
+          const yTop = rowYs[r + 1];
+          if (yBot === null || yTop === null) continue;
+          const cellTop = Math.min(yBot, yTop);
+          const cellH = Math.max(1.5, Math.abs(yBot - yTop));
+          if (cellTop + cellH < 0 || cellTop > paneH) continue;
+
+          const rowMidPrice = hm.price_min + (r + 0.5) * hm.y_step;
+          const isBidZone = rowMidPrice <= midSpot;
+
+          for (let c = 0; c < cols; c++) {
+            const val = hm.data[r * cols + c];
+            if (!val || val < 0.08) continue;
+            const xLeft = xPositions[c];
+            if (xLeft === null) continue;
+            const colW = c + 1 < cols && xPositions[c + 1] !== null
+              ? Math.max(2, xPositions[c + 1] - xLeft + 0.6)
+              : estStepPx + 0.6;
+            const drawX = xLeft - colW * 0.5;
+            if (drawX + colW < 0 || drawX > plotW) continue;
+
+            const alpha = Math.min(0.46, 0.05 + val * 0.36);
+            if (isBidZone) {
+              ctx.fillStyle = val > 0.65
+                ? `rgba(45, 212, 191, ${alpha.toFixed(3)})`
+                : `rgba(16, 185, 129, ${(alpha * 0.78).toFixed(3)})`;
+            } else {
+              ctx.fillStyle = val > 0.65
+                ? `rgba(251, 146, 60, ${alpha.toFixed(3)})`
+                : `rgba(244, 63, 94, ${(alpha * 0.78).toFixed(3)})`;
+            }
+            ctx.fillRect(drawX, cellTop, colW, cellH);
+          }
+        }
+      }
+
+      // 2. Right-Edge DOM Bid / Ask Depth Ladder Histogram
+      const bids = Array.isArray(ob.bids) ? ob.bids.slice(0, 18) : [];
+      const asks = Array.isArray(ob.asks) ? ob.asks.slice(0, 18) : [];
+      const maxDomQty = Math.max(
+        1e-9,
+        ...bids.map((l) => Number(l[1]) || 0),
+        ...asks.map((l) => Number(l[1]) || 0)
+      );
+      const domMaxW = Math.min(68, plotW * 0.16);
+      const drawDomSide = (levels, isBid) => {
+        let maxQty = 0;
+        let maxPoint = null;
+        levels.forEach((lvl) => {
+          const price = Number(lvl[0]);
+          const qty = Number(lvl[1]);
+          if (!Number.isFinite(price) || !Number.isFinite(qty) || qty <= 0) return;
+          const y = this.mainSeries.priceToCoordinate(price);
+          if (y === null || y < 2 || y > paneH - 2) return;
+          const barW = Math.max(4, (qty / maxDomQty) * domMaxW);
+          ctx.fillStyle = isBid ? "rgba(16, 185, 129, 0.42)" : "rgba(244, 63, 94, 0.42)";
+          ctx.fillRect(plotW - barW - 2, y - 3, barW, 6);
+          ctx.fillStyle = isBid ? "#34d399" : "#fb7185";
+          ctx.fillRect(plotW - 4, y - 3, 2, 6);
+          if (qty > maxQty) {
+            maxQty = qty;
+            maxPoint = { y, qty, barW };
+          }
+        });
+        if (maxPoint) {
+          ctx.font = "600 9px 'JetBrains Mono', monospace";
+          ctx.textAlign = "right";
+          ctx.fillStyle = isBid ? "#6ee7b7" : "#fda4af";
+          const qtyTxt = maxPoint.qty >= 100 ? maxPoint.qty.toFixed(0) : maxPoint.qty.toFixed(2);
+          ctx.fillText(qtyTxt, plotW - maxPoint.barW - 6, maxPoint.y + 3);
+        }
+      };
+      drawDomSide(bids, true);
+      drawDomSide(asks, false);
+
+      // 3. Best Bid & Best Ask Guide Hairlines (Right margin)
+      if (Number.isFinite(ob.best_bid) && ob.best_bid > 0) {
+        const yBid = this.mainSeries.priceToCoordinate(ob.best_bid);
+        if (yBid !== null) {
+          ctx.strokeStyle = "rgba(16, 185, 129, 0.7)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.max(0, plotW - 110), yBid);
+          ctx.lineTo(plotW, yBid);
+          ctx.stroke();
+        }
+      }
+      if (Number.isFinite(ob.best_ask) && ob.best_ask > 0) {
+        const yAsk = this.mainSeries.priceToCoordinate(ob.best_ask);
+        if (yAsk !== null) {
+          ctx.strokeStyle = "rgba(244, 63, 94, 0.7)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.max(0, plotW - 110), yAsk);
+          ctx.lineTo(plotW, yAsk);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     renderTVCloudEmbed() {

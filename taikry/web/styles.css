@@ -14602,8 +14602,26 @@ button:focus-visible,
 }
 
 /* ============================================================================
-   kline-orderbook-chart (14-Day Watermarked Trial) Mode Styles
+   Native Pro Orderbook Heatmap, DOM Depth Ladder & Limit Order Overlay
    ============================================================================ */
+.pro-chart-main-pane {
+  background: #080c14;
+}
+
+.pro-chart-main-pane .tv-lightweight-charts {
+  position: relative;
+  z-index: 2;
+}
+
+.pro-orderbook-heatmap-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none !important;
+  z-index: 1;
+}
+
 .pro-engine-btn.orderbook-btn {
   background: rgba(6, 182, 212, 0.14);
   border-color: rgba(34, 211, 238, 0.35);
@@ -14620,98 +14638,11 @@ button:focus-visible,
   color: #6ee7b7;
 }
 
-.orderbook-trial-wrapper {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-height: 420px;
-  overflow: hidden;
-  background: #070b12;
-}
-
-.orderbook-header-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: rgba(11, 15, 25, 0.98);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.2);
-  min-height: 36px;
-}
-
-.orderbook-title-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.orderbook-trial-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #38bdf8;
-}
-
-.orderbook-trial-badge {
+.orderbook-hud-pill {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  color: #67e8f9;
   font-size: 10px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(245, 158, 11, 0.16);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  color: #fbbf24;
-}
-
-.orderbook-source-pill {
-  font-size: 10px;
-  font-family: 'JetBrains Mono', monospace;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(16, 185, 129, 0.14);
-  color: #6ee7b7;
-}
-
-.orderbook-actions-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.orderbook-canvas-stage {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 360px;
-  overflow: hidden;
-}
-
-.orderbook-canvas-el {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.orderbook-overlay-msg {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 20px;
-  background: rgba(7, 11, 18, 0.9);
-  color: #cbd5e1;
-  font-size: 12.5px;
-  text-align: center;
-  z-index: 6;
-}
-
-.orderbook-overlay-msg[hidden] {
-  display: none !important;
 }

@@ -174,46 +174,160 @@ def test_orderbook_heatmap_includes_authenticated_pending_limit_orders():
             _cleanup_user(db, user.id)
 
 
-def test_vendor_kline_orderbook_chart_mount_and_frontend_wiring():
-    dist_dir = REPO_ROOT / "node_modules" / "kline-orderbook-chart" / "dist"
-    if dist_dir.exists():
-        r_mjs = client.get("/dashboard/vendor/kline-orderbook-chart/chart-engine.mjs")
-        assert r_mjs.status_code == 200
-        assert "javascript" in r_mjs.headers.get("content-type", "").lower()
-        assert "createChartBridge" in r_mjs.text
+def test_native_orderbook_heatmap_free_zero_watermark_wiring():
+    pkg = (REPO_ROOT / "package.json").read_text(encoding="utf-8")
+    assert "kline-orderbook-chart" not in pkg
 
-        r_wasm = client.get("/dashboard/vendor/kline-orderbook-chart/chart_engine_bg.wasm")
-        assert r_wasm.status_code == 200
-        assert "wasm" in r_wasm.headers.get("content-type", "").lower()
-        assert r_wasm.content[:4] == b"\x00asm"
+    app_py = (REPO_ROOT / "taikry" / "api" / "app.py").read_text(encoding="utf-8")
+    assert "/dashboard/vendor/kline-orderbook-chart" not in app_py
 
     chart_js = (REPO_ROOT / "taikry" / "web" / "chart.js").read_text(encoding="utf-8")
-    assert "orderbook_pro" in chart_js
-    assert 'licenseKey' in chart_js and '"trial"' in chart_js
-    assert "/dashboard/vendor/kline-orderbook-chart/chart-engine.mjs" in chart_js
-    assert "/api/v1/market/orderbook-heatmap" in chart_js
-    assert "setKlines(" in chart_js
-    assert "setHeatmap(" in chart_js
+    assert "kline-orderbook-chart" not in chart_js
+    assert "chart_engine_bg.wasm" not in chart_js
+    assert "licenseKey" not in chart_js
 
-    # Ensure newly added chart buttons never contain Unicode emojis
-    for m in re.finditer(r'<button[^>]*id="btn-(?:engine-orderbook|ob-[^"]+)"[^>]*>([\s\S]*?)</button>', chart_js):
+    # Native Pro Orderbook Heatmap Canvas + DOM Ladder + Pending Limit Order Overlay
+    assert "orderbook_heatmap: true" in chart_js
+    assert 'id="pro-orderbook-heatmap-canvas"' in chart_js
+    assert 'id="btn-toggle-orderbook"' in chart_js
+    assert "toggleOrderbookHeatmap()" in chart_js
+    assert "loadOrderbookHeatmap(" in chart_js
+    assert "paintOrderbookCanvas()" in chart_js
+    assert "/api/v1/market/orderbook-heatmap" in chart_js
+    assert "pending_limit_orders" in chart_js
+
+    # Ensure toggle button never contains Unicode emojis
+    for m in re.finditer(r'<button[^>]*id="btn-toggle-orderbook"[^>]*>([\s\S]*?)</button>', chart_js):
         assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", m.group(1)), f"Emoji found in button: {m.group(0)}"
 
-    # Ensure app.js guards /api/v1/router/policy cleanly for admin role only
+    # Ensure app.js guards /api/v1/router/policy cleanly for admin role only and refreshes native heatmap on limit order changes
     app_js = (REPO_ROOT / "taikry" / "web" / "app.js").read_text(encoding="utf-8")
     assert 'isAdmin ? fetch(`${API_BASE}/api/v1/router/policy`)' in app_js
+    assert "window.taikryChart.loadOrderbookHeatmap()" in app_js
+    assert 'if (window.taikryChart.currentEngineMode === "tv_cloud")' in app_js
 
-    # Ensure billing.html fixed table layout and styles.css mobile topbar guard exist
+    # Ensure billing.html fixed table layout and styles.css native heatmap/mobile topbar guards exist
     billing_html = (REPO_ROOT / "taikry" / "web" / "billing.html").read_text(encoding="utf-8")
     assert "#invoice-list table { width: 100%; table-layout: fixed; }" in billing_html
     styles_css = (REPO_ROOT / "taikry" / "web" / "styles.css").read_text(encoding="utf-8")
-    assert ".orderbook-trial-wrapper" in styles_css
+    assert ".pro-orderbook-heatmap-canvas" in styles_css
+    assert ".orderbook-hud-pill" in styles_css
+    assert ".orderbook-trial-wrapper" not in styles_css
     assert "Prevent mobile topbar overlaps at 375px" in styles_css
-
-    # Ensure selectSymbol / setTimeframe preserve orderbook_pro engine without overwriting #tradingview-container
-    assert 'if (window.taikryChart.currentEngineMode === "tv_cloud")' in app_js
-    assert 'window.taikryChart.currentEngineMode === "orderbook_pro"' in app_js
 
     # Ensure paintSMCOverlays safely guards mitigated_index === null / undefined
     assert "mIdx !== undefined && mIdx !== null && mIdx >= 0" in chart_js
     assert "if (!startCandle || !endCandle) return;" in chart_js
+
+
+def test_chart_js_orderbook_canvas_and_null_mitigated_smc_runtime_in_node():
+    import subprocess
+
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+let fillRects = 0;
+let fillTexts = 0;
+let strokes = 0;
+const svgEl = { innerHTML: '' };
+const fakeCtx = {
+  setTransform() {},
+  clearRect() {},
+  save() {},
+  beginPath() {},
+  rect() {},
+  clip() {},
+  fillRect() { fillRects++; },
+  fillText() { fillTexts++; },
+  moveTo() {},
+  lineTo() {},
+  stroke() { strokes++; },
+  restore() {},
+  fillStyle: '',
+  strokeStyle: '',
+  font: '',
+  textAlign: '',
+  lineWidth: 1,
+};
+const fakeCanvas = { width: 0, height: 0, getContext: () => fakeCtx };
+const fakeMainPane = { clientWidth: 900, clientHeight: 520 };
+const sandbox = {
+  window: {},
+  document: {
+    getElementById(id) {
+      if (id === 'pro-orderbook-heatmap-canvas') return fakeCanvas;
+      if (id === 'pro-chart-main-pane') return fakeMainPane;
+      return null;
+    },
+    createElement() { return { style: {}, className: '', querySelector() { return null; } }; },
+  },
+  localStorage: { getItem: () => null, setItem() {} },
+  requestAnimationFrame: (cb) => 0,
+  cancelAnimationFrame() {},
+  console,
+  Math,
+  Array,
+  Object,
+  Number,
+  String,
+  Boolean,
+  AbortController: class { abort() {} },
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync('taikry/web/chart.js', 'utf8'), sandbox);
+const ctrl = sandbox.taikryChart;
+ctrl.orderbookCanvas = fakeCanvas;
+ctrl.overlaySvg = svgEl;
+ctrl.indicatorSettings.orderbook_heatmap = true;
+ctrl.candlesData = [
+  { time: 1700000000, open: 2650, high: 2655, low: 2648, close: 2653 },
+  { time: 1700000900, open: 2653, high: 2658, low: 2651, close: 2656 },
+];
+ctrl.annotationsData = {
+  fair_value_gaps: [{ creation_index: 0, confirmation_index: 1, mitigated_index: null, top: 2655, bottom: 2650, midpoint_ce: 2652.5, type: 'BULLISH_FVG', status: 'OPEN' }],
+  order_blocks: [{ candle_index: 0, mitigated_index: null, high: 2654, low: 2649, type: 'BULLISH_ORDER_BLOCK', status: 'ACTIVE' }],
+};
+ctrl.chart = {
+  timeScale: () => ({
+    width: () => 820,
+    getVisibleLogicalRange: () => ({ from: 0, to: 1 }),
+    timeToCoordinate: (t) => (t - 1700000000) / 900 * 80 + 120,
+  }),
+};
+ctrl.mainSeries = {
+  priceToCoordinate: (p) => 400 - (p - 2645) * 18,
+};
+ctrl.orderbookData = {
+  success: true,
+  klines: { timestamps: [1700000000, 1700000900] },
+  orderbook: {
+    best_bid: 2655.2,
+    best_ask: 2656.0,
+    bids: [[2654.0, 25.0], [2651.5, 42.0]],
+    asks: [[2657.0, 18.0], [2659.0, 36.0]],
+  },
+  heatmap: {
+    rows: 4,
+    cols: 2,
+    time_start: 1700000000,
+    x_step: 900,
+    price_min: 2648,
+    y_step: 3,
+    data: [0.5, 0.7, 0.4, 0.8, 0.6, 0.9, 0.3, 0.7],
+  },
+  pending_limit_orders: [
+    { id: 1, order_type: 'BUY_LIMIT', direction: 'BUY', limit_price: 2651.0, sl_price: 2644.0, tp1_price: 2665.0 },
+  ],
+};
+ctrl.paintOrderbookCanvas();
+ctrl.paintSMCOverlays();
+if (fillRects < 10) throw new Error('Expected thermal + DOM fillRects, got ' + fillRects);
+if (fillTexts < 2) throw new Error('Expected DOM max wall labels, got ' + fillTexts);
+if (strokes < 2) throw new Error('Expected Best Bid/Ask hairlines, got ' + strokes);
+if (!svgEl.innerHTML.includes('BUY_LIMIT @ 2651.00')) throw new Error('Missing BUY_LIMIT SVG overlay');
+if (!svgEl.innerHTML.includes('+FVG')) throw new Error('Missing guarded FVG SVG overlay');
+console.log(JSON.stringify({ fillRects, fillTexts, strokes, hasLimitLine: true }));
+"""
+    proc = subprocess.run(["node", "-e", script], cwd=str(REPO_ROOT), capture_output=True, text=True, check=True)
+    assert '"hasLimitLine":true' in proc.stdout
+

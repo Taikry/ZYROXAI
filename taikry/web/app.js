@@ -2727,6 +2727,7 @@ async function submitAILimitOrder(event) {
     );
     await fetchCockpitBotData();
     if (typeof fetchHealthAndPaper === "function") fetchHealthAndPaper();
+    if (window.taikryChart?.loadOrderbookHeatmap) window.taikryChart.loadOrderbookHeatmap();
   } catch (err) {
     window.ZyroxToast?.error(isKhmer ? "បរាជ័យក្នុងការដាក់បញ្ជា" : "Limit Order Error", err.message);
   } finally {
@@ -2745,6 +2746,7 @@ async function cancelPendingLimitOrder(orderId) {
     window.ZyroxToast?.success(isKhmer ? "បានបោះបង់បញ្ជា" : "Limit Order Cancelled", `#${orderId}`);
     await fetchCockpitBotData();
     if (typeof fetchHealthAndPaper === "function") fetchHealthAndPaper();
+    if (window.taikryChart?.loadOrderbookHeatmap) window.taikryChart.loadOrderbookHeatmap();
   } catch (err) {
     window.ZyroxToast?.error("Cancel Error", err.message);
   }
@@ -3061,29 +3063,6 @@ async function pollRealtimePrices() {
 
         if (window.taikryChart && window.taikryChart.currentEngineMode === "native") {
           window.taikryChart.updateRealtimeTick(p, activeData.volume || 0, activeData.timestamp);
-        } else if (
-          window.taikryChart &&
-          window.taikryChart.currentEngineMode === "orderbook_pro" &&
-          window.taikryChart.orderbookEngine &&
-          window.taikryChart._orderbookLastPayload?.klines?.timestamps?.length
-        ) {
-          try {
-            const eng = window.taikryChart.orderbookEngine;
-            const kl = window.taikryChart._orderbookLastPayload.klines;
-            const iLast = kl.timestamps.length - 1;
-            const liveClose = Number(p);
-            if (Number.isFinite(liveClose) && liveClose > 0 && typeof eng.updateLastKline === "function") {
-              const tLast = kl.timestamps[iLast];
-              const oLast = kl.opens[iLast];
-              const hLast = Math.max(kl.highs[iLast], liveClose);
-              const lLast = Math.min(kl.lows[iLast], liveClose);
-              const vLast = kl.volumes[iLast];
-              kl.highs[iLast] = hLast;
-              kl.lows[iLast] = lLast;
-              kl.closes[iLast] = liveClose;
-              eng.updateLastKline(tLast, oLast, hLast, lLast, liveClose, vLast);
-            }
-          } catch (_) {}
         }
 
         const ovPrice = document.getElementById("ov-active-price");
