@@ -331,3 +331,120 @@ console.log(JSON.stringify({ fillRects, fillTexts, strokes, hasLimitLine: true }
     proc = subprocess.run(["node", "-e", script], cwd=str(REPO_ROOT), capture_output=True, text=True, check=True)
     assert '"hasLimitLine":true' in proc.stdout
 
+
+def test_native_chart_uncluttered_defaults_filtering_and_tag_collision_avoidance():
+    """Verifies Native Pro chart decluttering: clean defaults, active-only SMC filtering, and non-overlapping pills."""
+    import subprocess
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+
+const legendEl = { innerHTML: '', children: [] };
+const svgEl = { innerHTML: '' };
+const fakeCanvas = { width: 0, height: 0, getContext: () => ({ clearRect() {}, save() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {}, stroke() {}, moveTo() {}, lineTo() {}, fillText() {} }) };
+const fakeMainPane = { clientWidth: 920, clientHeight: 500 };
+
+const sandbox = {
+  window: {},
+  document: {
+    getElementById(id) {
+      if (id === 'pro-chart-legend') return legendEl;
+      if (id === 'pro-orderbook-heatmap-canvas') return fakeCanvas;
+      if (id === 'pro-chart-main-pane') return fakeMainPane;
+      return null;
+    },
+    createElement() { return { style: {}, className: '', querySelector() { return null; } }; },
+  },
+  localStorage: { getItem: () => null, setItem() {} },
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame() {},
+  console, Math, Array, Object, Number, String, Boolean,
+  AbortController: class { abort() {} },
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync('taikry/web/chart.js', 'utf8'), sandbox);
+const ctrl = sandbox.taikryChart;
+ctrl.overlaySvg = svgEl;
+ctrl.orderbookCanvas = fakeCanvas;
+
+// 1. Default Balanced preset must be uncluttered
+if (ctrl.indicatorSettings.ema_50 !== false) throw new Error('Expected ema_50 disabled by default');
+if (ctrl.indicatorSettings.vwap !== false) throw new Error('Expected vwap disabled by default');
+if (ctrl.indicatorSettings.macd !== false) throw new Error('Expected macd disabled by default');
+if (ctrl.indicatorSettings.smc_sweeps !== false) throw new Error('Expected smc_sweeps disabled by default');
+if (ctrl.indicatorSettings.smc_active_only !== true) throw new Error('Expected smc_active_only enabled by default');
+
+// 2. Active-only SMC skips mitigated FVG/OB and caps cluttered zones
+ctrl.candlesData = Array.from({ length: 12 }, (_, i) => ({
+  time: 1700000000 + i * 900,
+  open: 2700 + i, high: 2705 + i, low: 2698 + i, close: 2703 + i,
+  ema_20: 2701 + i, ema_200: 2690 + i, rsi_14: 58,
+}));
+ctrl.annotationsData = {
+  fair_value_gaps: [
+    { creation_index: 1, confirmation_index: 2, mitigated_index: 4, top: 2770, bottom: 2700, midpoint_ce: 2735, type: 'BULLISH_FVG', status: 'MITIGATED' },
+    { creation_index: 3, confirmation_index: 4, mitigated_index: null, top: 2780, bottom: 2710, midpoint_ce: 2745, type: 'BULLISH_FVG', status: 'OPEN' },
+    { creation_index: 5, confirmation_index: 6, mitigated_index: null, top: 2790, bottom: 2720, midpoint_ce: 2755, type: 'BULLISH_FVG', status: 'OPEN' },
+    { creation_index: 7, confirmation_index: 8, mitigated_index: null, top: 2800, bottom: 2730, midpoint_ce: 2765, type: 'BULLISH_FVG', status: 'OPEN' },
+    { creation_index: 9, confirmation_index: 10, mitigated_index: null, top: 2810, bottom: 2740, midpoint_ce: 2775, type: 'BULLISH_FVG', status: 'OPEN' },
+  ],
+  order_blocks: [
+    { candle_index: 1, mitigated_index: 5, high: 2770, low: 2699, type: 'BULLISH_ORDER_BLOCK', status: 'MITIGATED' },
+    { candle_index: 6, mitigated_index: null, high: 2785, low: 2704, type: 'BULLISH_ORDER_BLOCK', status: 'ACTIVE' },
+  ],
+};
+ctrl.chart = {
+  timeScale: () => ({
+    width: () => 840,
+    getVisibleLogicalRange: () => ({ from: 0, to: 11 }),
+    timeToCoordinate: (t) => ((t - 1700000000) / 900) * 60 + 40,
+  }),
+  applyOptions() {},
+  removeSeries() {},
+  addLineSeries() { return { setData() {} }; },
+  addHistogramSeries() { return { setData() {} }; },
+};
+// Compress price scale intentionally so Entry/SL/TP1/TP2/TP3 sit only 1px apart vertically (tested by placeTagY)
+ctrl.mainSeries = { priceToCoordinate: (p) => 250 - (p - 2705) * 0.2 };
+ctrl.activeTradeSignal = {
+  symbol: 'XAUUSD',
+  proposed_direction: 'LONG',
+  setup_status: 'APPROVE',
+  entry_price: 2705,
+  stop_loss: 2700,
+  take_profit_1: 2710,
+  take_profit_2: 2715,
+  take_profit_3: 2720,
+  risk_reward_ratio: '1:1.00',
+  ai_score: 78,
+};
+ctrl.renderIndicatorLegend();
+if (!legendEl.innerHTML.includes('EMA20') || !legendEl.innerHTML.includes('EMA200')) {
+  throw new Error('Expected compact legend chips for EMA20 and EMA200');
+}
+ctrl.paintSMCOverlays();
+if (svgEl.innerHTML.includes('MITIGATED')) throw new Error('Mitigated zones should be filtered out in clean active mode');
+const fvgMatches = svgEl.innerHTML.match(/[+-]FVG/g) || [];
+if (fvgMatches.length !== 3) throw new Error('Expected max 3 active FVGs, got ' + fvgMatches.length);
+
+// Check that right-edge trade pills (width="148") do not overlap vertically
+const pillYs = [...svgEl.innerHTML.matchAll(/<rect x="\d+(?:\.\d+)?" y="(\d+(?:\.\d+)?)" width="148" height="18"/g)].map(m => Number(m[1]));
+if (pillYs.length !== 5) throw new Error('Expected 5 trade pills (Entry, SL, TP1, TP2, TP3), got ' + pillYs.length);
+pillYs.sort((a, b) => a - b);
+for (let i = 1; i < pillYs.length; i++) {
+  if (pillYs[i] - pillYs[i - 1] < 18) {
+    throw new Error('Right-edge pills overlap at Y: ' + JSON.stringify(pillYs));
+  }
+}
+
+// 3. Clean preset hides noisy extras without error
+ctrl.applyIndicatorPreset('clean');
+if (ctrl.indicatorSettings.orderbook_heatmap !== false || ctrl.indicatorSettings.smc_fvg !== false) {
+  throw new Error('Clean preset should disable noisy overlays');
+}
+console.log(JSON.stringify({ fvgCount: fvgMatches.length, pillYs }));
+"""
+    proc = subprocess.run(["node", "-e", script], cwd=str(REPO_ROOT), capture_output=True, text=True, check=True)
+    assert '"fvgCount":3' in proc.stdout
+
+

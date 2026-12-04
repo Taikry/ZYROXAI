@@ -77,6 +77,7 @@
       ob: "ប្លុកបញ្ជាទិញ (Order Block)",
       sweep: "ការស្រង់សន្ទនីយភាព (Liquidity Sweep)",
       orderbook_heatmap: "ផែនទី Orderbook",
+      clean_mode: "មើលស្អាត",
       saved: "បានរក្សាទុក"
     },
     en: {
@@ -125,39 +126,97 @@
       ob: "Order Block (OB)",
       sweep: "Liquidity Sweep",
       orderbook_heatmap: "Orderbook Heatmap",
+      clean_mode: "Clean Chart",
       saved: "Saved"
     }
   };
 
-  // 2. DEFAULT INDICATOR PRESETS CONFIGURATION
-  const DEFAULT_INDICATOR_SETTINGS = {
-    // Trend Overlays
-    ema_9: false,
-    ema_20: true,
-    ema_50: true,
-    ema_100: false,
-    ema_200: true,
-    sma_20: false,
-    sma_50: false,
-    sma_200: false,
-    vwap: true,
-    bollinger: false,
-    keltner: false,
-    session_levels: true,
-    // Lower Subpanes
-    volume: true,
-    rsi: true,
-    macd: true,
-    stochastic: false,
-    // SMC Structural Overlays
-    smc_bos: true,
-    smc_choch: true,
-    smc_fvg: true,
-    smc_ob: true,
-    smc_sweeps: true,
-    trade_signals: true,
-    orderbook_heatmap: true
+  // 2. DEFAULT INDICATOR PRESETS CONFIGURATION (Uncluttered Pro Standard)
+  const INDICATOR_PRESET_SETTINGS = {
+    clean: {
+      ema_9: false,
+      ema_20: true,
+      ema_50: false,
+      ema_100: false,
+      ema_200: false,
+      sma_20: false,
+      sma_50: false,
+      sma_200: false,
+      vwap: false,
+      bollinger: false,
+      keltner: false,
+      session_levels: false,
+      volume: true,
+      rsi: false,
+      macd: false,
+      stochastic: false,
+      smc_bos: false,
+      smc_choch: false,
+      smc_fvg: false,
+      smc_ob: false,
+      smc_sweeps: false,
+      smc_active_only: true,
+      trade_signals: true,
+      orderbook_heatmap: false,
+      active_preset: "clean"
+    },
+    balanced: {
+      ema_9: false,
+      ema_20: true,
+      ema_50: false,
+      ema_100: false,
+      ema_200: true,
+      sma_20: false,
+      sma_50: false,
+      sma_200: false,
+      vwap: false,
+      bollinger: false,
+      keltner: false,
+      session_levels: true,
+      volume: true,
+      rsi: true,
+      macd: false,
+      stochastic: false,
+      smc_bos: true,
+      smc_choch: true,
+      smc_fvg: true,
+      smc_ob: true,
+      smc_sweeps: false,
+      smc_active_only: true,
+      trade_signals: true,
+      orderbook_heatmap: true,
+      active_preset: "balanced"
+    },
+    full: {
+      ema_9: false,
+      ema_20: true,
+      ema_50: true,
+      ema_100: false,
+      ema_200: true,
+      sma_20: false,
+      sma_50: false,
+      sma_200: false,
+      vwap: true,
+      bollinger: false,
+      keltner: false,
+      session_levels: true,
+      volume: true,
+      rsi: true,
+      macd: true,
+      stochastic: false,
+      smc_bos: true,
+      smc_choch: true,
+      smc_fvg: true,
+      smc_ob: true,
+      smc_sweeps: true,
+      smc_active_only: false,
+      trade_signals: true,
+      orderbook_heatmap: true,
+      active_preset: "full"
+    }
   };
+
+  const DEFAULT_INDICATOR_SETTINGS = Object.assign({}, INDICATOR_PRESET_SETTINGS.balanced);
 
   class TaikryChartWorkspaceController {
     constructor() {
@@ -233,9 +292,18 @@
 
     loadSavedSettings() {
       try {
+        const storedV2 = localStorage.getItem("taikry_chart_indicator_settings_v2");
+        if (storedV2) {
+          return Object.assign({}, DEFAULT_INDICATOR_SETTINGS, JSON.parse(storedV2));
+        }
         const stored = localStorage.getItem("taikry_chart_indicator_settings");
         if (stored) {
-          return Object.assign({}, DEFAULT_INDICATOR_SETTINGS, JSON.parse(stored));
+          const parsed = JSON.parse(stored);
+          // Migrate noisy v1 defaults cleanly to uncluttered Pro Balanced while honoring custom flags
+          const isLegacyDefaultStack = parsed.ema_50 && parsed.vwap && parsed.macd && parsed.smc_sweeps;
+          return isLegacyDefaultStack
+            ? Object.assign({}, DEFAULT_INDICATOR_SETTINGS, { orderbook_heatmap: parsed.orderbook_heatmap !== false })
+            : Object.assign({}, DEFAULT_INDICATOR_SETTINGS, parsed, { smc_active_only: parsed.smc_active_only !== false });
         }
       } catch (e) {
         console.warn("Could not load indicator settings from localStorage:", e);
@@ -245,7 +313,9 @@
 
     saveSettings() {
       try {
-        localStorage.setItem("taikry_chart_indicator_settings", JSON.stringify(this.indicatorSettings));
+        const payload = JSON.stringify(this.indicatorSettings);
+        localStorage.setItem("taikry_chart_indicator_settings_v2", payload);
+        localStorage.setItem("taikry_chart_indicator_settings", payload);
       } catch (e) {
         console.warn("Could not save indicator settings to localStorage:", e);
       }
@@ -271,6 +341,8 @@
       if (obBtn) obBtn.setAttribute("title", this.t("orderbook_heatmap"));
       const obEl = document.getElementById("t-toolbar-orderbook");
       if (obEl) obEl.textContent = this.t("orderbook_heatmap");
+      const cleanEl = document.getElementById("t-toolbar-clean");
+      if (cleanEl) cleanEl.textContent = this.t("clean_mode");
       const toolbar = document.getElementById("pro-chart-toolbar");
       if (toolbar) {
         toolbar.querySelectorAll("[data-tool]").forEach((btn) => {
@@ -466,9 +538,15 @@
             </button>
 
             <!-- SMC Overlays Button -->
-            <button class="pro-toolbar-btn ${this.indicatorSettings.smc_fvg ? 'active' : ''}" id="btn-toggle-smc" onclick="window.taikryChart.toggleSMCOverlaysModal()" title="Configure Smart Money Concepts (BOS, FVG, OB)">
+            <button class="pro-toolbar-btn ${this.hasActiveSmcOverlays() ? 'active' : ''}" id="btn-toggle-smc" onclick="window.taikryChart.toggleSMCOverlaysModal()" title="Configure Smart Money Concepts (BOS, FVG, OB)">
               ${window.ZyroxIcons ? window.ZyroxIcons.html('layers', { size: 14 }) : ''}
               <span id="t-toolbar-smc">${this.t('smc_overlays')}</span>
+            </button>
+
+            <!-- One-Click Clean Chart Preset Toggle -->
+            <button type="button" class="pro-toolbar-btn ${this.indicatorSettings.active_preset === 'clean' ? 'active' : ''}" id="btn-chart-clean-toggle" onclick="window.taikryChart.toggleCleanPreset()" title="Toggle Clean Price Action vs Pro Balanced Chart">
+              ${window.ZyroxIcons ? window.ZyroxIcons.html('sparkles', { size: 14 }) : ''}
+              <span id="t-toolbar-clean">${this.t('clean_mode')}</span>
             </button>
           </div>
 
@@ -528,6 +606,8 @@
         <div class="pro-chart-stage" id="pro-chart-stage">
           <div class="pro-chart-main-pane" id="pro-chart-main-pane">
             <canvas class="pro-orderbook-heatmap-canvas" id="pro-orderbook-heatmap-canvas"></canvas>
+            <!-- Compact Floating Active Indicators Legend -->
+            <div class="pro-chart-legend" id="pro-chart-legend"></div>
             <!-- SVG Overlays inside main pane so coordinates match 1:1 without spilling into subpanes -->
             <svg class="pro-chart-svg-overlay" id="pro-chart-svg-overlay"></svg>
             <svg class="pro-chart-drawing-overlay" id="pro-chart-drawing-overlay"></svg>
@@ -715,7 +795,7 @@
       };
 
       this.rsiChart = LightweightCharts.createChart(rsiContainer, Object.assign({}, chartTheme, {
-        height: 100,
+        height: 84,
         rightPriceScale: {
           borderColor: "rgba(255, 255, 255, 0.12)",
           scaleMargins: { top: 0.1, bottom: 0.1 }
@@ -752,7 +832,7 @@
       };
 
       this.macdChart = LightweightCharts.createChart(macdContainer, Object.assign({}, chartTheme, {
-        height: 100,
+        height: 84,
         rightPriceScale: {
           borderColor: "rgba(255, 255, 255, 0.12)",
           scaleMargins: { top: 0.1, bottom: 0.1 }
@@ -793,7 +873,7 @@
         grid: { vertLines: { color: "rgba(255, 255, 255, 0.04)" }, horzLines: { color: "rgba(255, 255, 255, 0.04)" } },
       };
       this.stochChart = LightweightCharts.createChart(container, Object.assign({}, chartTheme, {
-        height: 100,
+        height: 84,
         rightPriceScale: { borderColor: "rgba(255, 255, 255, 0.12)", scaleMargins: { top: 0.1, bottom: 0.1 } },
         timeScale: { visible: false },
       }));
@@ -898,21 +978,21 @@
       if (this.rsiChart) {
         const rsiPane = document.getElementById("pro-chart-rsi-pane");
         if (rsiPane && rsiPane.clientWidth > 0) {
-          this.rsiChart.applyOptions({ width: rsiPane.clientWidth, height: rsiPane.clientHeight || 100 });
+          this.rsiChart.applyOptions({ width: rsiPane.clientWidth, height: rsiPane.clientHeight || 84 });
         }
       }
 
       if (this.stochChart) {
         const pane = document.getElementById("pro-chart-stoch-pane");
         if (pane && pane.clientWidth > 0) {
-          this.stochChart.applyOptions({ width: pane.clientWidth, height: pane.clientHeight || 100 });
+          this.stochChart.applyOptions({ width: pane.clientWidth, height: pane.clientHeight || 84 });
         }
       }
 
       if (this.macdChart) {
         const macdPane = document.getElementById("pro-chart-macd-pane");
         if (macdPane && macdPane.clientWidth > 0) {
-          this.macdChart.applyOptions({ width: macdPane.clientWidth, height: macdPane.clientHeight || 100 });
+          this.macdChart.applyOptions({ width: macdPane.clientWidth, height: macdPane.clientHeight || 84 });
         }
       }
 
@@ -1048,6 +1128,7 @@
 
         // 2. Populate Technical Indicators (EMA, SMA, BB, Keltner, VWAP)
         this.populateIndicatorOverlays();
+        this.renderIndicatorLegend();
 
         // 3. Populate Volume Series
         this.populateVolumeSeries();
@@ -1169,6 +1250,53 @@
           delete this.lineSeriesMap[spec.id];
         }
       });
+
+      this.renderIndicatorLegend();
+    }
+
+    renderIndicatorLegend() {
+      const el = document.getElementById("pro-chart-legend");
+      if (!el) return;
+      const last = Array.isArray(this.candlesData) && this.candlesData.length
+        ? this.candlesData[this.candlesData.length - 1]
+        : null;
+
+      const items = [
+        { key: "ema_20", label: "EMA20", color: "#22c55e", val: last?.ema_20 },
+        { key: "ema_50", label: "EMA50", color: "#f59e0b", val: last?.ema_50 },
+        { key: "ema_200", label: "EMA200", color: "#ef4444", val: last?.ema_200 },
+        { key: "ema_9", label: "EMA9", color: "#38bdf8", val: last?.ema_9 },
+        { key: "ema_100", label: "EMA100", color: "#a855f7", val: last?.ema_100 },
+        { key: "sma_20", label: "SMA20", color: "#94a3b8", val: last?.sma_20 },
+        { key: "sma_50", label: "SMA50", color: "#64748b", val: last?.sma_50 },
+        { key: "sma_200", label: "SMA200", color: "#e2e8f0", val: last?.sma_200 },
+        { key: "vwap", label: "VWAP", color: "#eab308", val: last?.vwap },
+        { key: "bollinger", label: "BB(20)", color: "#818cf8" },
+        { key: "keltner", label: "KC(20)", color: "#06b6d4" },
+        { key: "rsi", label: "RSI14", color: "#f59e0b", val: last?.rsi_14, dec: 1 },
+        { key: "macd", label: "MACD", color: "#38bdf8" },
+        { key: "stochastic", label: "STOCH", color: "#a78bfa" },
+      ].filter(item => this.indicatorSettings[item.key]);
+
+      el.innerHTML = items.map(item => {
+        let valTxt = "";
+        if (item.val !== null && item.val !== undefined && Number.isFinite(Number(item.val))) {
+          valTxt = ` ${item.dec ? Number(item.val).toFixed(item.dec) : this.formatPrice(item.val)}`;
+        }
+        return `<span class="pro-legend-chip" data-ind="${item.key}">` +
+          `<span class="pro-legend-dot" style="background:${item.color}"></span>` +
+          `<span>${item.label}${valTxt}</span>` +
+          `<button type="button" class="pro-legend-close" title="Hide ${item.label}" onclick="window.taikryChart.disableOverlayKey('${item.key}')">×</button>` +
+        `</span>`;
+      }).join("");
+    }
+
+    disableOverlayKey(key) {
+      if (!key || !(key in this.indicatorSettings)) return;
+      this.indicatorSettings[key] = false;
+      this.indicatorSettings.active_preset = "custom";
+      this.saveSettings();
+      this.updateIndicatorsVisibility();
     }
 
     populateOscillatorPanes() {
@@ -1490,6 +1618,7 @@
       }
       if (elVol) elVol.innerText = (c.volume || 0).toLocaleString();
       if (elAtr) elAtr.innerText = c.atr_14 == null ? "---" : this.formatPrice(c.atr_14);
+      this.renderIndicatorLegend();
       if (elTime) {
         if (c.timestamp_cambodia) {
           elTime.innerText = `${c.timestamp_cambodia} (KH)`;
@@ -1573,21 +1702,48 @@
 
       const mainPane = document.getElementById("pro-chart-main-pane");
       const paneWidth = mainPane ? mainPane.clientWidth : 800;
+      const paneHeight = mainPane ? (mainPane.clientHeight || 440) : 440;
+      const plotW = timeScale.width() || Math.max(120, paneWidth - 68);
+      const activeOnly = this.indicatorSettings.smc_active_only !== false;
+      const rightDomPad = this.indicatorSettings.orderbook_heatmap !== false ? 76 : 10;
 
       const timeToX = (unixTime) => timeScale.timeToCoordinate(unixTime);
       const priceToY = (price) => this.mainSeries.priceToCoordinate(price);
 
+      // Keep vertical right-side pills collision-free so TP/SL/Entry/Limit tags never overlap
+      const occupiedTagYs = [];
+      const placeTagY = (rawY, minGap = 20) => {
+        const minY = 14;
+        const maxY = Math.max(60, paneHeight - 16);
+        let candidate = Math.max(minY, Math.min(maxY, rawY));
+        for (let step = 0; step < 12; step++) {
+          const hit = occupiedTagYs.some(y => Math.abs(y - candidate) < minGap);
+          if (!hit) break;
+          const offset = Math.ceil((step + 1) / 2) * minGap;
+          const alt = step % 2 === 0 ? candidate + offset : candidate - offset;
+          if (alt >= minY && alt <= maxY && !occupiedTagYs.some(y => Math.abs(y - alt) < minGap)) {
+            candidate = alt;
+            break;
+          }
+          candidate = Math.max(minY, Math.min(maxY, rawY + (step + 1) * (step % 2 === 0 ? minGap : -minGap)));
+        }
+        occupiedTagYs.push(candidate);
+        return candidate;
+      };
+
       let svgElements = "";
       if (!Array.isArray(this.candlesData) || !this.candlesData.length) return;
 
-      // 1. FAIR VALUE GAPS (FVG) - With spatial culling
-      if (this.indicatorSettings.smc_fvg && this.annotationsData.fair_value_gaps) {
+      // 1. FAIR VALUE GAPS (FVG) - Active open filter + cap to avoid clutter
+      if (this.indicatorSettings.smc_fvg && Array.isArray(this.annotationsData.fair_value_gaps)) {
+        const visibleFvgs = [];
         this.annotationsData.fair_value_gaps.forEach(fvg => {
           const cIdx = fvg.confirmation_index;
           if (cIdx === undefined || cIdx === null || cIdx < 0 || cIdx >= this.candlesData.length) return;
 
           const mIdx = fvg.mitigated_index;
           const hasMitigated = mIdx !== undefined && mIdx !== null && mIdx >= 0 && mIdx < this.candlesData.length;
+          if (activeOnly && (hasMitigated || fvg.status !== "OPEN")) return;
           if (hasMitigated && mIdx < minLogical) return;
           if (cIdx > maxLogical) return;
 
@@ -1600,41 +1756,44 @@
           const x1 = timeToX(startCandle.time);
           const x2 = timeToX(endCandle.time);
           if (x1 === null || x2 === null) return;
-          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > paneWidth + 50) return;
+          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > plotW + 20) return;
 
+          visibleFvgs.push({ fvg, cIdx, x1: Math.max(0, x1), x2: Math.min(plotW, x2) });
+        });
+
+        const fvgSlice = activeOnly ? visibleFvgs.slice(-3) : visibleFvgs.slice(-8);
+        fvgSlice.forEach(({ fvg, x1, x2 }) => {
           const yTop = priceToY(fvg.top);
           const yBottom = priceToY(fvg.bottom);
           const yMid = priceToY(fvg.midpoint_ce);
 
           if (yTop !== null && yBottom !== null) {
             const isBull = fvg.type === "BULLISH_FVG";
-            const boxColor = isBull ? "rgba(16, 185, 129, 0.18)" : "rgba(244, 63, 94, 0.18)";
-            const strokeColor = isBull ? "rgba(16, 185, 129, 0.7)" : "rgba(244, 63, 94, 0.7)";
+            const boxColor = isBull ? "rgba(16, 185, 129, 0.11)" : "rgba(244, 63, 94, 0.11)";
+            const strokeColor = isBull ? "rgba(16, 185, 129, 0.55)" : "rgba(244, 63, 94, 0.55)";
             const width = Math.max(10, x2 - x1);
             const height = Math.abs(yBottom - yTop);
             const topY = Math.min(yTop, yBottom);
 
             svgElements += `
-              <rect x="${x1}" y="${topY}" width="${width}" height="${height}" fill="${boxColor}" stroke="${strokeColor}" stroke-dasharray="3,3" stroke-width="1" rx="2" />
-              <!-- Consequent Encroachment (CE 50%) Midline -->
-              <line x1="${x1}" y1="${yMid}" x2="${x1 + width}" y2="${yMid}" stroke="${strokeColor}" stroke-width="1" opacity="0.6" stroke-dasharray="2,2" />
-              <!-- FVG Tag -->
-              <text x="${x1 + 4}" y="${topY + 12}" fill="${strokeColor}" font-size="9" font-family="'Inter', sans-serif" font-weight="600">
-                ${isBull ? '+FVG' : '-FVG'} [${fvg.status === 'OPEN' ? 'OPEN' : 'MITIGATED'}]
-              </text>
+              <rect x="${x1}" y="${topY}" width="${width}" height="${height}" fill="${boxColor}" stroke="${strokeColor}" stroke-dasharray="3,3" stroke-width="0.9" rx="2" />
+              <line x1="${x1}" y1="${yMid}" x2="${x1 + width}" y2="${yMid}" stroke="${strokeColor}" stroke-width="0.8" opacity="0.45" stroke-dasharray="2,2" />
+              ${height >= 12 ? `<text x="${x1 + 4}" y="${topY + 11}" fill="${strokeColor}" font-size="8.5" font-family="'Inter', sans-serif" font-weight="600">${isBull ? "+FVG" : "-FVG"}</text>` : ""}
             `;
           }
         });
       }
 
-      // 2. INSTITUTIONAL ORDER BLOCKS (OB) - With spatial culling
-      if (this.indicatorSettings.smc_ob && this.annotationsData.order_blocks) {
+      // 2. INSTITUTIONAL ORDER BLOCKS (OB) - Active filter + cap
+      if (this.indicatorSettings.smc_ob && Array.isArray(this.annotationsData.order_blocks)) {
+        const visibleObs = [];
         this.annotationsData.order_blocks.forEach(ob => {
           const cIdx = ob.candle_index;
           if (cIdx === undefined || cIdx === null || cIdx < 0 || cIdx >= this.candlesData.length) return;
 
           const mIdx = ob.mitigated_index;
           const hasMitigated = mIdx !== undefined && mIdx !== null && mIdx >= 0 && mIdx < this.candlesData.length;
+          if (activeOnly && (hasMitigated || ob.status === "MITIGATED")) return;
           if (hasMitigated && mIdx < minLogical) return;
           if (cIdx > maxLogical) return;
 
@@ -1647,31 +1806,35 @@
           const x1 = timeToX(startCandle.time);
           const x2 = timeToX(endCandle.time);
           if (x1 === null || x2 === null) return;
-          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > paneWidth + 50) return;
+          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > plotW + 20) return;
 
+          visibleObs.push({ ob, x1: Math.max(0, x1), x2: Math.min(plotW, x2) });
+        });
+
+        const obSlice = activeOnly ? visibleObs.slice(-2) : visibleObs.slice(-6);
+        obSlice.forEach(({ ob, x1, x2 }) => {
           const yHigh = priceToY(ob.high);
           const yLow = priceToY(ob.low);
 
           if (yHigh !== null && yLow !== null) {
             const isBull = ob.type === "BULLISH_ORDER_BLOCK";
-            const boxColor = isBull ? "rgba(34, 197, 94, 0.12)" : "rgba(168, 85, 247, 0.12)";
-            const strokeColor = isBull ? "#22c55e" : "#a855f7";
+            const boxColor = isBull ? "rgba(34, 197, 94, 0.08)" : "rgba(168, 85, 247, 0.08)";
+            const strokeColor = isBull ? "rgba(34, 197, 94, 0.65)" : "rgba(168, 85, 247, 0.65)";
             const width = Math.max(10, x2 - x1);
             const height = Math.abs(yLow - yHigh);
             const topY = Math.min(yHigh, yLow);
 
             svgElements += `
-              <rect x="${x1}" y="${topY}" width="${width}" height="${height}" fill="${boxColor}" stroke="${strokeColor}" stroke-width="1.2" rx="3" />
-              <text x="${x1 + 4}" y="${topY + 12}" fill="${strokeColor}" font-size="9" font-weight="bold">
-                ${isBull ? 'BULL OB' : 'BEAR OB'} [${ob.status}]
-              </text>
+              <rect x="${x1}" y="${topY}" width="${width}" height="${height}" fill="${boxColor}" stroke="${strokeColor}" stroke-width="1" rx="2" />
+              ${height >= 12 ? `<text x="${x1 + 4}" y="${topY + 11}" fill="${strokeColor}" font-size="8.5" font-weight="700">${isBull ? "OB+" : "OB-"}</text>` : ""}
             `;
           }
         });
       }
 
-      // 3. BREAK OF STRUCTURE (BOS) & CHANGE OF CHARACTER (CHOCH)
-      if ((this.indicatorSettings.smc_bos || this.indicatorSettings.smc_choch) && this.annotationsData.structure_breaks) {
+      // 3. BREAK OF STRUCTURE (BOS) & CHANGE OF CHARACTER (CHOCH) - Recent cap
+      if ((this.indicatorSettings.smc_bos || this.indicatorSettings.smc_choch) && Array.isArray(this.annotationsData.structure_breaks)) {
+        const visibleBreaks = [];
         this.annotationsData.structure_breaks.forEach(sb => {
           const isChoch = sb.category === "CHOCH";
           if (isChoch && !this.indicatorSettings.smc_choch) return;
@@ -1680,7 +1843,6 @@
           const pIdx = sb.pivot_index;
           const bIdx = sb.break_index;
           if (pIdx === undefined || pIdx === null || pIdx < 0 || bIdx === undefined || bIdx === null || bIdx < 0 || pIdx >= this.candlesData.length || bIdx >= this.candlesData.length) return;
-
           if (bIdx < minLogical || pIdx > maxLogical) return;
 
           const candlePivot = this.candlesData[pIdx];
@@ -1690,75 +1852,84 @@
           const x1 = timeToX(candlePivot.time);
           const x2 = timeToX(candleBreak.time);
           if (x1 === null || x2 === null) return;
-          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > paneWidth + 50) return;
+          if (Math.max(x1, x2) < -50 || Math.min(x1, x2) > plotW + 20) return;
 
+          visibleBreaks.push({ sb, isChoch, x1: Math.max(0, x1), x2: Math.min(plotW, x2) });
+        });
+
+        const sbSlice = activeOnly ? visibleBreaks.slice(-4) : visibleBreaks.slice(-10);
+        sbSlice.forEach(({ sb, isChoch, x1, x2 }) => {
           const y = priceToY(sb.broken_level);
-
           if (y !== null) {
-            const color = isChoch ? "#f59e0b" : "#38bdf8"; // Amber for CHoCH, Cyan for BOS
+            const color = isChoch ? "#f59e0b" : "#38bdf8";
+            const tagLeft = Math.min(Math.max(4, x2 - 28), Math.max(4, plotW - 44));
             svgElements += `
-              <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${color}" stroke-width="${isChoch ? 1.8 : 1.2}" stroke-dasharray="${isChoch ? 'none' : '4,3'}" />
-              <circle cx="${x1}" cy="${y}" r="2.5" fill="${color}" />
-              <rect x="${x2 - 32}" y="${y - 14}" width="42" height="13" fill="#090d16" stroke="${color}" stroke-width="0.8" rx="2" />
-              <text x="${x2 - 30}" y="${y - 4}" fill="${color}" font-size="8.5" font-weight="bold">
-                ${sb.category} (${sb.direction[0]})
+              <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${color}" stroke-width="${isChoch ? 1.5 : 1.1}" stroke-dasharray="${isChoch ? "none" : "4,3"}" opacity="0.85" />
+              <circle cx="${x1}" cy="${y}" r="2" fill="${color}" opacity="0.85" />
+              <rect x="${tagLeft}" y="${y - 13}" width="40" height="12" fill="rgba(9, 13, 22, 0.85)" stroke="${color}" stroke-width="0.7" rx="2" />
+              <text x="${tagLeft + 4}" y="${y - 4}" fill="${color}" font-size="8" font-weight="700">
+                ${sb.category}${sb.direction ? ` ${sb.direction[0]}` : ""}
               </text>
             `;
           }
         });
       }
 
-      // 4. LIQUIDITY SWEEPS (BSL / SSL)
-      if (this.indicatorSettings.smc_sweeps && this.annotationsData.liquidity_sweeps) {
+      // 4. LIQUIDITY SWEEPS (BSL / SSL) - Recent cap
+      if (this.indicatorSettings.smc_sweeps && Array.isArray(this.annotationsData.liquidity_sweeps)) {
+        const visibleSweeps = [];
         this.annotationsData.liquidity_sweeps.forEach(ls => {
           const sIdx = ls.sweep_index;
           if (sIdx === undefined || sIdx === null || sIdx < 0 || sIdx >= this.candlesData.length) return;
           if (sIdx < minLogical || sIdx > maxLogical) return;
-
           const c = this.candlesData[sIdx];
           if (!c) return;
           const x = timeToX(c.time);
-          if (x === null || x < -20 || x > paneWidth + 20) return;
+          if (x === null || x < -20 || x > plotW + 10) return;
+          visibleSweeps.push({ ls, x });
+        });
 
+        const sweepSlice = activeOnly ? visibleSweeps.slice(-3) : visibleSweeps.slice(-8);
+        sweepSlice.forEach(({ ls, x }) => {
           const yWick = ls.type === "BUY_SIDE_LIQUIDITY_SWEEP" ? priceToY(ls.wick_high) : priceToY(ls.wick_low);
-
           if (yWick !== null) {
             const isBSL = ls.type === "BUY_SIDE_LIQUIDITY_SWEEP";
             const color = isBSL ? "#f43f5e" : "#10b981";
-            const arrowY = isBSL ? yWick - 12 : yWick + 12;
-
+            const arrowY = isBSL ? yWick - 9 : yWick + 9;
             svgElements += `
-              <polygon points="${x},${yWick} ${x - 4},${arrowY} ${x + 4},${arrowY}" fill="${color}" />
-              <text x="${x + 6}" y="${yWick + (isBSL ? -4 : 10)}" fill="${color}" font-size="8.5" font-weight="bold">
-                ${isBSL ? '▼ BSL SWEEP' : '▲ SSL SWEEP'}
+              <polygon points="${x},${yWick} ${x - 3.5},${arrowY} ${x + 3.5},${arrowY}" fill="${color}" opacity="0.88" />
+              <text x="${x + 5}" y="${yWick + (isBSL ? -3 : 9)}" fill="${color}" font-size="8" font-weight="700">
+                ${isBSL ? "BSL" : "SSL"}
               </text>
             `;
           }
         });
       }
 
-      // 5. SESSION LEVELS (DO, PDH, PDL, PIVOT)
+      // 5. SESSION LEVELS (PDH, PDL, DO; Pivot in Full mode only)
       if (this.indicatorSettings.session_levels && this.sessionLevels) {
         const levels = [
           { label: "PDH", price: this.sessionLevels.previous_day_high, color: "#f43f5e" },
           { label: "PDL", price: this.sessionLevels.previous_day_low, color: "#10b981" },
           { label: "DO", price: this.sessionLevels.daily_open, color: "#eab308" },
-          { label: "PIVOT", price: this.sessionLevels.pivot_point, color: "#94a3b8" }
         ];
+        if (!activeOnly) {
+          levels.push({ label: "PIVOT", price: this.sessionLevels.pivot_point, color: "#94a3b8" });
+        }
 
         levels.forEach(lvl => {
           if (!lvl.price || isNaN(lvl.price)) return;
           const y = priceToY(lvl.price);
-          if (y !== null) {
+          if (y !== null && y >= 14 && y <= paneHeight - 10) {
             svgElements += `
-              <line x1="0" y1="${y}" x2="100%" y2="${y}" stroke="${lvl.color}" stroke-width="0.8" stroke-dasharray="5,4" opacity="0.6" />
-              <text x="8" y="${y - 3}" fill="${lvl.color}" font-size="8.5" opacity="0.85">${lvl.label}: ${this.formatPrice(lvl.price)}</text>
+              <line x1="0" y1="${y}" x2="${plotW}" y2="${y}" stroke="${lvl.color}" stroke-width="0.8" stroke-dasharray="4,4" opacity="0.42" />
+              <text x="6" y="${y - 3}" fill="${lvl.color}" font-size="8" opacity="0.72">${lvl.label} ${this.formatPrice(lvl.price)}</text>
             `;
           }
         });
       }
 
-      // 6. ACTIVE TRADE SIGNAL OVERLAY (ENTRY, SL, TP1, TP2, TP3, R:R RISK/REWARD BOX)
+      // 6. ACTIVE TRADE SIGNAL OVERLAY (ENTRY, SL, TP1, TP2, TP3, COLLISION-FREE PILLS)
       if (this.indicatorSettings.trade_signals && this.activeTradeSignal) {
         const sig = this.activeTradeSignal;
         const sigSym = String(sig.symbol || "").toUpperCase();
@@ -1787,112 +1958,77 @@
             const yTP3 = Number.isFinite(tp3) && tp3 > 0 ? priceToY(tp3) : null;
 
             if (yEntry !== null && ySL !== null) {
-              const startIdx = Math.max(0, this.candlesData.length - 28);
+              const startIdx = Math.max(0, this.candlesData.length - 24);
               const startCandle = this.candlesData[startIdx];
               let boxX1 = startCandle ? timeToX(startCandle.time) : null;
               if (boxX1 === null || isNaN(boxX1) || boxX1 < 0) {
-                boxX1 = Math.max(20, paneWidth * 0.45);
+                boxX1 = Math.max(20, plotW * 0.55);
               }
-              const boxX2 = Math.max(boxX1 + 100, paneWidth - 8);
-              const boxW = Math.max(80, boxX2 - boxX1);
+              const boxX2 = Math.max(boxX1 + 70, plotW - rightDomPad);
+              const boxW = Math.max(60, boxX2 - boxX1);
 
-              // 1. Shaded Risk Zone Box (between Entry and SL)
+              // Shaded Risk Box (soft alpha)
               const riskTop = Math.min(yEntry, ySL);
               const riskH = Math.abs(yEntry - ySL);
-              if (riskH > 1) {
+              if (riskH > 2) {
                 svgElements += `
-                  <rect x="${boxX1}" y="${riskTop}" width="${boxW}" height="${riskH}" fill="rgba(244, 63, 94, 0.12)" stroke="rgba(244, 63, 94, 0.35)" stroke-dasharray="3,3" stroke-width="1" rx="3" />
-                  <text x="${boxX1 + 8}" y="${riskTop + Math.min(14, riskH - 2)}" fill="#f43f5e" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
-                    RISK ZONE (SL: ${this.formatPrice(sl)})
-                  </text>
+                  <rect x="${boxX1}" y="${riskTop}" width="${boxW}" height="${riskH}" fill="rgba(244, 63, 94, 0.07)" stroke="rgba(244, 63, 94, 0.25)" stroke-dasharray="3,3" stroke-width="0.9" rx="3" />
+                  ${riskH >= 24 ? `<text x="${boxX1 + 6}" y="${riskTop + 12}" fill="rgba(244, 63, 94, 0.85)" font-size="8.5" font-family="'JetBrains Mono', monospace" font-weight="700">RISK (SL ${this.formatPrice(sl)})</text>` : ""}
                 `;
               }
 
-              // 2. Shaded Profit Target Zone Box (between Entry and TP1)
+              // Shaded Profit Box (soft alpha)
               if (yTP1 !== null) {
                 const profitTop = Math.min(yEntry, yTP1);
                 const profitH = Math.abs(yEntry - yTP1);
-                if (profitH > 1) {
+                if (profitH > 2) {
                   svgElements += `
-                    <rect x="${boxX1}" y="${profitTop}" width="${boxW}" height="${profitH}" fill="rgba(16, 185, 129, 0.12)" stroke="rgba(16, 185, 129, 0.35)" stroke-dasharray="3,3" stroke-width="1" rx="3" />
-                    <text x="${boxX1 + 8}" y="${profitTop + Math.min(14, profitH - 2)}" fill="#10b981" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
-                      PROFIT ZONE (TP1: ${this.formatPrice(tp1)}${rr ? ` · R:R ${rr}` : ''})
-                    </text>
+                    <rect x="${boxX1}" y="${profitTop}" width="${boxW}" height="${profitH}" fill="rgba(16, 185, 129, 0.07)" stroke="rgba(16, 185, 129, 0.25)" stroke-dasharray="3,3" stroke-width="0.9" rx="3" />
+                    ${profitH >= 24 ? `<text x="${boxX1 + 6}" y="${profitTop + 12}" fill="rgba(16, 185, 129, 0.85)" font-size="8.5" font-family="'JetBrains Mono', monospace" font-weight="700">TARGET (TP1 ${this.formatPrice(tp1)}${rr ? ` · ${rr}` : ""})</text>` : ""}
                   `;
                 }
               }
 
-              // Tag positioning on right side
-              const tagW = 160;
-              const tagX = Math.max(10, paneWidth - tagW - 12);
-
-              // 3. Entry Line (Cyan dashed)
-              const entryColor = "#38bdf8";
-              svgElements += `
-                <line x1="0" y1="${yEntry}" x2="${paneWidth}" y2="${yEntry}" stroke="${entryColor}" stroke-width="1.8" stroke-dasharray="6,4" opacity="0.95" />
-                <rect x="${tagX}" y="${yEntry - 10}" width="${tagW}" height="20" fill="#061325" stroke="${entryColor}" stroke-width="1.2" rx="4" />
-                <text x="${tagX + 8}" y="${yEntry + 4}" fill="${entryColor}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                  ▶ ${side} ENTRY: ${this.formatPrice(entry)}
-                </text>
-              `;
-
-              // 4. Stop Loss Line (Red dashed)
-              const slColor = "#f43f5e";
-              svgElements += `
-                <line x1="0" y1="${ySL}" x2="${paneWidth}" y2="${ySL}" stroke="${slColor}" stroke-width="1.8" stroke-dasharray="6,4" opacity="0.95" />
-                <rect x="${tagX}" y="${ySL - 10}" width="${tagW}" height="20" fill="#200a12" stroke="${slColor}" stroke-width="1.2" rx="4" />
-                <text x="${tagX + 8}" y="${ySL + 4}" fill="${slColor}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                  SL: ${this.formatPrice(sl)}
-                </text>
-              `;
-
-              // 5. Take Profit 1 Line (Emerald dashed)
-              if (yTP1 !== null) {
-                const tpColor = "#10b981";
+              // Right-edge pills safely left of DOM ladder & collision-resolved
+              const tagW = 148;
+              const tagX = Math.max(8, plotW - tagW - rightDomPad);
+              const drawLevelPill = (rawY, color, bgFill, label, widthPx, dashed) => {
+                if (rawY === null || rawY < -20 || rawY > paneHeight + 20) return;
+                const tagY = placeTagY(rawY);
+                const tickSvg = Math.abs(tagY - rawY) >= 2
+                  ? `<line x1="${tagX + tagW}" y1="${tagY}" x2="${Math.min(plotW, tagX + tagW + 10)}" y2="${rawY}" stroke="${color}" stroke-width="0.9" opacity="0.7" />`
+                  : "";
                 svgElements += `
-                  <line x1="0" y1="${yTP1}" x2="${paneWidth}" y2="${yTP1}" stroke="${tpColor}" stroke-width="1.8" stroke-dasharray="6,4" opacity="0.95" />
-                  <rect x="${tagX}" y="${yTP1 - 10}" width="${tagW}" height="20" fill="#042014" stroke="${tpColor}" stroke-width="1.2" rx="4" />
-                  <text x="${tagX + 8}" y="${yTP1 + 4}" fill="${tpColor}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                    TP1: ${this.formatPrice(tp1)}
+                  <line x1="0" y1="${rawY}" x2="${plotW}" y2="${rawY}" stroke="${color}" stroke-width="${widthPx}" stroke-dasharray="${dashed}" opacity="0.88" />
+                  ${tickSvg}
+                  <rect x="${tagX}" y="${tagY - 9}" width="${tagW}" height="18" fill="${bgFill}" stroke="${color}" stroke-width="1" rx="4" />
+                  <text x="${tagX + 7}" y="${tagY + 3.5}" fill="${color}" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
+                    ${label}
                   </text>
                 `;
-              }
+              };
 
-              // 6. Take Profit 2 Line (Gold dashed)
-              if (yTP2 !== null) {
-                const tp2Color = "#eab308";
-                svgElements += `
-                  <line x1="0" y1="${yTP2}" x2="${paneWidth}" y2="${yTP2}" stroke="${tp2Color}" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.85" />
-                  <rect x="${tagX}" y="${yTP2 - 10}" width="${tagW}" height="20" fill="#241a04" stroke="${tp2Color}" stroke-width="1.2" rx="4" />
-                  <text x="${tagX + 8}" y="${yTP2 + 4}" fill="${tp2Color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                    TP2: ${this.formatPrice(tp2)}
-                  </text>
-                `;
-              }
+              drawLevelPill(yEntry, "#38bdf8", "rgba(6, 19, 37, 0.92)", `${side} ENTRY ${this.formatPrice(entry)}`, 1.5, "5,4");
+              drawLevelPill(ySL, "#f43f5e", "rgba(32, 10, 18, 0.92)", `SL ${this.formatPrice(sl)}`, 1.5, "5,4");
+              drawLevelPill(yTP1, "#10b981", "rgba(4, 32, 20, 0.92)", `TP1 ${this.formatPrice(tp1)} (1:1)`, 1.5, "5,4");
+              drawLevelPill(yTP2, "#eab308", "rgba(36, 26, 4, 0.92)", `TP2 ${this.formatPrice(tp2)} (1:2)`, 1.2, "5,4");
+              drawLevelPill(yTP3, "#14b8a6", "rgba(4, 34, 32, 0.92)", `TP3 ${this.formatPrice(tp3)} (1:3)`, 1.2, "4,4");
 
-              // 6b. Take Profit 3 Line (Teal dashed — 1:3 extension)
-              if (yTP3 !== null) {
-                const tp3Color = "#14b8a6";
-                svgElements += `
-                  <line x1="0" y1="${yTP3}" x2="${paneWidth}" y2="${yTP3}" stroke="${tp3Color}" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.85" />
-                  <rect x="${tagX}" y="${yTP3 - 10}" width="${tagW}" height="20" fill="#042220" stroke="${tp3Color}" stroke-width="1.2" rx="4" />
-                  <text x="${tagX + 8}" y="${yTP3 + 4}" fill="${tp3Color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="bold">
-                    TP3: ${this.formatPrice(tp3)}
-                  </text>
-                `;
-              }
-
-              // 7. Floating HUD Badge on Top-Right of Main Pane
+              // Compact setup pill cleanly below inline legend strip
+              const legendVisible = Boolean(document.getElementById("pro-chart-legend")?.children?.length);
+              const badgeY = legendVisible ? 32 : 10;
               const badgeColor = isBuy ? "#10b981" : (isSell ? "#f43f5e" : "#38bdf8");
-              const badgeBg = isBuy ? "rgba(16, 185, 129, 0.15)" : (isSell ? "rgba(244, 63, 94, 0.15)" : "rgba(56, 189, 248, 0.15)");
-              const scoreText = Number.isFinite(score) ? ` | AI: ${Math.round(score)}%` : "";
-              const rrText = rr ? ` | R:R: ${rr}` : "";
+              const badgeBg = isBuy ? "rgba(16, 185, 129, 0.14)" : (isSell ? "rgba(244, 63, 94, 0.14)" : "rgba(56, 189, 248, 0.14)");
+              const scoreText = Number.isFinite(score) ? ` · AI ${Math.round(score)}%` : "";
+              const rrText = rr ? ` · ${rr}` : "";
+              const badgeTxt = `${side} [${status}]${scoreText}${rrText}`;
+              const badgeW = Math.min(260, Math.max(155, badgeTxt.length * 6.5 + 16));
               svgElements += `
-                <g class="chart-active-setup-badge" opacity="0.95">
-                  <rect x="14" y="14" width="260" height="28" fill="#090d16" stroke="${badgeColor}" stroke-width="1.2" rx="6" />
-                  <rect x="15" y="15" width="258" height="26" fill="${badgeBg}" rx="5" />
-                  <text x="24" y="32" fill="${badgeColor}" font-size="11" font-family="'Inter', sans-serif" font-weight="800">
-                    ${side} [${status}]${scoreText}${rrText}
+                <g class="chart-active-setup-badge" opacity="0.92">
+                  <rect x="10" y="${badgeY}" width="${badgeW}" height="22" fill="rgba(9, 13, 22, 0.88)" stroke="${badgeColor}" stroke-width="1" rx="5" />
+                  <rect x="11" y="${badgeY + 1}" width="${badgeW - 2}" height="20" fill="${badgeBg}" rx="4" />
+                  <text x="18" y="${badgeY + 14.5}" fill="${badgeColor}" font-size="10" font-family="'Inter', sans-serif" font-weight="800">
+                    ${badgeTxt}
                   </text>
                 </g>
               `;
@@ -1901,9 +2037,8 @@
         }
       }
 
-      // 7. ACTIVE PENDING AI LIMIT ORDERS (Native Chart Overlay)
+      // 7. ACTIVE PENDING AI LIMIT ORDERS (Collision-free Native Chart Overlay)
       if (this.indicatorSettings.orderbook_heatmap !== false && Array.isArray(this.orderbookData?.pending_limit_orders)) {
-        const plotW = timeScale.width() || Math.max(120, paneWidth - 68);
         this.orderbookData.pending_limit_orders.slice(0, 6).forEach((ord) => {
           const limPx = Number(ord.limit_price);
           if (!Number.isFinite(limPx) || limPx <= 0) return;
@@ -1915,12 +2050,13 @@
           const tpVal = Number(ord.tp1_price);
           const lbl = `${String(ord.order_type || (isBuy ? "BUY_LIMIT" : "SELL_LIMIT"))} @ ${this.formatPrice(limPx)}${Number.isFinite(tpVal) && tpVal > 0 ? ` · TP1 ${this.formatPrice(tpVal)}` : ""}`;
           const pillW = Math.min(220, Math.max(135, lbl.length * 6.1 + 14));
-          const pillX = Math.max(8, plotW - pillW - 76);
+          const pillX = Math.max(8, plotW - pillW - rightDomPad);
+          const pillY = placeTagY(yLim);
 
           svgElements += `
-            <line x1="0" y1="${yLim}" x2="${plotW}" y2="${yLim}" stroke="${color}" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.92" />
-            <rect x="${pillX}" y="${yLim - 10}" width="${pillW}" height="19" fill="${fill}" stroke="${color}" stroke-width="1" rx="4" />
-            <text x="${pillX + 7}" y="${yLim + 3}" fill="${color}" font-size="9.5" font-family="'JetBrains Mono', monospace" font-weight="700">
+            <line x1="0" y1="${yLim}" x2="${plotW}" y2="${yLim}" stroke="${color}" stroke-width="1.3" stroke-dasharray="5,4" opacity="0.88" />
+            <rect x="${pillX}" y="${pillY - 9}" width="${pillW}" height="18" fill="${fill}" stroke="${color}" stroke-width="1" rx="4" />
+            <text x="${pillX + 7}" y="${pillY + 3.5}" fill="${color}" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">
               ${lbl}
             </text>
           `;
@@ -2157,7 +2293,36 @@
     }
 
     hasActiveIndicators() {
-      return Object.keys(this.indicatorSettings).some(key => this.indicatorSettings[key] === true);
+      const indKeys = ["ema_9", "ema_20", "ema_50", "ema_100", "ema_200", "sma_20", "sma_50", "sma_200", "vwap", "bollinger", "keltner", "session_levels", "volume", "rsi", "macd", "stochastic"];
+      return indKeys.some(key => this.indicatorSettings[key] === true);
+    }
+
+    hasActiveSmcOverlays() {
+      const smcKeys = ["smc_bos", "smc_choch", "smc_fvg", "smc_ob", "smc_sweeps", "trade_signals"];
+      return smcKeys.some(key => this.indicatorSettings[key] === true);
+    }
+
+    applyIndicatorPreset(presetName) {
+      const preset = INDICATOR_PRESET_SETTINGS[presetName] || INDICATOR_PRESET_SETTINGS.balanced;
+      this.indicatorSettings = Object.assign({}, DEFAULT_INDICATOR_SETTINGS, preset);
+      this.saveSettings();
+      this.updateIndicatorsVisibility();
+      if (this.indicatorSettings.orderbook_heatmap !== false && this.candlesData.length) {
+        this.loadOrderbookHeatmap(this.currentSymbol, this.currentTimeframe);
+      }
+      const obBtn = document.getElementById("btn-toggle-orderbook");
+      if (obBtn) obBtn.classList.toggle("is-active", this.indicatorSettings.orderbook_heatmap !== false);
+      const obHud = document.getElementById("pro-orderbook-hud");
+      if (obHud) obHud.textContent = this.indicatorSettings.orderbook_heatmap !== false ? "OB: Loading…" : "OB: Off";
+      const modal = document.getElementById("pro-indicator-settings-modal");
+      if (modal && !modal.classList.contains("modal-hidden")) {
+        this.openIndicatorModal();
+      }
+    }
+
+    toggleCleanPreset() {
+      const next = this.indicatorSettings.active_preset === "clean" ? "balanced" : "clean";
+      this.applyIndicatorPreset(next);
     }
 
     openIndicatorModal() {
@@ -2169,6 +2334,7 @@
         document.body.appendChild(modal);
       }
 
+      const curPreset = this.indicatorSettings.active_preset || "balanced";
       modal.innerHTML = `
         <div class="modal-card pro-indicator-modal-card">
           <div class="modal-header">
@@ -2176,6 +2342,13 @@
             <button class="modal-close-btn" onclick="window.taikryChart.closeIndicatorModal()" aria-label="Close">${window.ZyroxIcons ? window.ZyroxIcons.html('x', { size: 15 }) : ''}</button>
           </div>
           <div class="indicator-settings-body">
+            <!-- Quick Layout Presets -->
+            <div class="ind-preset-bar">
+              <button type="button" class="ind-preset-btn ${curPreset === 'clean' ? 'active' : ''}" onclick="window.taikryChart.applyIndicatorPreset('clean')">Clean Price Action</button>
+              <button type="button" class="ind-preset-btn ${curPreset === 'balanced' ? 'active' : ''}" onclick="window.taikryChart.applyIndicatorPreset('balanced')">Pro Standard (Recommended)</button>
+              <button type="button" class="ind-preset-btn ${curPreset === 'full' ? 'active' : ''}" onclick="window.taikryChart.applyIndicatorPreset('full')">Full Confluence</button>
+            </div>
+
             <!-- Trend Indicators -->
             <div class="ind-group-section">
               <div class="ind-group-title">Trend & Moving Averages</div>
@@ -2246,6 +2419,7 @@
       this.indicatorSettings.rsi = document.getElementById("ind-chk-rsi")?.checked || false;
       this.indicatorSettings.stochastic = document.getElementById("ind-chk-stochastic")?.checked || false;
       this.indicatorSettings.macd = document.getElementById("ind-chk-macd")?.checked || false;
+      this.indicatorSettings.active_preset = "custom";
 
       this.saveSettings();
       this.closeIndicatorModal();
@@ -2308,13 +2482,23 @@
         if (macdPane) macdPane.style.display = "none";
       }
 
-      // 6. Re-sync all charts & resize
+      // 6. Re-sync all charts, refresh legend & repaint SVG overlays
       this.syncAllCharts();
       this.handleResize();
+      this.renderIndicatorLegend();
+      this.scheduleOverlayRepaint();
 
       const btnInd = document.getElementById("btn-open-indicators");
       if (btnInd) {
         btnInd.className = `pro-toolbar-btn ${this.hasActiveIndicators() ? 'active' : ''}`;
+      }
+      const btnSmc = document.getElementById("btn-toggle-smc");
+      if (btnSmc) {
+        btnSmc.className = `pro-toolbar-btn ${this.hasActiveSmcOverlays() ? 'active' : ''}`;
+      }
+      const btnClean = document.getElementById("btn-chart-clean-toggle");
+      if (btnClean) {
+        btnClean.className = `pro-toolbar-btn ${this.indicatorSettings.active_preset === 'clean' ? 'active' : ''}`;
       }
     }
 
@@ -2341,6 +2525,7 @@
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-ob" ${this.indicatorSettings.smc_ob ? 'checked' : ''}> Institutional Order Blocks (OB)</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-sweeps" ${this.indicatorSettings.smc_sweeps ? 'checked' : ''}> Liquidity Sweeps (BSL / SSL Traps)</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-trades" ${this.indicatorSettings.trade_signals ? 'checked' : ''}> AI Signal Markers (Entry / SL / TP Lines)</label>
+              <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-active-only" ${this.indicatorSettings.smc_active_only !== false ? 'checked' : ''}> Active Unmitigated Only (Clean View)</label>
             </div>
             <div class="modal-footer-actions">
               <button class="btn btn-secondary" onclick="document.getElementById('pro-smc-settings-modal').classList.add('modal-hidden')">Cancel</button>
@@ -2360,6 +2545,7 @@
       this.indicatorSettings.smc_ob = document.getElementById("smc-chk-ob")?.checked || false;
       this.indicatorSettings.smc_sweeps = document.getElementById("smc-chk-sweeps")?.checked || false;
       this.indicatorSettings.trade_signals = document.getElementById("smc-chk-trades")?.checked || false;
+      this.indicatorSettings.smc_active_only = document.getElementById("smc-chk-active-only")?.checked ?? true;
 
       this.saveSettings();
       const modal = document.getElementById("pro-smc-settings-modal");
@@ -2367,7 +2553,7 @@
 
       const btnSmc = document.getElementById("btn-toggle-smc");
       if (btnSmc) {
-        btnSmc.className = `pro-toolbar-btn ${this.indicatorSettings.smc_fvg ? 'active' : ''}`;
+        btnSmc.className = `pro-toolbar-btn ${this.hasActiveSmcOverlays() ? 'active' : ''}`;
       }
 
       this.scheduleOverlayRepaint();
@@ -2556,7 +2742,7 @@
 
           for (let c = 0; c < cols; c++) {
             const val = hm.data[r * cols + c];
-            if (!val || val < 0.08) continue;
+            if (!val || val < 0.14) continue;
             const xLeft = xPositions[c];
             if (xLeft === null) continue;
             const colW = c + 1 < cols && xPositions[c + 1] !== null
@@ -2565,15 +2751,15 @@
             const drawX = xLeft - colW * 0.5;
             if (drawX + colW < 0 || drawX > plotW) continue;
 
-            const alpha = Math.min(0.46, 0.05 + val * 0.36);
+            const alpha = Math.min(0.22, 0.04 + val * 0.18);
             if (isBidZone) {
               ctx.fillStyle = val > 0.65
                 ? `rgba(45, 212, 191, ${alpha.toFixed(3)})`
-                : `rgba(16, 185, 129, ${(alpha * 0.78).toFixed(3)})`;
+                : `rgba(16, 185, 129, ${(alpha * 0.72).toFixed(3)})`;
             } else {
               ctx.fillStyle = val > 0.65
                 ? `rgba(251, 146, 60, ${alpha.toFixed(3)})`
-                : `rgba(244, 63, 94, ${(alpha * 0.78).toFixed(3)})`;
+                : `rgba(244, 63, 94, ${(alpha * 0.72).toFixed(3)})`;
             }
             ctx.fillRect(drawX, cellTop, colW, cellH);
           }
