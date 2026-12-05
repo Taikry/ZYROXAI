@@ -38,7 +38,16 @@ class V6ConceptsCoordinator:
             SessionConceptsDetector(),      # Category J
         ]
 
-    def detect_all(self, df: pd.DataFrame, timeframe: str = "M15") -> List[ConceptDetectionResult]:
+    def detect_all(
+        self,
+        df: pd.DataFrame,
+        timeframe: str = "M15",
+        symbol: str = "XAUUSD",
+        peer_df: pd.DataFrame = None,
+        peer_symbol: str = None,
+        correlation_mode: str = None,
+        check_time=None,
+    ) -> List[ConceptDetectionResult]:
         """Runs all 10 modular concept detectors against candle data."""
         all_concepts: List[ConceptDetectionResult] = []
         if df is None or len(df) < 5:
@@ -46,9 +55,29 @@ class V6ConceptsCoordinator:
 
         for det in self.detectors:
             try:
-                res = det.detect(df, timeframe=timeframe)
+                if isinstance(det, SessionConceptsDetector):
+                    res = det.detect(
+                        df,
+                        timeframe=timeframe,
+                        symbol=symbol,
+                        peer_df=peer_df,
+                        peer_symbol=peer_symbol,
+                        correlation_mode=correlation_mode,
+                        check_time=check_time,
+                    )
+                elif isinstance(det, LiquidityDetector):
+                    res = det.detect(
+                        df,
+                        timeframe=timeframe,
+                        symbol=symbol,
+                        peer_df=peer_df,
+                        peer_symbol=peer_symbol,
+                        correlation_mode=correlation_mode,
+                    )
+                else:
+                    res = det.detect(df, timeframe=timeframe)
                 all_concepts.extend(res)
-            except Exception as exc:
+            except Exception:
                 # Individual detector failure must never crash the entire analysis
                 continue
 

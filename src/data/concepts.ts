@@ -196,6 +196,34 @@ export const TECHNICAL_CONCEPTS: TechnicalConcept[] = [
     ruleKh: "មិនត្រូវជួញដូរប្រឆាំងនឹងរចនាសម្ព័ន្ធទីផ្សារកម្រិត 4-Hour និងទិសដៅ Daily ឡើយ។",
     badge: "ALIGNMENT",
     action: "FILTER"
+  },
+  {
+    id: "smt",
+    name: "SMT Divergence",
+    abbr: "SMT",
+    category: "ICT",
+    titleEn: "Smart Money Tool (SMT) Inter-Market Divergence",
+    titleKh: "ភាពខុសគ្នា SMT Divergence រវាងគូជាប់ទំនាក់ទំនង",
+    descEn: "Correlated instruments cracking correlation at swing highs/lows (e.g. XAUUSD makes Lower Low while XAGUSD holds Higher Low, or EURUSD vs GBPUSD/DXY) exposing hidden institutional accumulation or distribution.",
+    descKh: "ភាពខុសគ្នានៃ Swing រវាងគូដែលធម្មតាដើរស្រប ឬបញ្ច្រាសគ្នា (ដូចជា XAUUSD ធ្លាក់ Lower Low តែ XAGUSD មិនបំបែក Low) ដែលបង្ហាញពីការប្រមូលទិញ ឬចែកចាយលក់របស់ស្ថាប័នធំ។",
+    ruleEn: "Confirm SMT Divergence ONLY on synchronized timestamps across verified correlated pairs (XAU/XAG, EUR/GBP, BTC/ETH) before entering a sweep reversal.",
+    ruleKh: "បញ្ជាក់ SMT Divergence តាមទៀនពេលវេលាដូចគ្នា (XAU/XAG, EUR/GBP, BTC/ETH) មុនពេលចូល Order ត្រឡប់ទិស។",
+    badge: "INSTITUTIONAL",
+    action: "FILTER"
+  },
+  {
+    id: "silver_bullet",
+    name: "ICT Silver Bullet",
+    abbr: "SB",
+    category: "ICT",
+    titleEn: "DST-Aware ICT Silver Bullet Windows & Displacement FVG",
+    titleKh: "យុទ្ធសាស្ត្រ ICT Silver Bullet (៣ ម៉ោងមាស NY & FVG 50% C.E.)",
+    descEn: "Precision 60-minute liquidity-to-FVG algorithmic windows synced automatically to America/New_York DST: London Open (03:00-04:00 NY), NY AM (10:00-11:00 NY), and NY PM (14:00-15:00 NY).",
+    descKh: "ម៉ោងពិសេស ៦០ នាទី (London Open 03-04 NY, NY AM 10-11 NY, NY PM 14-15 NY) ដែលផ្ទៀងផ្ទាត់ DST ស្វ័យប្រវត្តិ បូករួមជាមួយការបោសសម្អាត Liquidity + MSS + Displacement FVG 50% CE។",
+    ruleEn: "Combine Liquidity Sweep + Market Structure Shift + Unmitigated FVG 50% C.E. entry inside the active Silver Bullet window; A+ Unicorn when aligned with SMT Divergence.",
+    ruleKh: "ផ្សំ Liquidity Sweep + ការបំបែករចនាសម្ព័ន្ធ MSS + ចូលនៅចំណុច 50% FVG (C.E.) ក្នុងម៉ោង Silver Bullet និងក្លាយជា A+ Unicorn ពេលស្របគ្នាជាមួយ SMT Divergence។",
+    badge: "TIMING",
+    action: "ENTRY"
   }
 ];
 

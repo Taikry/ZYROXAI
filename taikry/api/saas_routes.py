@@ -43,6 +43,7 @@ from taikry.database.models import (
     PromoCode,
     PromoRedemption,
     ReferralAttribution,
+    TelegramLink,
 )
 from taikry.config import MAX_RISK_PER_TRADE_PERCENT, INITIAL_PAPER_BALANCE, get_symbol_config
 from taikry.saas import (
@@ -3227,4 +3228,89 @@ def super_admin_get_ai_providers(
             }
         ]
     }
+
+
+class CreatePriceAlertRequest(BaseModel):
+    symbol: str = Field(..., min_length=2, max_length=20)
+    condition: str = Field(..., description="ABOVE or BELOW")
+    target_price: float = Field(..., gt=0)
+    note: Optional[str] = Field(None, max_length=240)
+    notify_telegram: bool = True
+
+
+class AckPriceAlertsRequest(BaseModel):
+    alert_ids: Optional[List[int]] = None
+
+
+@saas_router.get("/api/v1/me/price-alerts")
+def get_my_price_alerts(
+    status: Optional[str] = None,
+    acknowledge_triggered: bool = False,
+    limit: int = 50,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from taikry.trading.price_alerts import list_price_alerts, acknowledge_price_alerts
+    payload = list_price_alerts(db, user.id, status_filter=status, limit=limit)
+    if acknowledge_triggered and payload.get("unacknowledged_triggered"):
+        ids = [item["id"] for item in payload["unacknowledged_triggered"] if item.get("id")]
+        acknowledge_price_alerts(db, user.id, alert_ids=ids)
+    return payload
+
+
+@saas_router.post("/api/v1/me/price-alerts")
+def create_my_price_alert(
+    req: CreatePriceAlertRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from taikry.trading.price_alerts import create_price_alert, serialize_price_alert
+    try:
+        alert = create_price_alert(
+            db,
+            user_id=user.id,
+            symbol=req.symbol,
+            condition=req.condition,
+            target_price=req.target_price,
+            note=req.note,
+            notify_telegram=req.notify_telegram,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    link_rec = db.query(TelegramLink).filter(
+        TelegramLink.user_id == user.id,
+        TelegramLink.is_linked == True,
+        TelegramLink.telegram_chat_id.isnot(None),
+    ).first()
+    return {
+        "status": "CREATED",
+        "alert": serialize_price_alert(alert),
+        "telegram_linked": bool(link_rec),
+    }
+
+
+@saas_router.post("/api/v1/me/price-alerts/ack")
+def ack_my_price_alerts(
+    req: AckPriceAlertsRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from taikry.trading.price_alerts import acknowledge_price_alerts
+    count = acknowledge_price_alerts(db, user.id, alert_ids=req.alert_ids)
+    return {"status": "SUCCESS", "acknowledged_count": count}
+
+
+@saas_router.delete("/api/v1/me/price-alerts/{alert_id}")
+def delete_my_price_alert(
+    alert_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from taikry.trading.price_alerts import delete_price_alert
+    deleted = delete_price_alert(db, user.id, alert_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Price alert not found.")
+    return {"status": "DELETED", "alert_id": alert_id}
+
 

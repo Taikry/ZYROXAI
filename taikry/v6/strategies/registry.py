@@ -348,5 +348,37 @@ STRATEGY_REGISTRY: Dict[str, StrategyDefinition] = {
         min_risk_reward=1.0,
         required_confirmations=["Post-news spread normalization"]
     ),
+
+    # 15. SMT + SILVER BULLET UNICORN
+    "SMT_SILVER_BULLET": StrategyDefinition(
+        strategy_id="SMT_SILVER_BULLET",
+        name="ICT Silver Bullet & SMT Divergence Unicorn",
+        description="Combines synchronized inter-market SMT Divergence with a Sweep + Displacement FVG 50% C.E. setup inside DST-aware New York Silver Bullet windows.",
+        supported_regimes=[
+            V6MarketRegime.TREND_BULLISH_STRONG,
+            V6MarketRegime.TREND_BULLISH_WEAK,
+            V6MarketRegime.TREND_BEARISH_STRONG,
+            V6MarketRegime.TREND_BEARISH_WEAK,
+            V6MarketRegime.BREAKOUT,
+            V6MarketRegime.REVERSAL_TRANSITION,
+        ],
+        required_concepts=[
+            "sess_silver_bullet_setup",
+            "sess_smt_silver_bullet_unicorn",
+            "liq_smt_bullish",
+            "liq_smt_bearish",
+            "imb_fvg_bullish",
+            "imb_fvg_bearish",
+        ],
+        entry_rules=[
+            "Confirm BSL/SSL Liquidity Sweep + Market Structure Shift inside 03-04 / 10-11 / 14-15 NY window.",
+            "Enter at 50% Consequent Encroachment (C.E.) of the displacement Fair Value Gap."
+        ],
+        stop_loss_rules=["Place SL cleanly beyond the swept swing extreme + ATR/spread buffer."],
+        take_profit_rules=["TP1: 1.5R partial.", "TP2: Opposing Draw on Liquidity (DOL).", "TP3: External macro pool."],
+        invalidation_rules=["Candle close outside the displacement FVG body or swept swing extreme."],
+        min_risk_reward=2.0,
+        required_confirmations=["Displacement FVG unmitigated", "Correlated peer SMT aligned when available"]
+    ),
 }
 

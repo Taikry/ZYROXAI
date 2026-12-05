@@ -170,7 +170,20 @@ def test_chat_only_shows_trade_levels_from_a_fresh_approved_scan(monkeypatch, sc
 
 
 def test_chat_api_forwards_recent_conversation_history(monkeypatch):
+    import uuid
     from taikry.api.routes import ChatAIRequest, chat_ai_endpoint
+    from taikry.database.session import SessionLocal, init_db
+    from taikry.database.models import (
+        AIUsageRecord,
+        AuditLog,
+        NotificationPreferences,
+        TrialGrantRecord,
+        User,
+        UserRole,
+        UserSubscription,
+    )
+    from taikry.saas.auth_service import login_user, sign_up_user
+    from taikry.saas.entitlement_service import init_default_plans
 
     captured = {}
 
@@ -179,18 +192,43 @@ def test_chat_api_forwards_recent_conversation_history(monkeypatch):
         return {"status": "SUCCESS", "ai_status": "SUCCESS"}
 
     monkeypatch.setattr(llm_client, "chat_with_real_ai", fake_chat)
-    request = ChatAIRequest(**{
-        "query": "and what about the stop?",
-        "symbol": "XAUUSD",
-        "timeframe": "15",
-        "provider": "auto",
-        "history": [
-            {"role": "user", "content": "show a swing setup"},
-            {"role": "assistant", "content": "No fresh approved setup yet."},
-        ],
-    })
-    response = chat_ai_endpoint(request, authorization=None, zyrox_session=None)
 
-    assert response["status"] == "SUCCESS"
-    assert captured["history"][0]["content"] == "show a swing setup"
-    assert captured["history"][1]["role"] == "assistant"
+    init_db()
+    email = f"chat_hist_{uuid.uuid4().hex[:8]}@zyrox.test"
+    user_id = None
+    with SessionLocal() as db:
+        init_default_plans(db)
+        ok_su, _, su_data = sign_up_user(db, email, "Password123!", "Chat History Tester")
+        assert ok_su is True
+        user_id = su_data["user_id"]
+        ok_li, _, li_data = login_user(db, email, "Password123!")
+        assert ok_li is True
+        token = li_data["session_token"]
+
+    try:
+        request = ChatAIRequest(**{
+            "query": "and what about the stop?",
+            "symbol": "XAUUSD",
+            "timeframe": "15",
+            "provider": "auto",
+            "history": [
+                {"role": "user", "content": "show a swing setup"},
+                {"role": "assistant", "content": "No fresh approved setup yet."},
+            ],
+        })
+        response = chat_ai_endpoint(request, authorization=f"Bearer {token}", zyrox_session=None)
+
+        assert response["status"] == "SUCCESS"
+        assert captured["history"][0]["content"] == "show a swing setup"
+        assert captured["history"][1]["role"] == "assistant"
+    finally:
+        if user_id is not None:
+            with SessionLocal() as db:
+                db.query(AuditLog).filter(AuditLog.actor_user_id == user_id).delete(synchronize_session=False)
+                db.query(AIUsageRecord).filter(AIUsageRecord.user_id == user_id).delete(synchronize_session=False)
+                db.query(TrialGrantRecord).filter(TrialGrantRecord.user_id == user_id).delete(synchronize_session=False)
+                db.query(NotificationPreferences).filter(NotificationPreferences.user_id == user_id).delete(synchronize_session=False)
+                db.query(UserSubscription).filter(UserSubscription.user_id == user_id).delete(synchronize_session=False)
+                db.query(UserRole).filter(UserRole.user_id == user_id).delete(synchronize_session=False)
+                db.query(User).filter(User.id == user_id).delete(synchronize_session=False)
+                db.commit()

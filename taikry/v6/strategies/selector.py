@@ -66,7 +66,7 @@ class AutoStrategySelector:
                 matched_concepts=[],
                 missing_concepts=[],
                 rationale="Macroeconomic event risk or severe volatility spike active. Standby enforced to protect capital.",
-                strategy_definition=news_strat.dict()
+                strategy_definition=news_strat.model_dump()
             )
             return AutoStrategySelectorResult(
                 active_regime=regime,
@@ -87,7 +87,7 @@ class AutoStrategySelector:
                 matched_concepts=[],
                 missing_concepts=[],
                 rationale="Market regime is statistically uncertain with conflicting indicators. No strategy qualified.",
-                strategy_definition=standby_strat.dict()
+                strategy_definition=standby_strat.model_dump()
             )
             return AutoStrategySelectorResult(
                 active_regime=regime,
@@ -99,13 +99,13 @@ class AutoStrategySelector:
 
         # Priority ranking weights based on market regime
         priority_order: Dict[V6MarketRegime, List[str]] = {
-            V6MarketRegime.TREND_BULLISH_STRONG: ["TREND_PULLBACK", "STRUCTURE_CONTINUATION", "BREAKOUT_RETEST", "EMA_PULLBACK"],
-            V6MarketRegime.TREND_BULLISH_WEAK: ["TREND_PULLBACK", "EMA_PULLBACK", "STRUCTURE_CONTINUATION"],
-            V6MarketRegime.TREND_BEARISH_STRONG: ["TREND_PULLBACK", "STRUCTURE_CONTINUATION", "BREAKOUT_RETEST", "EMA_PULLBACK"],
-            V6MarketRegime.TREND_BEARISH_WEAK: ["TREND_PULLBACK", "EMA_PULLBACK", "STRUCTURE_CONTINUATION"],
+            V6MarketRegime.TREND_BULLISH_STRONG: ["TREND_PULLBACK", "STRUCTURE_CONTINUATION", "BREAKOUT_RETEST", "EMA_PULLBACK", "SMT_SILVER_BULLET"],
+            V6MarketRegime.TREND_BULLISH_WEAK: ["TREND_PULLBACK", "EMA_PULLBACK", "STRUCTURE_CONTINUATION", "SMT_SILVER_BULLET"],
+            V6MarketRegime.TREND_BEARISH_STRONG: ["TREND_PULLBACK", "STRUCTURE_CONTINUATION", "BREAKOUT_RETEST", "EMA_PULLBACK", "SMT_SILVER_BULLET"],
+            V6MarketRegime.TREND_BEARISH_WEAK: ["TREND_PULLBACK", "EMA_PULLBACK", "STRUCTURE_CONTINUATION", "SMT_SILVER_BULLET"],
             V6MarketRegime.RANGE: ["RANGE_SUPPORT_RESISTANCE", "LIQUIDITY_SWEEP_REVERSAL", "FALSE_BREAKOUT", "MOMENTUM_DIVERGENCE"],
-            V6MarketRegime.BREAKOUT: ["BREAKOUT_CONFIRMATION", "BREAKOUT_RETEST", "VOLATILITY_EXPANSION"],
-            V6MarketRegime.REVERSAL_TRANSITION: ["LIQUIDITY_SWEEP_REVERSAL", "CHOCH_REVERSAL", "MOMENTUM_DIVERGENCE", "FALSE_BREAKOUT"],
+            V6MarketRegime.BREAKOUT: ["BREAKOUT_CONFIRMATION", "BREAKOUT_RETEST", "VOLATILITY_EXPANSION", "SMT_SILVER_BULLET"],
+            V6MarketRegime.REVERSAL_TRANSITION: ["LIQUIDITY_SWEEP_REVERSAL", "CHOCH_REVERSAL", "MOMENTUM_DIVERGENCE", "FALSE_BREAKOUT", "SMT_SILVER_BULLET"],
             V6MarketRegime.HIGH_VOLATILITY: ["VOLATILITY_ADJUSTED_SETUP", "LIQUIDITY_SWEEP_REVERSAL"],
             V6MarketRegime.LOW_VOLATILITY: ["COMPRESSION_BREAKOUT", "RANGE_SUPPORT_RESISTANCE"],
         }
@@ -135,12 +135,22 @@ class AutoStrategySelector:
                 idx = priorities.index(strat_id)
                 fit += max(0, 25 - (idx * 5))
 
-            # Concept confluence boost (up to +25)
+            # Concept confluence boost (up to +25, plus Unicorn confluence bonus when SMT+SB align)
             if req_concepts:
                 match_ratio = len(matched) / len(req_concepts)
                 fit += int(match_ratio * 25)
             else:
                 fit += 10
+
+            if strat_id == "SMT_SILVER_BULLET":
+                if "sess_smt_silver_bullet_unicorn" in detected_ids:
+                    fit += 30
+                elif "sess_silver_bullet_setup" in detected_ids and (
+                    "liq_smt_bullish" in detected_ids or "liq_smt_bearish" in detected_ids
+                ):
+                    fit += 22
+                elif "sess_silver_bullet_setup" in detected_ids:
+                    fit += 12
 
             # Cap fit score between 0 and 100
             fit = max(0, min(100, fit))

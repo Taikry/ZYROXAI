@@ -8,6 +8,7 @@ AI Agent Fleet Review -> Unified Risk Manager Final Decision.
 """
 from __future__ import annotations
 
+import os
 import uuid
 import datetime
 import logging
@@ -66,7 +67,21 @@ class TechnicalIntelligenceServiceV6:
         """
         df = market_data_engine.get_candles(symbol, timeframe, limit=60)
         regime_res = self.regime_engine.analyze_regime(symbol, df, timeframe=timeframe)
-        concepts = self.concepts_engine.detect_all(df, timeframe=timeframe)
+        peer_sym, corr_mode, peer_df = (None, "POSITIVE", None)
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            try:
+                from taikry.indicators.smt_silver_bullet import fetch_peer_candles_for_smt
+                peer_sym, corr_mode, peer_df = fetch_peer_candles_for_smt(symbol, timeframe=timeframe, limit=len(df))
+            except Exception:
+                peer_df = None
+        concepts = self.concepts_engine.detect_all(
+            df,
+            timeframe=timeframe,
+            symbol=symbol,
+            peer_df=peer_df,
+            peer_symbol=peer_sym,
+            correlation_mode=corr_mode,
+        )
 
         # Filter concepts matching regime
         qualified = [c for c in concepts if c.detected and c.confidence >= 75]
@@ -89,8 +104,8 @@ class TechnicalIntelligenceServiceV6:
             "timeframe": timeframe,
             "status": "CONCEPT_QUALIFIED",
             "market_regime": regime_res.regime.value,
-            "best_concept": top.dict(),
-            "supporting_concepts": [c.dict() for c in qualified[1:4]],
+            "best_concept": top.model_dump(),
+            "supporting_concepts": [c.model_dump() for c in qualified[1:4]],
             "all_concepts_count": len(concepts),
             "rationale": f"Selected {top.name} with {top.confidence}% confluence."
         }
@@ -143,7 +158,21 @@ class TechnicalIntelligenceServiceV6:
         active_regime = regime_result.regime
 
         # 3. Detect All Concepts Library (Module 2, Categories A through J)
-        concepts = self.concepts_engine.detect_all(df, timeframe=timeframe)
+        peer_sym, corr_mode, peer_df = (None, "POSITIVE", None)
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            try:
+                from taikry.indicators.smt_silver_bullet import fetch_peer_candles_for_smt
+                peer_sym, corr_mode, peer_df = fetch_peer_candles_for_smt(symbol_clean, timeframe=timeframe, limit=len(df))
+            except Exception:
+                peer_df = None
+        concepts = self.concepts_engine.detect_all(
+            df,
+            timeframe=timeframe,
+            symbol=symbol_clean,
+            peer_df=peer_df,
+            peer_symbol=peer_sym,
+            correlation_mode=corr_mode,
+        )
 
         # 4. Auto Strategy Selection (Modules 3 & 4)
         strategy_result = self.strategy_selector.select_strategy(
@@ -155,11 +184,10 @@ class TechnicalIntelligenceServiceV6:
         selected_strategy = strategy_result.top_strategy
 
         # 5. Multi-Timeframe Alignment (Module 7)
-        # Fetch H4 and H1 for HTF context
-        df_h4 = market_data_engine.get_candles(symbol_clean, "H4", limit=50)
-        df_h1 = market_data_engine.get_candles(symbol_clean, "H1", limit=50)
-        h4_bias = "BULLISH" if df_h4 is not None and not df_h4.empty and df_h4["close"].iloc[-1] > df_h4["close"].iloc[-10] else "BEARISH"
-        h1_bias = "BULLISH" if df_h1 is not None and not df_h1.empty and df_h1["close"].iloc[-1] > df_h1["close"].iloc[-10] else "BEARISH"
+        df_h4 = market_data_engine.get_candles(symbol_clean, "H4", limit=60)
+        df_h1 = market_data_engine.get_candles(symbol_clean, "H1", limit=60)
+        h4_bias = self._infer_htf_bias(df_h4)
+        h1_bias = self._infer_htf_bias(df_h1)
         entry_bias = "BULLISH" if "BULL" in active_regime.value else ("BEARISH" if "BEAR" in active_regime.value else "NEUTRAL")
 
         mtf_status = self.mtf_engine.evaluate_alignment(
@@ -215,7 +243,7 @@ class TechnicalIntelligenceServiceV6:
         )
 
         # 8. Setup Quality Scoring (Module 6)
-        rr_val = float(trade_plan.tp1_r or 1.5)
+        rr_val = float(trade_plan.tp2_r or trade_plan.tp1_r or 2.0)
         has_struct = any("struct_bos" in c.concept_id or "struct_choch" in c.concept_id for c in concepts if c.detected)
         detected_count = len([c for c in concepts if c.detected])
         vol_ok = active_regime not in (V6MarketRegime.HIGH_VOLATILITY, V6MarketRegime.NEWS_VOLATILITY)
@@ -317,6 +345,22 @@ class TechnicalIntelligenceServiceV6:
             why_this_setup=why_this_setup,
             timestamp=now_iso
         )
+
+    @staticmethod
+    def _infer_htf_bias(df_htf: Optional[pd.DataFrame]) -> str:
+        """Infers HTF bias from EMA 20/50 alignment and structural slope; defaults to NEUTRAL when sparse."""
+        if df_htf is None or df_htf.empty or len(df_htf) < 20:
+            return "NEUTRAL"
+        closes = df_htf["close"].astype(float)
+        ema20 = float(closes.ewm(span=20, adjust=False).mean().iloc[-1])
+        ema50 = float(closes.ewm(span=min(50, len(closes)), adjust=False).mean().iloc[-1])
+        curr = float(closes.iloc[-1])
+        prev_pivot = float(closes.iloc[-10])
+        if curr > ema20 and ema20 >= ema50 and curr > prev_pivot:
+            return "BULLISH"
+        if curr < ema20 and ema20 <= ema50 and curr < prev_pivot:
+            return "BEARISH"
+        return "NEUTRAL"
 
 
 v6_intelligence_service = TechnicalIntelligenceServiceV6()

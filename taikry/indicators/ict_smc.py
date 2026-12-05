@@ -364,24 +364,25 @@ def compute_optimal_trade_entry(df: pd.DataFrame, swings: Dict[str, List[Dict[st
 
 def get_ict_killzones(check_time: Optional[datetime.datetime] = None) -> Dict[str, Any]:
     """
-    Returns live ICT Institutional Killzones and Silver Bullet status (UTC):
+    Returns live ICT Institutional Killzones and DST-aware Silver Bullet windows:
     - Asian Range: 00:00 - 05:00 UTC (Accumulation)
-    - London Open Killzone: 07:00 - 10:00 UTC (02:00 - 05:00 EST)
-    - New York AM Killzone: 12:00 - 15:00 UTC (07:00 - 10:00 EST)
-    - ICT Silver Bullet (NY AM): 14:00 - 15:00 UTC (10:00 - 11:00 EST) -> High probability FVG entry
-    - London Close Killzone: 15:00 - 17:00 UTC (10:00 - 12:00 EST)
+    - London Open Killzone: 07:00 - 10:00 UTC
+    - New York AM Killzone: 12:00 - 15:00 UTC
+    - London Close Killzone: 15:00 - 17:00 UTC
+    - ICT Silver Bullet (DST-safe America/New_York):
+        London Open (03:00-04:00 NY), NY AM (10:00-11:00 NY), NY PM (14:00-15:00 NY)
     """
     if check_time is None:
         check_time = datetime.datetime.now(datetime.timezone.utc)
     elif check_time.tzinfo is None:
         check_time = check_time.replace(tzinfo=datetime.timezone.utc)
 
-    hour = check_time.hour
-    minute = check_time.minute
-    total_minutes = hour * 60 + minute
+    from taikry.indicators.smt_silver_bullet import get_silver_bullet_timing
+    sb_timing = get_silver_bullet_timing(check_time)
 
+    hour = check_time.hour
     active_kz = []
-    is_silver_bullet = False
+    is_silver_bullet = bool(sb_timing.get("is_silver_bullet"))
 
     # 1. Asian Range
     if 0 <= hour < 5:
@@ -395,10 +396,9 @@ def get_ict_killzones(check_time: Optional[datetime.datetime] = None) -> Dict[st
     if 12 <= hour < 15:
         active_kz.append("New York AM Killzone")
 
-    # 4. ICT Silver Bullet (14:00 - 15:00 UTC / 10:00 - 11:00 AM EST)
-    if 14 <= hour < 15:
-        is_silver_bullet = True
-        active_kz.append("ICT Silver Bullet (10-11 AM EST)")
+    # 4. DST-Aware ICT Silver Bullet (London 03-04 NY, NY AM 10-11 NY, NY PM 14-15 NY)
+    if is_silver_bullet:
+        active_kz.append(f"{sb_timing.get('active_window_name')} ({sb_timing.get('active_ny_window')})")
 
     # 5. London Close Killzone (15:00 - 17:00 UTC)
     if 15 <= hour < 17:
@@ -406,7 +406,7 @@ def get_ict_killzones(check_time: Optional[datetime.datetime] = None) -> Dict[st
 
     # Determine primary status label
     if is_silver_bullet:
-        kz_label = "⚡ SILVER BULLET ACTIVE (NY 10-11 AM)"
+        kz_label = f"⚡ SILVER BULLET ACTIVE ({sb_timing.get('active_ny_window')} · {sb_timing.get('active_kh_window')})"
         kz_color = "green"
     elif active_kz:
         kz_label = f"🟢 ACTIVE: {active_kz[0]}"
@@ -419,21 +419,22 @@ def get_ict_killzones(check_time: Optional[datetime.datetime] = None) -> Dict[st
     if hour < 7:
         next_kz = "London Open Killzone at 07:00 UTC (14:00 KH)"
     elif hour < 12:
-        next_kz = "New York AM Killzone at 12:00 UTC (19:00 KH)"
-    elif hour < 14:
-        next_kz = "ICT Silver Bullet at 14:00 UTC (21:00 KH)"
+        next_kz = f"New York AM Killzone | Next Silver Bullet: {sb_timing.get('next_window')}"
     elif hour < 15:
-        next_kz = "London Close Killzone at 15:00 UTC (22:00 KH)"
+        next_kz = f"London Close Killzone | Next Silver Bullet: {sb_timing.get('next_window')}"
     else:
-        next_kz = "Asian Range at 00:00 UTC (07:00 KH tomorrow)"
+        next_kz = f"Next Silver Bullet: {sb_timing.get('next_window')}"
 
     return {
         "active_killzones": active_kz,
         "is_silver_bullet": is_silver_bullet,
+        "silver_bullet_details": sb_timing,
         "current_label": kz_label,
         "status_color": kz_color,
         "next_killzone": next_kz,
-        "current_utc_time": check_time.strftime("%H:%M UTC")
+        "current_utc_time": check_time.strftime("%H:%M UTC"),
+        "current_ny_time": sb_timing.get("ny_time_str"),
+        "current_kh_time": sb_timing.get("kh_time_str"),
     }
 
 def get_current_session(check_time: Optional[datetime.datetime] = None) -> Dict[str, Any]:
@@ -743,13 +744,21 @@ def detect_inversion_fair_value_gaps(df: pd.DataFrame, lookback: int = 40) -> Di
     }
 
 
-def extract_ict_smc_summary(df: pd.DataFrame) -> Dict[str, Any]:
+def extract_ict_smc_summary(
+    df: pd.DataFrame,
+    symbol: str = "XAUUSD",
+    peer_df: Optional[pd.DataFrame] = None,
+    peer_symbol: Optional[str] = None,
+    correlation_mode: Optional[str] = None,
+    check_time: Optional[datetime.datetime] = None,
+) -> Dict[str, Any]:
     """
     Extracts full ICT / SMC institutional market structure summary:
     - OTE (Optimal Trade Entry 62% - 79% Fibonacci)
     - Fixed-Range Volume Profile (POC, VAH, VAL)
     - Inversion FVGs (IFVG) & Balanced Price Ranges (BPR)
-    - ICT Killzones & Silver Bullet 10-11 AM window
+    - ICT Killzones & DST-aware Silver Bullet windows (London, NY AM, NY PM)
+    - Correlated Multi-Asset SMT Divergence & Silver Bullet Unicorn Confluence
     - Breaker Blocks & Order Blocks
     - Fair Value Gaps (FVG)
     - Liquidity Sweeps (BSL / SSL)
@@ -769,10 +778,20 @@ def extract_ict_smc_summary(df: pd.DataFrame) -> Dict[str, Any]:
     structure = detect_structure_breaks(df, swings)
     prem_disc = compute_premium_discount(df, lookback=40)
     ote = compute_optimal_trade_entry(df, swings, lookback=40)
-    killzones = get_ict_killzones()
-    amd = detect_amd_judas_swing(df, swings)
+    killzones = get_ict_killzones(check_time=check_time)
+    amd = detect_amd_judas_swing(df, swings, check_time=check_time)
     vol_profile = compute_volume_profile(df, lookback=min(60, len(df)))
     ifvgs = detect_inversion_fair_value_gaps(df, lookback=min(40, len(df)))
+
+    from taikry.indicators.smt_silver_bullet import analyze_smt_and_silver_bullet
+    smt_sb = analyze_smt_and_silver_bullet(
+        symbol=symbol,
+        df=df,
+        peer_df=peer_df,
+        peer_symbol=peer_symbol,
+        correlation_mode=correlation_mode,
+        check_time=check_time,
+    )
 
     return {
         "unmitigated_fvgs": unmitigated_fvgs[-3:],
@@ -787,6 +806,10 @@ def extract_ict_smc_summary(df: pd.DataFrame) -> Dict[str, Any]:
         "amd_status": amd,
         "session_context": killzones,
         "volume_profile": vol_profile,
-        "inversion_fvgs": ifvgs
+        "inversion_fvgs": ifvgs,
+        "smt_divergence": smt_sb.get("smt", {}),
+        "silver_bullet_setup": smt_sb.get("silver_bullet", {}),
+        "unicorn_confluence": bool(smt_sb.get("unicorn_confluence", False)),
+        "smt_sb_summary": smt_sb,
     }
 

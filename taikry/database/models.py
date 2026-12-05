@@ -948,6 +948,25 @@ class NotificationPreferences(Base):
     updated_at = Column(DateTime, default=_utc_now)
 
 
+class PriceAlert(Base):
+    """Persistent user price alert evaluated in real time with optional Telegram notification."""
+    __tablename__ = "price_alerts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    symbol = Column(String(20), nullable=False, index=True)
+    condition = Column(String(16), nullable=False)  # ABOVE | BELOW
+    target_price = Column(Float, nullable=False)
+    note = Column(String(240), nullable=True)
+    notify_telegram = Column(Boolean, default=True, nullable=False)
+    status = Column(String(20), default="ARMED", nullable=False, index=True)  # ARMED | TRIGGERED | CANCELLED
+    triggered_price = Column(Float, nullable=True)
+    triggered_at = Column(DateTime, nullable=True)
+    acknowledged = Column(Boolean, default=False, nullable=False, index=True)
+    telegram_sent = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+
+
 class MarketSymbolRegistry(Base):
     """Cached provider-discovered instruments available to the Market Explorer."""
     __tablename__ = "market_symbol_registry"

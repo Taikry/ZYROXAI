@@ -408,6 +408,8 @@ class MarketMonitor247:
         tp1 = float(consensus_res["take_profit_1"])
         tp2_raw = consensus_res.get("take_profit_2")
         tp2 = float(tp2_raw) if tp2_raw is not None else None
+        tp3_raw = consensus_res.get("take_profit_3")
+        tp3 = float(tp3_raw) if tp3_raw is not None else None
 
         # 1. Register persistent stateful signal in Signal Lifecycle Manager (General Dashboard)
         created_signal = signal_lifecycle_manager.create_signal(
@@ -417,11 +419,13 @@ class MarketMonitor247:
             stop_loss=sl,
             take_profit_1=tp1,
             take_profit_2=tp2,
+            take_profit_3=tp3,
             risk_reward=consensus_res.get("risk_reward_ratio", "N/A"),
             ai_score=score,
             timeframe=consensus_res.get("timeframe", "M15"),
             initial_state=SignalState.WAITING_CONFIRMATION,
-            trigger_cause=f"AI Consensus score {score}% approved for {direction} {sym}"
+            trigger_cause=f"AI Consensus score {score}% approved for {direction} {sym}",
+            strategy_version=f"ZYROX-MONITOR-{str(consensus_res.get('trade_style') or 'INTRADAY').upper()}",
         )
 
         # 2. Execute simulated paper trade (Internal dashboard simulation)
@@ -533,17 +537,23 @@ R-Multiple: <b>{trade_event['r_multiple']:+.2f}R</b>
 
                 # Sub-loop: run continuous intrabar surveillance until the M15 close
                 while time.time() < target_utc and not self._stop_event.is_set():
-                    # 1. Update open paper trades against latest prices
+                    # 1. Evaluate open lifecycle signals, XAUUSD signals, and paper trades in real time
                     try:
                         from taikry.data.mt5_receiver import mt5_tick_receiver
+                        from taikry.trading.performance_analytics import grade_active_signals_realtime
+
+                        mt5_prices = {}
                         current_quote = mt5_tick_receiver.get_latest_tick("XAUUSD")
                         if current_quote and current_quote.get("bid"):
-                            xau_price = float(current_quote["bid"])
-                            closed = paper_trading_engine.update_open_trades({"XAUUSD": xau_price})
-                            for ev in closed:
-                                self._notify_trade_closure(ev)
+                            mt5_prices["XAUUSD"] = float(current_quote["bid"])
+
+                        grade_active_signals_realtime(
+                            cached_prices=mt5_prices,
+                            fetch_missing=True,
+                            min_interval_seconds=10.0,
+                        )
                     except Exception as tick_err:
-                        logger.debug("Intrabar trade check note: %s", tick_err)
+                        logger.debug("Intrabar signal/trade evaluation note: %s", tick_err)
 
                     # Sleep in small slices (5s) to allow responsive cancellation and timely triggers
                     time_remaining = target_utc - time.time()

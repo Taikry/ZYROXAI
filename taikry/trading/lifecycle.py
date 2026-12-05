@@ -35,6 +35,7 @@ Guarantees:
 
 import time
 import uuid
+import math
 import datetime
 import logging
 from typing import Dict, Any, List, Optional
@@ -132,6 +133,8 @@ class SignalLifecycleManager:
         initial_state: SignalState = SignalState.WAITING_CONFIRMATION,
         trigger_cause: str = "Multi-agent institutional consensus approval",
         take_profit_3: Optional[float] = None,
+        strategy_version: str = "ZYROX-AI-CONSENSUS",
+        execution_mode: str = "SHADOW_PAPER",
     ) -> Dict[str, Any]:
         """
         Creates and persists a stateful signal record with persistent deduplication.
@@ -161,11 +164,19 @@ class SignalLifecycleManager:
 
                 if is_unexpired and same_dir and price_diff < 0.002:
                     # Immaterial price variation and same direction -> Reuse existing signal
+                    if take_profit_3 is not None and existing.take_profit_3 is None:
+                        existing.take_profit_3 = float(take_profit_3)
+                        db.commit()
+                        db.refresh(existing)
                     logger.debug(f"Reusing existing active signal {existing.signal_id} for {symbol}. Duplicate creation suppressed.")
                     return self._model_to_dict(existing)
 
-                # Material change or direction flipped on unexpired setup: Invalidate existing first
-                if is_unexpired and (not same_dir or price_diff >= 0.002):
+                # Only supersede unfilled WAITING_CONFIRMATION setups; keep ACTIVE / TARGET_HIT running to resolve TP/SL genuinely.
+                if (
+                    is_unexpired
+                    and existing.current_state == SignalState.WAITING_CONFIRMATION.value
+                    and (not same_dir or price_diff >= 0.002)
+                ):
                     self.transition_signal(
                         existing.signal_id,
                         SignalState.INVALIDATED,
@@ -182,9 +193,16 @@ class SignalLifecycleManager:
             history_entry = {
                 "from_state": None,
                 "to_state": initial_state.value,
+                "event_type": (
+                    LifecycleEventType.ENTRY_CONFIRMED.value
+                    if initial_state == SignalState.ACTIVE
+                    else LifecycleEventType.SIGNAL_CREATED.value
+                ),
                 "timestamp": now_dt.isoformat(),
                 "trigger_cause": trigger_cause,
-                "price": entry_price
+                "price": entry_price,
+                "strategy_version": strategy_version,
+                "execution_mode": execution_mode,
             }
 
             model = SignalLifecycleModel(
@@ -235,6 +253,149 @@ class SignalLifecycleManager:
             return self._model_to_dict(model)
         finally:
             db.close()
+
+    def record_analysis_signal(
+        self,
+        analysis: Dict[str, Any],
+        source_label: str = "AI_ANALYZE",
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Persists an approved AI analysis / best-setup output directly into
+        signal_lifecycles so real-time TP1/TP2/TP3 & SL tracking starts immediately.
+        Supports both V1 (/analyze, /best-setup) and V6 (/v6/best-setup) payloads.
+        """
+        if not isinstance(analysis, dict):
+            return None
+
+        symbol = str(analysis.get("symbol") or "").strip().upper()
+        if not symbol:
+            return None
+
+        # Determine approval and direction across V1 and V6 schemas
+        v6_plan = analysis.get("trade_plan") if isinstance(analysis.get("trade_plan"), dict) else None
+        v6_risk = analysis.get("risk_manager") if isinstance(analysis.get("risk_manager"), dict) else None
+
+        status_upper = str(analysis.get("setup_status") or "").strip().upper()
+        if not status_upper and v6_risk:
+            status_upper = str(v6_risk.get("decision") or "").strip().upper()
+
+        raw_dir = str(
+            analysis.get("proposed_direction")
+            or analysis.get("direction")
+            or ""
+        ).strip().upper()
+
+        if "BUY" in raw_dir or "LONG" in raw_dir:
+            norm_dir = "BUY"
+        elif "SELL" in raw_dir or "SHORT" in raw_dir:
+            norm_dir = "SELL"
+        else:
+            return None
+
+        is_approved = status_upper in {"APPROVE", "APPROVED", "APPROVED_WITH_REDUCED_RISK"}
+        if not is_approved and v6_plan and raw_dir in {"BUY", "SELL", "STRONG_BUY", "STRONG_SELL"} and status_upper not in {"REJECT", "REJECTED", "WAIT", "WAIT_FOR_CONFIRMATION", "NO_TRADE"}:
+            is_approved = True
+        if not is_approved:
+            return None
+
+        plan_src = v6_plan or (analysis.get("candidate_plan") if isinstance(analysis.get("candidate_plan"), dict) else None) or analysis
+        try:
+            entry = float(plan_src.get("entry_price") if plan_src.get("entry_price") is not None else analysis.get("entry_price"))
+            sl = float(plan_src.get("stop_loss") if plan_src.get("stop_loss") is not None else analysis.get("stop_loss"))
+            tp1_raw = plan_src.get("take_profit_1") if plan_src.get("take_profit_1") is not None else (plan_src.get("tp1") if plan_src.get("tp1") is not None else analysis.get("take_profit_1"))
+            tp1 = float(tp1_raw)
+        except (TypeError, ValueError):
+            return None
+
+        if not all(math.isfinite(v) and v > 0 for v in (entry, sl, tp1)):
+            return None
+        if (norm_dir == "BUY" and not (sl < entry < tp1)) or (norm_dir == "SELL" and not (sl > entry > tp1)):
+            return None
+
+        def _opt_float(*vals):
+            for v in vals:
+                if v is not None:
+                    try:
+                        f = float(v)
+                        if math.isfinite(f) and f > 0:
+                            return f
+                    except (TypeError, ValueError):
+                        pass
+            return None
+
+        tp2 = _opt_float(plan_src.get("take_profit_2"), plan_src.get("tp2"), analysis.get("take_profit_2"))
+        tp3 = _opt_float(plan_src.get("take_profit_3"), plan_src.get("tp3"), analysis.get("take_profit_3"))
+
+        timeframe = str(
+            analysis.get("setup_timeframe")
+            or analysis.get("timeframe")
+            or "M15"
+        ).strip().upper()
+        rr_str = str(
+            plan_src.get("risk_reward_ratio")
+            or analysis.get("risk_reward_ratio")
+            or analysis.get("risk_reward_1")
+            or f"1:{abs(tp1 - entry) / max(abs(entry - sl), 1e-9):.2f}"
+        )
+
+        score_raw = (
+            analysis.get("ai_score")
+            if analysis.get("ai_score") is not None
+            else (
+                analysis.get("confidence_score")
+                if analysis.get("confidence_score") is not None
+                else (analysis.get("quality_score") or {}).get("total_score")
+            )
+        )
+        try:
+            ai_score = int(round(float(score_raw))) if score_raw is not None else None
+        except (TypeError, ValueError):
+            ai_score = None
+
+        # Decide whether signal is immediately ACTIVE (market execution / current verified price inside entry band)
+        # vs WAITING_CONFIRMATION (pullback limit entry not yet triggered).
+        initial_state = SignalState.WAITING_CONFIRMATION
+        entry_method = str(analysis.get("entry_method") or plan_src.get("entry_type") or "").upper()
+        verified_p_raw = analysis.get("verified_price")
+        try:
+            verified_p = float(verified_p_raw) if verified_p_raw is not None else None
+        except (TypeError, ValueError):
+            verified_p = None
+
+        if verified_p and math.isfinite(verified_p) and verified_p > 0:
+            near_entry = abs(verified_p - entry) / max(entry, 1e-9) <= 0.0015
+            not_already_resolved = (sl < verified_p < tp1) if norm_dir == "BUY" else (tp1 < verified_p < sl)
+            if not_already_resolved and ("MARKET" in entry_method or near_entry):
+                initial_state = SignalState.ACTIVE
+
+        strat_name = None
+        if isinstance(analysis.get("strategy"), dict) and analysis["strategy"].get("name"):
+            strat_name = f"ZYROX-V6:{analysis['strategy']['name']}"
+        elif analysis.get("trade_style"):
+            strat_name = f"ZYROX-AI-{str(analysis['trade_style']).upper()}"
+        else:
+            strat_name = "ZYROX-AI-CONSENSUS"
+
+        try:
+            return self.create_signal(
+                symbol=symbol,
+                direction=norm_dir,
+                entry_price=entry,
+                stop_loss=sl,
+                take_profit_1=tp1,
+                take_profit_2=tp2,
+                take_profit_3=tp3,
+                risk_reward=rr_str,
+                ai_score=ai_score,
+                timeframe=timeframe,
+                initial_state=initial_state,
+                trigger_cause=f"[{source_label}] {norm_dir} {symbol} {timeframe} approved (score {ai_score if ai_score is not None else 'N/A'})",
+                strategy_version=strat_name,
+                execution_mode="SHADOW_PAPER",
+            )
+        except Exception as exc:
+            logger.warning("Failed to persist analysis signal for %s: %s", symbol, exc)
+            return None
 
     def transition_signal(
         self,

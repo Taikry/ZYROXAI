@@ -16,13 +16,23 @@ Verifies that POST /api/v1/ai/chat works with all specialized AI agents:
 - Data Integrity Agent
 - Capital Exposure & Portfolio Guardian
 """
+import uuid
 import pytest
 from fastapi.testclient import TestClient
 from taikry.api.app import app
 from taikry.ai.llm_client import chat_with_real_ai, _extract_and_standardize_agents
-from taikry.database.session import SessionLocal
-from taikry.database.models import User
+from taikry.database.session import SessionLocal, init_db
+from taikry.database.models import (
+    AIUsageRecord,
+    AuditLog,
+    NotificationPreferences,
+    TrialGrantRecord,
+    User,
+    UserRole,
+    UserSubscription,
+)
 from taikry.saas.auth_service import sign_up_user, login_user
+from taikry.saas.entitlement_service import init_default_plans
 
 
 @pytest.fixture
@@ -32,15 +42,30 @@ def client():
 
 @pytest.fixture
 def auth_header():
-    db = SessionLocal()
-    email = "test_chat_agent_user@zyrox.ai"
-    user = db.query(User).filter(User.email == email).first()
-    if not user:
-        sign_up_user(db, email, "Password123!", "Chat Test User")
-    ok, _, data = login_user(db, email, "Password123!")
-    db.close()
-    assert ok
-    return {"Authorization": f"Bearer {data['session_token']}"}
+    init_db()
+    email = f"test_chat_agent_{uuid.uuid4().hex[:8]}@zyrox.ai"
+    user_id = None
+    with SessionLocal() as db:
+        init_default_plans(db)
+        ok_su, _, su_data = sign_up_user(db, email, "Password123!", "Chat Test User")
+        assert ok_su
+        user_id = su_data["user_id"]
+        ok, _, data = login_user(db, email, "Password123!")
+        assert ok
+        header = {"Authorization": f"Bearer {data['session_token']}"}
+    try:
+        yield header
+    finally:
+        if user_id is not None:
+            with SessionLocal() as db:
+                db.query(AuditLog).filter(AuditLog.actor_user_id == user_id).delete(synchronize_session=False)
+                db.query(AIUsageRecord).filter(AIUsageRecord.user_id == user_id).delete(synchronize_session=False)
+                db.query(TrialGrantRecord).filter(TrialGrantRecord.user_id == user_id).delete(synchronize_session=False)
+                db.query(NotificationPreferences).filter(NotificationPreferences.user_id == user_id).delete(synchronize_session=False)
+                db.query(UserSubscription).filter(UserSubscription.user_id == user_id).delete(synchronize_session=False)
+                db.query(UserRole).filter(UserRole.user_id == user_id).delete(synchronize_session=False)
+                db.query(User).filter(User.id == user_id).delete(synchronize_session=False)
+                db.commit()
 
 
 def test_ai_chat_multi_agent_fleet_xauusd(client, auth_header):

@@ -754,7 +754,7 @@ class AIConsensusEngine:
                     user_id=user_id,
                     persist_log=True,
                 )
-                risk_out["risk_v3"] = v3_assessment.dict()
+                risk_out["risk_v3"] = v3_assessment.model_dump()
                 if v3_assessment.take_profit_3 is not None and not risk_out.get("take_profit_3"):
                     risk_out["take_profit_3"] = v3_assessment.take_profit_3
                 v3_decision = v3_assessment.decision.value

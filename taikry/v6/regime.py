@@ -108,9 +108,10 @@ class V6MarketRegimeEngine:
         news_active = False
         news_event_desc = ""
         try:
-            if news_context and news_context.get("is_blackout"):
-                news_active = True
-                news_event_desc = news_context.get("event_name", "High-impact economic event active")
+            if news_context is not None:
+                if news_context.get("is_blackout"):
+                    news_active = True
+                    news_event_desc = news_context.get("event_name", "High-impact economic event active")
             else:
                 news_eval = news_risk_engine.evaluate_news_risk(symbol, filter_mode="STANDARD")
                 if news_eval.is_blackout:

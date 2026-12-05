@@ -19,7 +19,12 @@ import numpy as np
 import pandas as pd
 
 from taikry.v6.models import TradePlanLevels, ConceptDetectionResult, V6MarketRegime
-from taikry.config import get_symbol_config
+from taikry.config import (
+    get_symbol_config,
+    TP1_RISK_REWARD_RATIO,
+    TP2_RISK_REWARD_RATIO,
+    TP3_RISK_REWARD_RATIO,
+)
 
 
 class TradeLevelsEngine:
@@ -100,19 +105,30 @@ class TradeLevelsEngine:
             swing_low = float(np.min(lows[-20:]))
 
         # 1. Entry Type & Entry Price Determination
-        if strategy_id in ("TREND_PULLBACK", "CHOCH_REVERSAL") and (fvg_top or ob_high):
-            # Limit entry inside pullback zone
+        if strategy_id in ("TREND_PULLBACK", "CHOCH_REVERSAL", "SMT_SILVER_BULLET") and (fvg_top or ob_high):
+            # Limit entry inside pullback zone (Silver Bullet targets exact 50% Consequent Encroachment)
             entry_type = "LIMIT"
+            use_ce = strategy_id == "SMT_SILVER_BULLET" and fvg_top and fvg_bot
             if effective_dir == "BUY":
-                entry_price = round(fvg_top if fvg_top else ob_high, digits)
+                raw_entry = ((fvg_top + fvg_bot) / 2.0) if use_ce else (fvg_top if fvg_top else ob_high)
+                entry_price = round(raw_entry, digits)
                 entry_zone_low = round(fvg_bot if fvg_bot else ob_low, digits)
-                entry_zone_high = round(entry_price, digits)
-                entry_trigger = "Wait for limit fill inside institutional demand / FVG zone."
+                entry_zone_high = round(fvg_top if use_ce else entry_price, digits)
+                entry_trigger = (
+                    "Silver Bullet LIMIT order at 50% FVG Consequent Encroachment (C.E.)."
+                    if use_ce
+                    else "Wait for limit fill inside institutional demand / FVG zone."
+                )
             else:
-                entry_price = round(fvg_bot if fvg_bot else ob_low, digits)
-                entry_zone_low = round(entry_price, digits)
+                raw_entry = ((fvg_top + fvg_bot) / 2.0) if use_ce else (fvg_bot if fvg_bot else ob_low)
+                entry_price = round(raw_entry, digits)
+                entry_zone_low = round(fvg_bot if use_ce else entry_price, digits)
                 entry_zone_high = round(fvg_top if fvg_top else ob_high, digits)
-                entry_trigger = "Wait for limit fill inside institutional supply / FVG zone."
+                entry_trigger = (
+                    "Silver Bullet LIMIT order at 50% FVG Consequent Encroachment (C.E.)."
+                    if use_ce
+                    else "Wait for limit fill inside institutional supply / FVG zone."
+                )
         elif strategy_id in ("BREAKOUT_CONFIRMATION", "LIQUIDITY_SWEEP_REVERSAL"):
             entry_type = "MARKET"
             entry_price = round(curr_p, digits)
@@ -148,33 +164,45 @@ class TradeLevelsEngine:
             stop_dist = round(1.0 * atr_14, digits)
             stop_loss = round(entry_price - stop_dist if effective_dir == "BUY" else entry_price + stop_dist, digits)
 
-        # 3. Multi-Target Take Profits (TP1, TP2, TP3)
+        # 3. Multi-Target Take Profits (TP1, TP2, TP3) — strict monotonic ladder
+        r1_floor = max(1.0, float(TP1_RISK_REWARD_RATIO))
+        r2_floor = max(r1_floor + 0.5, float(TP2_RISK_REWARD_RATIO))
+        r3_floor = max(r2_floor + 0.75, float(TP3_RISK_REWARD_RATIO))
+
         if effective_dir == "BUY":
-            tp1_target = max(swing_high, entry_price + (stop_dist * 1.5))
-            tp1 = round(tp1_target, digits)
+            tp1_min = entry_price + (stop_dist * r1_floor)
+            tp1_cap = entry_price + (stop_dist * (r2_floor - 0.25))
+            tp1_raw = max(tp1_min, min(swing_high, tp1_cap)) if swing_high > tp1_min else tp1_min
+            tp1 = round(tp1_raw, digits)
+            if tp1 <= entry_price:
+                tp1 = round(tp1_min, digits)
             tp1_r = round((tp1 - entry_price) / stop_dist, 2)
-            tp1_reason = f"Nearest liquidity pool at recent swing high ({swing_high:.{digits}f})."
+            tp1_reason = f"TP1 target ({tp1_r:.2f}R) anchored near internal liquidity ({swing_high:.{digits}f})."
 
-            tp2 = round(entry_price + (stop_dist * 2.5), digits)
+            tp2 = round(max(tp1 + (stop_dist * 0.5), entry_price + (stop_dist * r2_floor)), digits)
             tp2_r = round((tp2 - entry_price) / stop_dist, 2)
-            tp2_reason = "Major structural continuation target (2.5R)."
+            tp2_reason = f"Major structural continuation target ({tp2_r:.2f}R)."
 
-            tp3 = round(entry_price + (stop_dist * 4.0), digits)
+            tp3 = round(max(tp2 + (stop_dist * 0.75), entry_price + (stop_dist * r3_floor), swing_high if swing_high > tp2 else 0.0), digits)
             tp3_r = round((tp3 - entry_price) / stop_dist, 2)
-            tp3_reason = "Extended Fibonacci trend expansion runner (4.0R)."
+            tp3_reason = f"Extended structural runner target ({tp3_r:.2f}R)."
         else:
-            tp1_target = min(swing_low, entry_price - (stop_dist * 1.5))
-            tp1 = round(tp1_target, digits)
+            tp1_min = entry_price - (stop_dist * r1_floor)
+            tp1_cap = entry_price - (stop_dist * (r2_floor - 0.25))
+            tp1_raw = min(tp1_min, max(swing_low, tp1_cap)) if swing_low < tp1_min else tp1_min
+            tp1 = round(tp1_raw, digits)
+            if tp1 >= entry_price:
+                tp1 = round(tp1_min, digits)
             tp1_r = round((entry_price - tp1) / stop_dist, 2)
-            tp1_reason = f"Nearest liquidity pool at recent swing low ({swing_low:.{digits}f})."
+            tp1_reason = f"TP1 target ({tp1_r:.2f}R) anchored near internal liquidity ({swing_low:.{digits}f})."
 
-            tp2 = round(entry_price - (stop_dist * 2.5), digits)
+            tp2 = round(min(tp1 - (stop_dist * 0.5), entry_price - (stop_dist * r2_floor)), digits)
             tp2_r = round((entry_price - tp2) / stop_dist, 2)
-            tp2_reason = "Major structural continuation target (2.5R)."
+            tp2_reason = f"Major structural continuation target ({tp2_r:.2f}R)."
 
-            tp3 = round(entry_price - (stop_dist * 4.0), digits)
+            tp3 = round(min(tp2 - (stop_dist * 0.75), entry_price - (stop_dist * r3_floor), swing_low if swing_low < tp2 else entry_price), digits)
             tp3_r = round((entry_price - tp3) / stop_dist, 2)
-            tp3_reason = "Extended Fibonacci trend expansion runner (4.0R)."
+            tp3_reason = f"Extended structural runner target ({tp3_r:.2f}R)."
 
         rr_str = f"1:{tp1_r:.2f}"
 

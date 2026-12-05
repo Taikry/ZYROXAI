@@ -336,13 +336,14 @@ def test_deep_analysis_aborts_on_stale_data():
     orch = Orchestrator()
     stale_timestamp = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)
 
-    with patch("taikry.data.providers.market_data_engine.get_verified_price", return_value=(2650.0, "MOCK_PROVIDER", stale_timestamp)):
-        with patch("taikry.data.validator.check_data_freshness", return_value={"fresh": False, "status": "STALE", "age_minutes": 120}):
-            trace = orch.run_deep_analysis("XAUUSD")
-            assert trace.overall_status == "WAIT_STALE_DATA"
-            assert trace.final_synthesis.action == "WAIT"
-            assert not trace.freshness_validated
-            assert "stale" in trace.final_synthesis.policy_verdict.lower()
+    with patch("taikry.agents.orchestration_layer.is_market_open", return_value=(True, "OPEN")):
+        with patch("taikry.data.providers.market_data_engine.get_verified_price", return_value=(2650.0, "MOCK_PROVIDER", stale_timestamp)):
+            with patch("taikry.agents.orchestration_layer.check_data_freshness", return_value={"fresh": False, "status": "STALE", "age_minutes": 120}):
+                trace = orch.run_deep_analysis("XAUUSD")
+                assert trace.overall_status == "WAIT_STALE_DATA"
+                assert trace.final_synthesis.action == "WAIT"
+                assert not trace.freshness_validated
+                assert "stale" in trace.final_synthesis.policy_verdict.lower()
 
 
 # =============================================================================

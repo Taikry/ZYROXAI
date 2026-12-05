@@ -23,12 +23,135 @@ from taikry.database.models import BacktestJob
 class BacktestEngine:
     """Institutional Strategy Backtester."""
 
+    def _evaluate_strategy_signal(
+        self,
+        strategy_id: str,
+        symbol: str,
+        hist_slice: pd.DataFrame,
+        curr_time: Any,
+        curr_close: float,
+        spread: float,
+        decimals: int,
+    ) -> Optional[Dict[str, Any]]:
+        """Strictly causal bar-i entry derivation supporting TECHNICAL_EMA_RSI, ICT_SMC_FVG, and SILVER_BULLET."""
+        df_ind = compute_technical_indicators(hist_slice)
+        summary = extract_technical_summary(df_ind)
+        atr = summary.get("atr")
+        if not isinstance(atr, (int, float)) or not np.isfinite(atr) or atr <= 0:
+            return None
+
+        if strategy_id == "ICT_SMC_FVG":
+            from taikry.indicators.ict_smc import (
+                identify_swing_points,
+                detect_fair_value_gaps,
+                detect_structure_breaks,
+            )
+            swings = identify_swing_points(hist_slice, left=2, right=2)
+            fvgs = detect_fair_value_gaps(hist_slice, lookback=min(25, len(hist_slice)))
+            sb = detect_structure_breaks(hist_slice, swings)
+            open_bull = [f for f in fvgs if f.get("type") == "BULLISH_FVG" and not f.get("mitigated")]
+            open_bear = [f for f in fvgs if f.get("type") == "BEARISH_FVG" and not f.get("mitigated")]
+            break_str = f"{(sb.get('choch') or {}).get('type', '')} {(sb.get('bos') or {}).get('type', '')}".upper()
+            bias = "BULLISH" if "BULLISH" in break_str else ("BEARISH" if "BEARISH" in break_str else "NEUTRAL")
+            if open_bull and bias == "BULLISH" and curr_close >= open_bull[-1]["bottom"]:
+                fvg = open_bull[-1]
+                exec_entry = curr_close + (spread / 2.0)
+                sl_dist = max(abs(exec_entry - (fvg["bottom"] - 0.5 * atr)), 1.2 * atr)
+                tp_dist = MIN_RISK_REWARD_RATIO * sl_dist
+                return {
+                    "signal": "BUY",
+                    "entry": exec_entry,
+                    "sl": round(exec_entry - sl_dist, decimals),
+                    "tp": round(exec_entry + tp_dist, decimals),
+                    "sl_dist": sl_dist,
+                }
+            if open_bear and bias == "BEARISH" and curr_close <= open_bear[-1]["top"]:
+                fvg = open_bear[-1]
+                exec_entry = curr_close - (spread / 2.0)
+                sl_dist = max(abs((fvg["top"] + 0.5 * atr) - exec_entry), 1.2 * atr)
+                tp_dist = MIN_RISK_REWARD_RATIO * sl_dist
+                return {
+                    "signal": "SELL",
+                    "entry": exec_entry,
+                    "sl": round(exec_entry + sl_dist, decimals),
+                    "tp": round(exec_entry - tp_dist, decimals),
+                    "sl_dist": sl_dist,
+                }
+            return None
+
+        if strategy_id == "SILVER_BULLET":
+            from taikry.indicators.smt_silver_bullet import detect_silver_bullet_setup
+            check_dt = pd.Timestamp(curr_time).to_pydatetime() if curr_time is not None else None
+            sb_res = detect_silver_bullet_setup(hist_slice, check_time=check_dt, lookback=min(36, len(hist_slice)))
+            if not sb_res.get("setup_ready"):
+                return None
+            sb_dir = sb_res.get("direction")
+            sl_px = sb_res.get("stop_loss")
+            tp_px = sb_res.get("tp2") or sb_res.get("tp1")
+            if sb_dir == "BULLISH" and sl_px and tp_px and sl_px < curr_close < tp_px:
+                exec_entry = curr_close + (spread / 2.0)
+                sl_dist = abs(exec_entry - float(sl_px))
+                if sl_dist <= 0:
+                    return None
+                return {
+                    "signal": "BUY",
+                    "entry": exec_entry,
+                    "sl": round(float(sl_px), decimals),
+                    "tp": round(float(tp_px), decimals),
+                    "sl_dist": sl_dist,
+                }
+            if sb_dir == "BEARISH" and sl_px and tp_px and tp_px < curr_close < sl_px:
+                exec_entry = curr_close - (spread / 2.0)
+                sl_dist = abs(float(sl_px) - exec_entry)
+                if sl_dist <= 0:
+                    return None
+                return {
+                    "signal": "SELL",
+                    "entry": exec_entry,
+                    "sl": round(float(sl_px), decimals),
+                    "tp": round(float(tp_px), decimals),
+                    "sl_dist": sl_dist,
+                }
+            return None
+
+        # Default: TECHNICAL_EMA_RSI
+        trend = summary.get("trend", "NEUTRAL")
+        rsi = summary.get("rsi")
+        if not isinstance(rsi, (int, float)) or not np.isfinite(rsi):
+            return None
+        signal = None
+        if "BULLISH" in trend and 45 <= rsi <= 68:
+            signal = "BUY"
+        elif "BEARISH" in trend and 32 <= rsi <= 55:
+            signal = "SELL"
+        if not signal:
+            return None
+
+        sl_dist = 1.5 * atr
+        tp_dist = MIN_RISK_REWARD_RATIO * sl_dist
+        if signal == "BUY":
+            exec_entry = curr_close + (spread / 2.0)
+            sl_level = round(exec_entry - sl_dist, decimals)
+            tp_level = round(exec_entry + tp_dist, decimals)
+        else:
+            exec_entry = curr_close - (spread / 2.0)
+            sl_level = round(exec_entry + sl_dist, decimals)
+            tp_level = round(exec_entry - tp_dist, decimals)
+        return {
+            "signal": signal,
+            "entry": exec_entry,
+            "sl": sl_level,
+            "tp": tp_level,
+            "sl_dist": sl_dist,
+        }
+
     def run_backtest(
         self,
         symbol: str = "XAUUSD",
         timeframe: str = "M15",
         candles_df: Optional[pd.DataFrame] = None,
-        initial_balance: float = INITIAL_PAPER_BALANCE
+        initial_balance: float = INITIAL_PAPER_BALANCE,
+        strategy: str = "TECHNICAL_EMA_RSI",
     ) -> Dict[str, Any]:
         """
         Executes a walk-forward simulation across historical candles without look-ahead bias.
@@ -127,37 +250,24 @@ class BacktestEngine:
             if active_trade is None and i < len(candles_df) - 1:
                 # Slice historical data ONLY up to bar i (Strictly Zero Future Leakage)
                 hist_slice = candles_df.iloc[:i + 1].copy()
-                df_ind = compute_technical_indicators(hist_slice)
-                summary = extract_technical_summary(df_ind)
-
-                trend = summary.get("trend", "NEUTRAL")
-                rsi = summary.get("rsi")
-                atr = summary.get("atr")
-
-                signal = None
-                metrics_valid = (
-                    isinstance(rsi, (int, float)) and np.isfinite(rsi)
-                    and isinstance(atr, (int, float)) and np.isfinite(atr) and atr > 0
+                strategy_id = str(strategy or "TECHNICAL_EMA_RSI").strip().upper()
+                plan = self._evaluate_strategy_signal(
+                    strategy_id=strategy_id,
+                    symbol=symbol,
+                    hist_slice=hist_slice,
+                    curr_time=curr_time,
+                    curr_close=float(curr_close),
+                    spread=float(spread),
+                    decimals=int(cfg["decimals"]),
                 )
-                if metrics_valid and "BULLISH" in trend and 45 <= rsi <= 68:
-                    signal = "BUY"
-                elif metrics_valid and "BEARISH" in trend and 32 <= rsi <= 55:
-                    signal = "SELL"
 
-                if signal:
-                    # Position risk follows the configured account risk cap.
+                if plan:
                     risk_amount = balance * (RISK_PER_TRADE_PERCENT / 100.0)
-                    sl_dist = 1.5 * atr
-                    tp_dist = MIN_RISK_REWARD_RATIO * sl_dist
-
-                    if signal == "BUY":
-                        exec_entry = curr_close + (spread / 2.0)
-                        sl_level = round(exec_entry - sl_dist, cfg["decimals"])
-                        tp_level = round(exec_entry + tp_dist, cfg["decimals"])
-                    else:
-                        exec_entry = curr_close - (spread / 2.0)
-                        sl_level = round(exec_entry + sl_dist, cfg["decimals"])
-                        tp_level = round(exec_entry - tp_dist, cfg["decimals"])
+                    signal = plan["signal"]
+                    exec_entry = plan["entry"]
+                    sl_level = plan["sl"]
+                    tp_level = plan["tp"]
+                    sl_dist = plan["sl_dist"]
 
                     risk_pts = abs(exec_entry - sl_level)
                     raw_lots = risk_amount / (risk_pts * lot_multiplier)
@@ -207,7 +317,8 @@ class BacktestEngine:
             "average_r_multiple": avg_r,
             "trades": trades[:20],  # Return latest 20 trades
             "equity_curve_sample": equity_curve[::max(1, len(equity_curve) // 30)],
-            "strategy_version": "TAIKRY-QUANT-SMC-V2",
+            "strategy": str(strategy or "TECHNICAL_EMA_RSI").strip().upper(),
+            "strategy_version": f"TAIKRY-QUANT-{str(strategy or 'TECHNICAL_EMA_RSI').strip().upper()}",
             "status": "COMPLETED"
         }
 

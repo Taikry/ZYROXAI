@@ -131,7 +131,60 @@ def _extract_json_from_response(raw_text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def call_claude(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, Any], timeout: int = 35) -> Optional[Dict[str, Any]]:
+def _build_llm_user_prompt(
+    symbol_info: Dict[str, Any],
+    timeframe: str,
+    metrics: Dict[str, Any],
+    user_prompt_override: Optional[str] = None,
+) -> str:
+    """Builds the standard analysis prompt or passes through an explicit chat prompt."""
+    if user_prompt_override and str(user_prompt_override).strip():
+        return str(user_prompt_override).strip()
+    return f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
+Category: {symbol_info.get('category', 'Trading')}
+Timeframe: {timeframe}
+Market Indicators, Macro News & Metrics:
+{json.dumps(metrics, indent=2)}
+
+Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
+"""
+
+
+def _format_price_for_symbol(val: Optional[float], symbol: str = "XAUUSD") -> str:
+    """Formats prices with symbol-appropriate precision without prefixing FX quotes with '$'."""
+    if val is None:
+        return "N/A"
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return "N/A"
+    sym = str(symbol or "").upper().replace("/", "").replace("-", "")
+    is_jpy = "JPY" in sym
+    fx_bases = ("EUR", "GBP", "AUD", "NZD", "CHF", "CAD", "JPY")
+    fx_usd_pairs = ("USDJPY", "USDCAD", "USDCHF", "USDCNH", "USDSGD", "USDHKD", "USDMXN", "USDZAR", "USDSEK", "USDNOK")
+    is_fx = (
+        any(sym.startswith(b) for b in fx_bases)
+        or sym in fx_usd_pairs
+    ) and not (sym.endswith("USDT") or sym.endswith("USDC")) and not any(
+        k in sym for k in ("XAU", "XAG", "BTC", "ETH", "SOL")
+    )
+    if is_jpy:
+        decimals = 3
+    elif is_fx or abs(num) < 10:
+        decimals = 5 if abs(num) < 20 else 4
+    else:
+        decimals = 2
+    formatted = f"{num:,.{decimals}f}"
+    return formatted if is_fx else f"${formatted}"
+
+
+def call_claude(
+    symbol_info: Dict[str, Any],
+    timeframe: str,
+    metrics: Dict[str, Any],
+    timeout: int = 35,
+    user_prompt_override: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Calls Anthropic Claude API with latest Frontier models:
     - Claude 3.7 Sonnet (claude-3-7-sonnet-20250219)
@@ -139,6 +192,8 @@ def call_claude(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
     - Claude 3.5 Haiku (claude-3-5-haiku-latest)
     - Claude 3 Opus
     """
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
+
     if not CLAUDE_API_KEY:
         # Fallback to OpenRouter or AnyRouter if available
         if OPENROUTER_API_KEY:
@@ -174,11 +229,17 @@ def call_claude(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
                 res = anyrouter_client.generate_chat_completion(
                     messages=[{"role": "system", "content": LLM_SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}],
                     model="anyrouter/free",
-                    response_format={"type": "json_object"}
+                    response_format={"type": "json_object"},
+                    timeout=timeout,
                 )
                 parsed = _extract_json_from_response(res.get("content", ""))
                 if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                    parsed["_llm_meta"] = {"provider": "claude (via anyrouter)", "model": res.get("model", "anyrouter/free"), "latency_ms": res.get("latency_ms", 1500), "status": "SUCCESS"}
+                    parsed["_llm_meta"] = {
+                        "provider": "claude (via anyrouter)",
+                        "model": res.get("model_used") or res.get("model", "anyrouter/free"),
+                        "latency_ms": res.get("latency_ms", 1500),
+                        "status": "SUCCESS",
+                    }
                     return parsed
             except Exception as e:
                 logger.warning(f"Claude via AnyRouter notice: {e}")
@@ -217,15 +278,6 @@ def call_claude(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
         "content-type": "application/json",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
-
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
 
     for model in models:
         payload = {
@@ -268,7 +320,13 @@ Perform institutional multi-agent causal analysis first (English & Natural Khmer
     return None
 
 
-def call_openai(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, Any], timeout: int = 35) -> Optional[Dict[str, Any]]:
+def call_openai(
+    symbol_info: Dict[str, Any],
+    timeframe: str,
+    metrics: Dict[str, Any],
+    timeout: int = 35,
+    user_prompt_override: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Calls OpenAI API with latest Frontier models:
     - o3-mini (reasoning frontier)
@@ -277,6 +335,8 @@ def call_openai(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
     - GPT-4o-mini
     - GPT-4-turbo
     """
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
+
     if not OPENAI_API_KEY:
         # Fallback to OpenRouter or AnyRouter if available
         if OPENROUTER_API_KEY:
@@ -312,11 +372,17 @@ def call_openai(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
                 res = anyrouter_client.generate_chat_completion(
                     messages=[{"role": "system", "content": LLM_SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}],
                     model="anyrouter/free",
-                    response_format={"type": "json_object"}
+                    response_format={"type": "json_object"},
+                    timeout=timeout,
                 )
                 parsed = _extract_json_from_response(res.get("content", ""))
                 if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                    parsed["_llm_meta"] = {"provider": "openai (via anyrouter)", "model": res.get("model", "anyrouter/free"), "latency_ms": res.get("latency_ms", 1500), "status": "SUCCESS"}
+                    parsed["_llm_meta"] = {
+                        "provider": "openai (via anyrouter)",
+                        "model": res.get("model_used") or res.get("model", "anyrouter/free"),
+                        "latency_ms": res.get("latency_ms", 1500),
+                        "status": "SUCCESS",
+                    }
                     return parsed
             except Exception as e:
                 logger.warning(f"OpenAI via AnyRouter notice: {e}")
@@ -341,15 +407,6 @@ def call_openai(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, 
         "Content-Type": "application/json",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
-
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
 
     for model in models:
         # Check if model is reasoning model (o1, o3-mini) which doesn't support custom temperature or system role in standard format
@@ -545,7 +602,13 @@ Perform institutional multi-agent causal analysis first (English & Natural Khmer
     return None
 
 
-def call_deepseek(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, Any], timeout: int = 35) -> Optional[Dict[str, Any]]:
+def call_deepseek(
+    symbol_info: Dict[str, Any],
+    timeframe: str,
+    metrics: Dict[str, Any],
+    timeout: int = 35,
+    user_prompt_override: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Calls DeepSeek API with Frontier reasoning and chat models:
     - meta-llama/llama-3.3-70b-instruct
@@ -583,14 +646,7 @@ def call_deepseek(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str
         "Content-Type": "application/json"
     }
 
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
 
     for model in models:
         payload = {
@@ -633,7 +689,13 @@ Perform institutional multi-agent causal analysis first (English & Natural Khmer
     return None
 
 
-def call_manus(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, Any], timeout: int = 35) -> Optional[Dict[str, Any]]:
+def call_manus(
+    symbol_info: Dict[str, Any],
+    timeframe: str,
+    metrics: Dict[str, Any],
+    timeout: int = 35,
+    user_prompt_override: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Calls Manus AI Agent API (manus.ai / manus.im).
     Supports task-based agent endpoints and OpenAI-compatible inference completions.
@@ -650,14 +712,7 @@ def call_manus(symbol_info: Dict[str, Any], timeframe: str, metrics: Dict[str, A
         "Content-Type": "application/json"
     }
 
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
 
     # 1. Attempt chat endpoint first
     try:
@@ -724,7 +779,8 @@ def call_orcarouter(
     timeframe: str,
     metrics: Dict[str, Any],
     model: Optional[str] = None,
-    timeout: int = 35
+    timeout: int = 35,
+    user_prompt_override: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """Calls OrcaRouter OpenAI-compatible API gateway (https://api.orcarouter.ai/v1)."""
     if not ORCAROUTER_API_KEY:
@@ -737,14 +793,7 @@ def call_orcarouter(
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
 
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
 
     models_to_try = []
     if model:
@@ -799,7 +848,8 @@ def call_freellmapi(
     timeframe: str,
     metrics: Dict[str, Any],
     model: Optional[str] = None,
-    timeout: int = 8
+    timeout: int = 8,
+    user_prompt_override: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Calls FreeLLMAPI: open-source free-tier proxy from GitHub (https://github.com/tashfeenahmed/freellmapi).
@@ -808,14 +858,7 @@ def call_freellmapi(
     from taikry.ai.freellmapi_client import freellmapi_client
     target_model = model or freellmapi_client.default_model or "deepseek-r1"
 
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON.
-"""
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
     messages = [
         {"role": "system", "content": LLM_SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt}
@@ -827,7 +870,8 @@ Perform institutional multi-agent causal analysis first (English & Natural Khmer
             messages=messages,
             model=target_model,
             temperature=0.2,
-            response_format={"type": "json_object"}
+            response_format={"type": "json_object"},
+            timeout=timeout,
         )
         if res.get("success"):
             raw_text = res.get("content", "")
@@ -853,7 +897,8 @@ def call_anyrouter(
     timeframe: str,
     metrics: Dict[str, Any],
     model: Optional[str] = None,
-    timeout: int = 15
+    timeout: int = 15,
+    user_prompt_override: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Calls AnyRouter Gateway (OpenAI-compatible inference).
@@ -865,14 +910,7 @@ def call_anyrouter(
 
     target_model = model or anyrouter_client.resolve_model_for_role("orchestrator") or "anyrouter/free"
 
-    user_prompt = f"""Asset: {symbol_info.get('name', 'Asset')} ({symbol_info.get('symbol', 'UNKNOWN')})
-Category: {symbol_info.get('category', 'Trading')}
-Timeframe: {timeframe}
-Market Indicators, Macro News & Metrics:
-{json.dumps(metrics, indent=2)}
-
-Perform institutional multi-agent causal analysis first (English & Natural Khmer), incorporating global economic catalysts (FOMC, PPI, CPI, NFP), then output trade execution strictly in JSON matching the schema.
-"""
+    user_prompt = _build_llm_user_prompt(symbol_info, timeframe, metrics, user_prompt_override)
     messages = [
         {"role": "system", "content": LLM_SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt}
@@ -893,7 +931,7 @@ Perform institutional multi-agent causal analysis first (English & Natural Khmer
             lat = int((time.time() - t0) * 1000)
             parsed["_llm_meta"] = {
                 "provider": "anyrouter",
-                "model": res.get("model", target_model),
+                "model": res.get("model_used") or res.get("model", target_model),
                 "latency_ms": lat,
                 "status": "SUCCESS"
             }
@@ -917,7 +955,7 @@ class LLMOrchestrator:
     def __init__(self):
         self.routing_policy: Dict[str, Any] = {
             "prefer_local": True,
-            "priority_order": ["anyrouter", "orcarouter", "groq", "gemini", "deepseek", "claude", "openai", "freellmapi", "manus"],
+            "priority_order": ["anyrouter", "orcarouter", "groq", "gemini", "openrouter", "deepseek", "claude", "openai", "freellmapi", "manus"],
             "circuit_breaker_max_fails": 3,
             "circuit_breaker_cooldown_sec": 60.0
         }
@@ -1093,9 +1131,11 @@ class LLMOrchestrator:
         }
 
         provenance_log: List[Dict[str, Any]] = []
+        tried_providers = set()
 
         # 1. Direct target provider requested
         if provider in caller_map:
+            tried_providers.add(provider)
             caller_func = caller_map[provider]
             if not self.is_provider_available(provider):
                 logger.warning(f"Target provider {provider} circuit-broken. Cascading to fallback priority.")
@@ -1138,7 +1178,7 @@ class LLMOrchestrator:
         )
 
         for prov_name in priority_order:
-            if prov_name not in caller_map:
+            if prov_name not in caller_map or prov_name in tried_providers:
                 continue
             if not self.is_provider_available(prov_name):
                 provenance_log.append({
@@ -1259,15 +1299,23 @@ def call_multimodal_vision(
     if not image_base64:
         return None
 
-    # Parse mime type and extract raw base64 data
+    # Parse and validate MIME type for image payload
+    allowed_mimes = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"}
     mime_type = "image/png"
     clean_b64 = image_base64.strip()
     if clean_b64.startswith("data:"):
         parts = clean_b64.split(",", 1)
-        if len(parts) == 2:
-            header, clean_b64 = parts
-            if ";" in header and ":" in header:
-                mime_type = header.split(";")[0].replace("data:", "").strip()
+        if len(parts) != 2:
+            return None
+        header, clean_b64 = parts
+        if ";" in header and ":" in header:
+            parsed_mime = header.split(";")[0].replace("data:", "").strip().lower()
+            if parsed_mime not in allowed_mimes:
+                logger.warning("Rejected non-image MIME type in vision upload: %s", parsed_mime)
+                return None
+            mime_type = "image/jpeg" if parsed_mime == "image/jpg" else parsed_mime
+        else:
+            return None
 
     ctx_text = ""
     if market_context:
@@ -1433,7 +1481,8 @@ AGENT_INFO_MAP: Dict[str, Dict[str, str]] = {
 def _extract_and_standardize_agents(
     consensus_data: Dict[str, Any],
     symbol: str = "XAUUSD",
-    trade_style: str = "INTRADAY"
+    trade_style: str = "INTRADAY",
+    _allow_fallback: bool = True,
 ) -> List[Dict[str, Any]]:
     """
     Standardizes all active specialized AI agents into a unified list
@@ -1502,12 +1551,15 @@ def _extract_and_standardize_agents(
         if agents_list:
             return agents_list
 
-    # Priority 3: For XAUUSD, fetch live engine directly
-    if symbol.upper() in {"XAUUSD", "GOLD"}:
+    # Priority 3: For XAUUSD, fetch live engine directly (guarded against recursion)
+    if _allow_fallback and symbol.upper() in {"XAUUSD", "GOLD"}:
         try:
             from taikry.trading.xauusd_signal_engine import xauusd_signal_engine
             live_analysis = xauusd_signal_engine.get_live_realtime_analysis(trade_style=trade_style)
-            return _extract_and_standardize_agents(live_analysis, symbol, trade_style)
+            if isinstance(live_analysis, dict):
+                return _extract_and_standardize_agents(
+                    live_analysis, symbol, trade_style, _allow_fallback=False
+                )
         except Exception as exc:
             logger.warning("XAUUSD fallback agent extraction failed: %s", exc)
 
@@ -1585,11 +1637,14 @@ def _build_multi_agent_deterministic_synthesis(
     macro_str = macro.get("rationale") or f"Macro background {macro.get('bias', 'NEUTRAL')}"
     risk_str = risk.get("rationale") or f"Capital protection gate: {'APPROVED' if approved_setup else 'PRESERVING CAPITAL (WAIT)'}"
 
-    price_str = f"${price_val:,.2f}" if price_val else "current verified price"
+    price_str = _format_price_for_symbol(price_val, symbol) if price_val else "current verified price"
+    entry_str = _format_price_for_symbol(live_entry, symbol)
+    sl_str = _format_price_for_symbol(live_sl, symbol)
+    tp1_str = _format_price_for_symbol(live_tp1, symbol)
     setup_str_en = (
-        f"Verified Setup Activated: Action {live_dir} at {price_str} | Entry: ${live_entry:,.2f} | Stop Loss: ${live_sl:,.2f} | TP1: ${live_tp1:,.2f} (R:R {live_rr}, Confidence {live_conf}%)."
+        f"Verified Setup Activated: Action {live_dir} at {price_str} | Entry: {entry_str} | Stop Loss: {sl_str} | TP1: {tp1_str} (R:R {live_rr}, Confidence {live_conf}%)."
         if approved_setup
-        else f"Risk Decision: HOLD. No high-conviction setup currently meets all 14 multi-agent safety gates (minimum R:R 1:2.0 and structural alignment required)."
+        else f"Risk Decision: HOLD. No high-conviction setup currently meets all {total} multi-agent safety gates (minimum R:R 1:2.0 and structural alignment required)."
     )
 
     synthesis_en = (
@@ -1606,9 +1661,9 @@ def _build_multi_agent_deterministic_synthesis(
 
     # Build Khmer synthesis
     setup_str_kh = (
-        f"ផែនការជួញដូរដែលបានអនុម័ត: សកម្មភាព {live_dir} លើ {symbol} | ចំណុចចូល: ${live_entry:,.2f} | Stop Loss: ${live_sl:,.2f} | TP1: ${live_tp1:,.2f} (សមាមាត្រ R:R {live_rr}, ពិន្ទុជឿជាក់ {live_conf}%)។"
+        f"ផែនការជួញដូរដែលបានអនុម័ត: សកម្មភាព {live_dir} លើ {symbol} | ចំណុចចូល: {entry_str} | Stop Loss: {sl_str} | TP1: {tp1_str} (សមាមាត្រ R:R {live_rr}, ពិន្ទុជឿជាក់ {live_conf}%)។"
         if approved_setup
-        else f"ការសម្រេចចិត្តហានិភ័យ: HOLD (រង់ចាំ)។ មិនទាន់មាន Setup ណាដែលឆ្លងកាត់ការត្រួតពិនិត្យសុវត្ថិភាពទាំង ១៤ ភ្នាក់ងារ AI នៅឡើយទេ (ទាមទារ R:R >= 1:2.0 និងការស្របគ្នានៃរចនាសម្ព័ន្ធទីផ្សារ)។"
+        else f"ការសម្រេចចិត្តហានិភ័យ: HOLD (រង់ចាំ)។ មិនទាន់មាន Setup ណាដែលឆ្លងកាត់ការត្រួតពិនិត្យសុវត្ថិភាពទាំង {total} ភ្នាក់ងារ AI នៅឡើយទេ (ទាមទារ R:R >= 1:2.0 និងការស្របគ្នានៃរចនាសម្ព័ន្ធទីផ្សារ)។"
     )
 
     synthesis_kh = (
@@ -1756,8 +1811,8 @@ def classify_chat_intent(query: str, symbol: str = "XAUUSD") -> Tuple[str, Optio
 
     # 1. Concept / Educational definition queries
     concept_patterns = [
-        r"^(?:what is|what are|explain|define|meaning of|tell me about)\s+(?:an?\s+)?(fvg|fair value gap|smc|smart money concepts?|ict|inner circle trader|order blocks?|breaker blocks?|liquidity|bos|choch|discount zone|premium zone|risk management|risk reward ratio|rr ratio|leverage|margin|pip|lot size)\b",
-        r"^(?:តើ|ពន្យល់អំពី)?\s*(fvg|smc|ict|order block|breaker block|liquidity|bos|choch|ហានិភ័យ|risk management)\s*(?:ជាអ្វី|គឺជាអ្វី|មានន័យដូចម្តេច|ដំណើរការយ៉ាងដូចម្តេច)?$"
+        r"^(?:what is|what are|explain|define|meaning of|tell me about)\s+(?:an?\s+)?(fvg|fair value gap|smc|smart money concepts?|ict|inner circle trader|order blocks?|breaker blocks?|liquidity|bos|choch|mss|market structure shift|smt|smart money technique|silver bullet|unicorn|ote|optimal trade entry|killzone|discount zone|premium zone|risk management|risk reward ratio|rr ratio|leverage|margin|pip|lot size)\b",
+        r"^(?:តើ|ពន្យល់អំពី)?\s*(fvg|smc|ict|order block|breaker block|liquidity|bos|choch|mss|smt|silver bullet|unicorn|ote|killzone|ហានិភ័យ|risk management)\s*(?:ជាអ្វី|គឺជាអ្វី|មានន័យដូចម្តេច|ដំណើរការយ៉ាងដូចម្តេច)?$"
     ]
     for pat in concept_patterns:
         if re.search(pat, q_lower):
@@ -1800,13 +1855,21 @@ def classify_chat_intent(query: str, symbol: str = "XAUUSD") -> Tuple[str, Optio
         return "CONVERSATIONAL", "COURTESY_GRATITUDE"
 
     # 6. Check explicit Market/Trade keywords
-    tickers = {"xauusd", "gold", "btcusdt", "btc", "ethusdt", "eth", "eurusd", "gbpusd", "usdjpy", "audusd", "usdcad", "usdchf", "nzdusd", "usoil", "oil", "spx", "nasdaq", "us30", "dxy"}
+    tickers = {
+        "xauusd", "gold", "xagusd", "xag", "silver",
+        "btcusdt", "btc", "ethusdt", "eth", "solusdt", "sol", "bnbusdt", "bnb",
+        "xrpusdt", "xrp", "dogeusdt", "doge", "adausdt", "ada", "avaxusdt", "avax",
+        "linkusdt", "link", "suiusdt", "sui",
+        "eurusd", "gbpusd", "usdjpy", "eurjpy", "gbpjpy", "audusd", "usdcad", "usdchf", "nzdusd",
+        "usoil", "oil", "wti", "xti", "spx", "spx500", "nasdaq", "ndx", "us30", "dxy",
+    }
     trade_verbs = {
-        "buy", "sell", "long", "short", "entry", "sl", "tp", "target", "stop loss", "take profit",
+        "buy", "sell", "long", "short", "entry", "sl", "tp", "tp1", "tp2", "target", "stop loss", "take profit",
         "signal", "setup", "consensus", "scan", "analyze", "forecast", "trend", "pre-news", "research",
         "calendar", "catalyst", "fomc", "cpi", "nfp", "gdp", "bias", "regime", "order flow", "liquidity",
         "zones", "blocks", "risk", "audit", "limits", "server limits", "account limits",
-        "ទិញ", "លក់", "វិភាគ", "ស្កេន", "ស្រាវជ្រាវ", "សេណារីយ៉ូ", "ហានិភ័យ", "ព័ត៌មាន", "ក្រាហ្វិក"
+        "smt", "silver bullet", "unicorn", "killzone", "ote", "chart", "price", "direction", "bullish", "bearish",
+        "ទិញ", "លក់", "វិភាគ", "ស្កេន", "ស្រាវជ្រាវ", "សេណារីយ៉ូ", "ហានិភ័យ", "ព័ត៌មាន", "ក្រាហ្វិក", "ក្រាហ្វ", "តម្លៃ", "ទិសដៅ",
     }
 
     words = set(re.findall(r"[a-zA-Z0-9_\u1780-\u17FF]+", q_lower))
@@ -1929,7 +1992,8 @@ def _build_conversational_response(
     used_model = "market_assistant"
 
     # Attempt fast cloud LLM for dynamic answers if configured
-    if provider != "quant":
+    prov_norm = (provider or "auto").lower().strip()
+    if prov_norm not in {"quant", "math", "fast", "builtin", "local"}:
         llm_conv_prompt = f"""{history_context}Trader Message: {query}
 Inquiry Category: {category}
 System Role: You are ZYROX AI, an institutional Market Copilot and trading intelligence system.
@@ -1949,9 +2013,9 @@ Respond strictly in JSON:
   }}
 }}
 """
-        # Try Groq or Gemini
-        try:
-            if GROQ_API_KEY and provider in {"auto", "groq"}:
+        is_auto_conv = prov_norm in {"auto", "ensemble"}
+        if GROQ_API_KEY and (is_auto_conv or prov_norm == "groq"):
+            try:
                 resp = requests.post(
                     "https://api.groq.com/openai/v1/chat/completions",
                     headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
@@ -1977,7 +2041,11 @@ Respond strictly in JSON:
                             en_text = sa["synthesis_summary_en"]
                         used_provider = "groq"
                         used_model = "openai/gpt-oss-120b"
-            elif GEMINI_API_KEY and provider in {"auto", "gemini"} and used_provider == "zyrox_copilot":
+            except Exception as exc:
+                logger.debug("Conversational Groq notice: %s", exc)
+
+        if used_provider == "zyrox_copilot" and GEMINI_API_KEY and (is_auto_conv or prov_norm == "gemini"):
+            try:
                 resp = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}",
                     headers={"Content-Type": "application/json"},
@@ -1998,14 +2066,70 @@ Respond strictly in JSON:
                             en_text = sa["synthesis_summary_en"]
                         used_provider = "gemini"
                         used_model = "gemini-2.5-flash"
-        except Exception as exc:
-            logger.debug("Conversational cloud LLM notice: %s", exc)
+            except Exception as exc:
+                logger.debug("Conversational Gemini notice: %s", exc)
+
+        if used_provider == "zyrox_copilot" and OPENROUTER_API_KEY and (is_auto_conv or prov_norm == "openrouter"):
+            try:
+                resp = requests.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
+                    json={
+                        "model": "meta-llama/llama-3.3-70b-instruct",
+                        "messages": [
+                            {"role": "system", "content": "You are ZYROX AI, an elite institutional Market Copilot. Output JSON strictly."},
+                            {"role": "user", "content": llm_conv_prompt}
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.3,
+                        "max_tokens": 800
+                    },
+                    timeout=3.5
+                )
+                if resp.status_code == 200:
+                    parsed = _extract_json_from_response(resp.json()["choices"][0]["message"]["content"])
+                    if parsed and isinstance(parsed.get("smart_analysis"), dict):
+                        sa = parsed["smart_analysis"]
+                        if sa.get("synthesis_summary_kh"):
+                            kh_text = sa["synthesis_summary_kh"]
+                        if sa.get("synthesis_summary_en"):
+                            en_text = sa["synthesis_summary_en"]
+                        used_provider = "openrouter"
+                        used_model = "meta-llama/llama-3.3-70b-instruct"
+            except Exception as exc:
+                logger.debug("Conversational OpenRouter notice: %s", exc)
+
+        if used_provider == "zyrox_copilot" and FREELLMAPI_ENABLED and prov_norm == "freellmapi":
+            try:
+                from taikry.ai.freellmapi_client import freellmapi_client
+                fl_res = freellmapi_client.chat_completion(
+                    messages=[
+                        {"role": "system", "content": "You are ZYROX AI, an elite institutional Market Copilot. Output JSON strictly."},
+                        {"role": "user", "content": llm_conv_prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=800,
+                    response_format={"type": "json_object"},
+                    timeout=3.5
+                )
+                if fl_res.get("success"):
+                    parsed = _extract_json_from_response(fl_res.get("content", ""))
+                    if parsed and isinstance(parsed.get("smart_analysis"), dict):
+                        sa = parsed["smart_analysis"]
+                        if sa.get("synthesis_summary_kh"):
+                            kh_text = sa["synthesis_summary_kh"]
+                        if sa.get("synthesis_summary_en"):
+                            en_text = sa["synthesis_summary_en"]
+                        used_provider = "freellmapi"
+                        used_model = fl_res.get("model", "deepseek-r1")
+            except Exception as exc:
+                logger.debug("Conversational FreeLLMAPI notice: %s", exc)
 
     suggested_chips = [
-        {"label_kh": f"📊 វិភាគ {sym}", "label_en": f"📊 Analyze {sym}", "prompt": f"Analyze {sym} market structure"},
-        {"label_kh": "🔬 Pre-News Research", "label_en": "🔬 Pre-News Research", "prompt": f"Pre-news deep research report for {sym}"},
-        {"label_kh": "🏛️ SMC / ICT Structure", "label_en": "🏛️ SMC / ICT Structure", "prompt": "Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks"},
-        {"label_kh": "📷 ផ្ញើរូបភាពក្រាហ្វិក", "label_en": "📷 Upload Chart", "action": "upload_photo"}
+        {"label_kh": f"វិភាគ {sym}", "label_en": f"Analyze {sym}", "prompt": f"Analyze {sym} market structure"},
+        {"label_kh": "Pre-News Research", "label_en": "Pre-News Research", "prompt": f"Pre-news deep research report for {sym}"},
+        {"label_kh": "SMC / ICT Structure", "label_en": "SMC / ICT Structure", "prompt": "Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks"},
+        {"label_kh": "ផ្ញើរូបភាពក្រាហ្វិក", "label_en": "Upload Chart", "action": "upload_photo"}
     ]
 
     total_lat = int((time.time() - t_start) * 1000)
@@ -2048,6 +2172,146 @@ Respond strictly in JSON:
 
 
 
+def _dispatch_chat_provider_call(
+    provider_name: str,
+    sym: str,
+    tf: str,
+    llm_prompt: str,
+    metrics: Dict[str, Any],
+    timeout_sec: float,
+) -> Optional[Dict[str, Any]]:
+    """Dispatches a Copilot prompt strictly to the named cloud LLM provider."""
+    pname = (provider_name or "").lower().strip()
+    timeout_int = max(1, int(round(timeout_sec)))
+    sym_info = {"symbol": sym, "name": sym, "category": "Trading"}
+
+    if pname == "freellmapi":
+        if not FREELLMAPI_ENABLED:
+            return None
+        return call_freellmapi(sym_info, tf, metrics, timeout=timeout_int, user_prompt_override=llm_prompt)
+
+    if pname == "groq":
+        if not GROQ_API_KEY:
+            return None
+        for g_mod in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"):
+            try:
+                t0 = time.time()
+                resp = requests.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                    json={
+                        "model": g_mod,
+                        "messages": [
+                            {"role": "system", "content": LLM_SYSTEM_PROMPT},
+                            {"role": "user", "content": llm_prompt},
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.2,
+                    },
+                    timeout=timeout_sec,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    raw = data["choices"][0]["message"]["content"]
+                    parsed = _extract_json_from_response(raw)
+                    if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
+                        usage = data.get("usage") or {}
+                        parsed["_llm_meta"] = {
+                            "provider": "groq",
+                            "model": g_mod,
+                            "latency_ms": int((time.time() - t0) * 1000),
+                            "tokens_used": int(usage.get("total_tokens") or 0),
+                            "status": "SUCCESS",
+                        }
+                        return parsed
+            except Exception as exc:
+                logger.warning("Groq chat (%s) failed: %s", g_mod, exc)
+        return None
+
+    if pname == "gemini":
+        if not GEMINI_API_KEY:
+            return None
+        for m in ("gemini-3-flash-preview", "gemini-flash-latest", "gemini-pro-latest"):
+            try:
+                t0 = time.time()
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={GEMINI_API_KEY}",
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "contents": [{"role": "user", "parts": [{"text": LLM_SYSTEM_PROMPT + "\n\n" + llm_prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
+                    },
+                    timeout=timeout_sec,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    raw = data["candidates"][0]["content"]["parts"][0]["text"]
+                    parsed = _extract_json_from_response(raw)
+                    if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
+                        usage_meta = data.get("usageMetadata") or {}
+                        parsed["_llm_meta"] = {
+                            "provider": "gemini",
+                            "model": m,
+                            "latency_ms": int((time.time() - t0) * 1000),
+                            "tokens_used": int(usage_meta.get("totalTokenCount") or 0),
+                            "status": "SUCCESS",
+                        }
+                        return parsed
+            except Exception as exc:
+                logger.warning("Gemini chat (%s) failed: %s", m, exc)
+        return None
+
+    if pname == "openrouter":
+        if not OPENROUTER_API_KEY:
+            return None
+        try:
+            t0 = time.time()
+            resp = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model": "meta-llama/llama-3.3-70b-instruct",
+                    "messages": [
+                        {"role": "system", "content": LLM_SYSTEM_PROMPT},
+                        {"role": "user", "content": llm_prompt},
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.2,
+                },
+                timeout=timeout_sec,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                raw = data["choices"][0]["message"]["content"]
+                parsed = _extract_json_from_response(raw)
+                if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
+                    usage = data.get("usage") or {}
+                    parsed["_llm_meta"] = {
+                        "provider": "openrouter",
+                        "model": "meta-llama/llama-3.3-70b-instruct",
+                        "latency_ms": int((time.time() - t0) * 1000),
+                        "tokens_used": int(usage.get("total_tokens") or 0),
+                        "status": "SUCCESS",
+                    }
+                    return parsed
+        except Exception as exc:
+            logger.warning("OpenRouter chat failed: %s", exc)
+        return None
+
+    gateway_map = {
+        "claude": call_claude,
+        "openai": call_openai,
+        "deepseek": call_deepseek,
+        "anyrouter": call_anyrouter,
+        "orcarouter": call_orcarouter,
+        "manus": call_manus,
+    }
+    fn = gateway_map.get(pname)
+    if fn:
+        return fn(sym_info, tf, metrics, timeout=timeout_int, user_prompt_override=llm_prompt)
+    return None
+
+
 def chat_with_real_ai(
     query: str,
     symbol: str = "XAUUSD",
@@ -2055,21 +2319,38 @@ def chat_with_real_ai(
     provider: str = "auto",
     image_base64: Optional[str] = None,
     history: Optional[List[Dict[str, str]]] = None,
+    preferred_auto_route: Optional[str] = None,
+    progress_callback: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     Main entry point for Real AI Chat in Web UI (no simulated mock data).
     Integrates:
     - Real multimodal vision if image/photo is sent from phone or PC.
-    - Real Frontier LLMs (Groq 120B, Gemini 3 Flash, OpenRouter Llama 3.3 70B, Claude, OpenAI).
+    - Real Frontier LLMs (Groq, Gemini, OpenRouter, DeepSeek, Claude, OpenAI, AnyRouter, OrcaRouter, FreeLLMAPI, Manus).
     - Real-time verified market prices & technical SMC levels.
     - Trade decision and any measured levels must conform to configured risk rules and verified data.
     - វិភាគមើលជាភាសាខ្មែរ (Market Structure, FVG, Order Blocks, Liquidity, Trend).
     """
+    def _emit_progress(step: str, title: str, title_kh: str, status: str = "RUNNING", **extra: Any):
+        if callable(progress_callback):
+            try:
+                payload = {"step": step, "title": title, "title_kh": title_kh, "status": status}
+                payload.update(extra)
+                progress_callback(payload)
+            except Exception:
+                pass
+
     sym = (symbol or "XAUUSD").upper().replace("/", "").replace("-", "")
     tf = timeframe or "15m"
-    prov = (provider or "auto").lower()
-    if prov not in {"auto", "freellmapi", "gemini", "groq", "openrouter"}:
+    prov = (provider or "auto").lower().strip()
+    allowed_providers = {
+        "auto", "quant", "math", "fast", "builtin", "local",
+        "freellmapi", "gemini", "groq", "openrouter",
+        "deepseek", "claude", "openai", "anyrouter", "orcarouter", "manus", "ensemble",
+    }
+    if prov not in allowed_providers:
         prov = "auto"
+
     safe_history = []
     for message in (history or [])[-8:]:
         if not isinstance(message, dict):
@@ -2091,6 +2372,7 @@ def chat_with_real_ai(
     if not image_base64:
         intent, category = classify_chat_intent(query, sym)
         if intent == "CONVERSATIONAL":
+            _emit_progress("copilot", "Market Copilot", "ជំនួយការ Market Copilot", "RUNNING")
             logger.info("Handling conversational query '%s' (%s) as Market Copilot", query[:60], category)
             return _build_conversational_response(
                 query=query,
@@ -2103,6 +2385,7 @@ def chat_with_real_ai(
             )
 
     # Capture the newest verified quote and its actual provider timestamp.
+    _emit_progress("market_data", "Verifying Live Market Quote", "កំពុងផ្ទៀងផ្ទាត់តម្លៃទីផ្សារ", "RUNNING")
     price_val = None
     price_src = "UNAVAILABLE"
     price_timestamp_utc = None
@@ -2129,11 +2412,20 @@ def chat_with_real_ai(
         "symbol": sym,
         "timeframe": tf
     }
+    _emit_progress(
+        "market_data",
+        "Live Quote Checked",
+        "បានផ្ទៀងផ្ទាត់តម្លៃទីផ្សារ",
+        "COMPLETED",
+        price=price_val or 0.0,
+        source=price_src,
+    )
 
     t_start = time.time()
 
     # CASE A: Photo / Screenshot Uploaded
     if image_base64:
+        _emit_progress("vision", "Reading Chart Structure", "កំពុងអានរចនាសម្ព័ន្ធក្រាហ្វិក", "RUNNING")
         logger.info(f"Processing multimodal chart photo analysis for {sym} ({len(image_base64)} chars)")
         vision_res = call_multimodal_vision(
             image_base64=image_base64,
@@ -2146,17 +2438,33 @@ def chat_with_real_ai(
         if vision_res:
             latency = int((time.time() - t_start) * 1000)
             meta = vision_res.get("_llm_meta", {})
+            smart_out = dict(vision_res.get("smart_analysis") or {})
+            raw_vision_trade = vision_res.get("trade_execution")
+            if isinstance(raw_vision_trade, dict) and any(
+                raw_vision_trade.get(k) not in (None, "", "N/A", "LOCKED")
+                for k in ("entry_price", "stop_loss", "take_profit_1")
+            ):
+                smart_out["vision_levels_preview"] = {
+                    "action": raw_vision_trade.get("action", "HOLD"),
+                    "entry_price": raw_vision_trade.get("entry_price"),
+                    "stop_loss": raw_vision_trade.get("stop_loss"),
+                    "take_profit_1": raw_vision_trade.get("take_profit_1"),
+                    "take_profit_2": raw_vision_trade.get("take_profit_2"),
+                    "risk_reward_ratio": raw_vision_trade.get("risk_reward_ratio"),
+                    "verified_for_execution": False,
+                }
             return {
                 "status": "SUCCESS",
                 "has_photo": True,
                 "provider": meta.get("provider", "gemini"),
                 "model": meta.get("model", "gemini-3-flash-preview"),
                 "latency_ms": meta.get("latency_ms", latency),
+                "tokens_used": int(meta.get("tokens_used") or 0),
                 "symbol": sym,
                 "timeframe": tf,
                 "market_context": market_ctx,
                 "ai_status": "SUCCESS",
-                "smart_analysis": vision_res.get("smart_analysis", {}),
+                "smart_analysis": smart_out,
                 "trade_execution": {
                     "setup_status": "NO_APPROVED_SETUP",
                     "action": "HOLD",
@@ -2193,6 +2501,7 @@ def chat_with_real_ai(
         }
 
     # CASE B: refresh the deterministic consensus when the last snapshot is >10s old.
+    _emit_progress("consensus", "Running Multi-Agent Consensus", "កំពុងស្កេនភ្នាក់ងារ AI ទាំងអស់", "RUNNING")
     live_bias = "NEUTRAL"
     live_dir = "HOLD"
     live_entry = live_sl = live_tp1 = live_tp2 = None
@@ -2283,6 +2592,7 @@ def chat_with_real_ai(
         "11-agent", "11 agent", "ស្រាវជ្រាវ", "ព័ត៌មាន", "របាយការណ៍"
     ])
 
+    _emit_progress("news", "Checking Macro & Pre-News Risk", "កំពុងពិនិត្យព័ត៌មានម៉ាក្រូសេដ្ឋកិច្ច", "RUNNING")
     deep_research_data = None
     deep_research_status = "UNAVAILABLE"
     try:
@@ -2338,7 +2648,7 @@ Multi-Agent Fleet Reports ({len(all_agents)} Registered AI Agents Active):
 {all_agents_text}
 
 Perform full institutional multi-agent trade analysis and answer the trader's query:
-1. Synthesize the findings across ALL 14 AI AGENTS above (Technical Analyst, ICT/SMC Analyst, Market Regime, ML Forecast, Macro/News, Order Flow, Risk Guardian, Critic & Adversary).
+1. Synthesize the findings across ALL {len(all_agents)} AI AGENTS above (Technical Analyst, ICT/SMC Analyst, Market Regime, ML Forecast, Macro/News, Order Flow, Risk Guardian, Critic & Adversary).
 2. Answer the trader's specific question directly, citing the relevant specialist agents where appropriate.
 3. Provide deep smart causal analysis in English (synthesis_summary_en).
 4. Provide clear Natural Khmer analysis (synthesis_summary_kh / វិភាគមើលជាភាសាខ្មែរ) explaining the multi-agent consensus, evidence, and capital-protection rules.
@@ -2349,7 +2659,9 @@ Respond strictly in JSON matching the schema.
     llm_res = None
     used_provider = "groq"
     used_model = "openai/gpt-oss-120b"
+    used_tokens = 0
     llm_deadline = time.monotonic() + CHAT_LLM_TIMEOUT_SECONDS
+    is_local_quant = prov in {"quant", "math", "fast", "builtin", "local"}
 
     def _llm_timeout() -> float:
         return max(0.25, min(8.0, llm_deadline - time.monotonic()))
@@ -2357,117 +2669,92 @@ Respond strictly in JSON matching the schema.
     def _llm_time_left() -> bool:
         return llm_deadline - time.monotonic() > 0.25
 
-    # FreeLLMAPI execution if requested or available
-    if not llm_res and FREELLMAPI_ENABLED and prov in ["freellmapi", "auto"] and _llm_time_left():
-        from taikry.ai.freellmapi_client import freellmapi_client
-        if prov == "freellmapi" or (not GROQ_API_KEY and not GEMINI_API_KEY and not OPENROUTER_API_KEY):
-            try:
-                fl_res = freellmapi_client.chat_completion(
-                    messages=[
-                        {"role": "system", "content": LLM_SYSTEM_PROMPT},
-                        {"role": "user", "content": llm_prompt}
-                    ],
-                    response_format={"type": "json_object"},
-                    timeout=_llm_timeout(),
-                )
-                if fl_res.get("success"):
-                    raw = fl_res.get("content", "")
-                    parsed = _extract_json_from_response(raw)
-                    if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                        llm_res = parsed
-                        used_provider = "freellmapi"
-                        used_model = fl_res.get("model", "deepseek-r1")
-            except Exception as e:
-                logger.warning(f"FreeLLMAPI chat notice: {e}")
+    if not is_local_quant:
+        _emit_progress("llm", "Synthesizing AI Intelligence", "កំពុងសំយោគចម្លើយពី AI", "RUNNING")
+        chat_metrics = {
+            "symbol": sym,
+            "timeframe": tf,
+            "verified_price": price_val,
+            "consensus_direction": live_dir,
+            "market_bias": live_bias,
+            "trade_style": trade_style,
+            "agents_active": len(all_agents),
+        }
 
-    # Direct Groq call if auto or groq
-    if not llm_res and prov in ["groq", "auto"]:
-        if GROQ_API_KEY:
-            for g_mod in ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]:
+        if prov not in {"auto", "ensemble"}:
+            if _llm_time_left():
+                cand_res = _dispatch_chat_provider_call(
+                    prov, sym, tf, llm_prompt, chat_metrics, _llm_timeout()
+                )
+                if cand_res:
+                    llm_res = cand_res
+                    meta = cand_res.get("_llm_meta") or {}
+                    used_provider = meta.get("provider", prov)
+                    used_model = meta.get("model", prov)
+                    used_tokens = int(meta.get("tokens_used") or 0)
+        else:
+            cascade_order: List[str] = []
+            pref = (preferred_auto_route or "").lower().strip()
+            if prov == "ensemble" or pref in {"anyrouter", "ensemble"}:
+                base_candidates = [
+                    "anyrouter", "claude", "openai", "deepseek", "groq", "gemini", "openrouter", "freellmapi", "orcarouter"
+                ]
+            else:
+                base_candidates = ["groq", "gemini", "openrouter", "deepseek", "anyrouter"]
+                if FREELLMAPI_ENABLED and (
+                    pref == "freellmapi" or (not GROQ_API_KEY and not GEMINI_API_KEY and not OPENROUTER_API_KEY)
+                ):
+                    base_candidates.insert(0, "freellmapi")
+            if pref and pref not in {"auto", "ensemble", "quant", "math", "fast"}:
+                cascade_order.append(pref)
+            for c in base_candidates:
+                if c not in cascade_order:
+                    cascade_order.append(c)
+
+            for cand in cascade_order:
                 if not _llm_time_left():
                     break
-                try:
-                    t0 = time.time()
-                    resp = requests.post(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-                        json={
-                            "model": g_mod,
-                            "messages": [
-                                {"role": "system", "content": LLM_SYSTEM_PROMPT},
-                                {"role": "user", "content": llm_prompt}
-                            ],
-                            "response_format": {"type": "json_object"},
-                            "temperature": 0.2
-                        },
-                        timeout=_llm_timeout()
-                    )
-                    if resp.status_code == 200:
-                        raw = resp.json()["choices"][0]["message"]["content"]
-                        parsed = _extract_json_from_response(raw)
-                        if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                            llm_res = parsed
-                            used_provider = "groq"
-                            used_model = g_mod
-                            break
-                except Exception as e:
-                    logger.warning(f"Groq chat ({g_mod}) failed: {e}")
+                if cand == "freellmapi" and not FREELLMAPI_ENABLED:
+                    continue
+                if cand == "groq" and not GROQ_API_KEY:
+                    continue
+                if cand == "gemini" and not GEMINI_API_KEY:
+                    continue
+                if cand == "openrouter" and not OPENROUTER_API_KEY:
+                    continue
+                if cand == "deepseek" and not (DEEPSEEK_API_KEY or OPENROUTER_API_KEY):
+                    continue
+                if cand == "claude" and not (CLAUDE_API_KEY or OPENROUTER_API_KEY or ANYROUTER_API_KEY):
+                    continue
+                if cand == "openai" and not (OPENAI_API_KEY or OPENROUTER_API_KEY or ANYROUTER_API_KEY):
+                    continue
+                if cand == "anyrouter" and not ANYROUTER_API_KEY:
+                    continue
+                if cand == "orcarouter" and not ORCAROUTER_API_KEY:
+                    continue
+                if not llm_orchestrator.is_provider_available(cand):
+                    continue
 
-    # Fallback to Gemini if Groq didn't succeed or if provider is gemini
-    if not llm_res and (prov in ["gemini", "auto"]) and GEMINI_API_KEY:
-        for m in ["gemini-3-flash-preview", "gemini-flash-latest", "gemini-pro-latest"]:
-            if not _llm_time_left():
-                break
-            try:
-                t0 = time.time()
-                resp = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={GEMINI_API_KEY}",
-                    headers={"Content-Type": "application/json"},
-                    json={
-                        "contents": [{"role": "user", "parts": [{"text": LLM_SYSTEM_PROMPT + "\n\n" + llm_prompt}]}],
-                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}
-                    },
-                    timeout=_llm_timeout()
+                cand_res = _dispatch_chat_provider_call(
+                    cand, sym, tf, llm_prompt, chat_metrics, _llm_timeout()
                 )
-                if resp.status_code == 200:
-                    raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                    parsed = _extract_json_from_response(raw)
-                    if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                        llm_res = parsed
-                        used_provider = "gemini"
-                        used_model = m
-                        break
-            except Exception as e:
-                logger.warning(f"Gemini chat ({m}) failed: {e}")
-
-    # OpenRouter is used only when selected or in Auto mode.
-    if not llm_res and prov in ["openrouter", "auto"] and OPENROUTER_API_KEY and _llm_time_left():
-        try:
-            resp = requests.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
-                json={
-                    "model": "meta-llama/llama-3.3-70b-instruct",
-                    "messages": [
-                        {"role": "system", "content": LLM_SYSTEM_PROMPT},
-                        {"role": "user", "content": llm_prompt}
-                    ],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 0.2
-                },
-                timeout=_llm_timeout()
-            )
-            if resp.status_code == 200:
-                raw = resp.json()["choices"][0]["message"]["content"]
-                parsed = _extract_json_from_response(raw)
-                if parsed and ("smart_analysis" in parsed or "trade_execution" in parsed):
-                    llm_res = parsed
-                    used_provider = "openrouter"
-                    used_model = "meta-llama/llama-3.3-70b-instruct"
-        except Exception as e:
-            logger.warning(f"OpenRouter chat failed: {e}")
+                llm_orchestrator.record_provider_result(cand, bool(cand_res))
+                if cand_res:
+                    llm_res = cand_res
+                    meta = cand_res.get("_llm_meta") or {}
+                    used_provider = meta.get("provider", cand) if prov != "ensemble" else f"ensemble ({meta.get('provider', cand)})"
+                    used_model = meta.get("model", cand)
+                    used_tokens = int(meta.get("tokens_used") or 0)
+                    break
 
     total_lat = int((time.time() - t_start) * 1000)
+
+    suggested_chips = [
+        {"label_kh": f"វិភាគ {sym} ម្ដងទៀត", "label_en": f"Re-scan {sym}", "prompt": f"Analyze {sym} market structure"},
+        {"label_kh": "Pre-News Research", "label_en": "Pre-News Research", "prompt": f"Pre-news deep research report for {sym}"},
+        {"label_kh": "SMC / ICT & Silver Bullet", "label_en": "SMC / ICT & Silver Bullet", "prompt": f"Check SMC, FVG, SMT, and Silver Bullet on {sym}"},
+        {"label_kh": "ផ្ញើរូបភាពក្រាហ្វិក", "label_en": "Upload Chart", "action": "upload_photo"},
+    ]
 
     # If LLM succeeded:
     if llm_res:
@@ -2542,6 +2829,7 @@ Respond strictly in JSON matching the schema.
             "provider": used_provider,
             "model": used_model,
             "latency_ms": total_lat,
+            "tokens_used": used_tokens,
             "symbol": sym,
             "timeframe": tf,
             "market_context": market_ctx,
@@ -2561,6 +2849,7 @@ Respond strictly in JSON matching the schema.
             "evidence_sections": evidence_sections,
             "deep_research": deep_research_data,
             "deep_research_status": deep_research_status,
+            "suggested_chips": suggested_chips,
         }
 
     # Deterministic multi-agent synthesis fallback
@@ -2580,15 +2869,16 @@ Respond strictly in JSON matching the schema.
         query=query,
         deep_research=deep_research_data,
     )
-    cloud_attempted = prov != "quant"
+    cloud_attempted = not is_local_quant
     return {
         "status": "DEGRADED" if cloud_attempted else "SUCCESS",
         "ai_status": "UNAVAILABLE" if cloud_attempted else "SUCCESS",
         "ai_warning": "Cloud AI provider unavailable. Showing deterministic quantitative analysis." if cloud_attempted else None,
         "has_photo": bool(image_base64),
         "provider": "multi_agent_fleet",
-        "model": "institutional_14_agent_engine",
+        "model": f"institutional_{len(all_agents)}_agent_engine" if all_agents else "institutional_14_agent_engine",
         "latency_ms": total_lat,
+        "tokens_used": 0,
         "symbol": sym,
         "timeframe": tf,
         "market_context": market_ctx,
@@ -2657,5 +2947,6 @@ Respond strictly in JSON matching the schema.
         },
         "deep_research": deep_research_data,
         "deep_research_status": deep_research_status,
+        "suggested_chips": suggested_chips,
     }
 

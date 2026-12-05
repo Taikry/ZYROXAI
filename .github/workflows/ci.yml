@@ -33,7 +33,7 @@ jobs:
           AUTO_START_MONITORING: "false"
           ENVIRONMENT: "testing"
         run: |
-          pytest tests/test_bakong_subscription.py tests/test_payment_routes.py tests/test_payment_service.py tests/test_payment_schema.py tests/test_saas_platform.py tests/test_ui_and_receipt_e2e.py tests/test_v61_quote_safety.py tests/test_v61_auth_flows.py tests/test_v61_scheduler_and_scoring.py tests/test_v61_confluence_scoring.py tests/test_xauusd_telegram_engine.py tests/test_v622_risk_reward_gate.py tests/test_v7_plan_system_upgrades.py tests/test_v7_smart_ai_plans.py tests/test_v7_limit_order_ai.py tests/test_v7_orderbook_chart_integration.py tests/test_v7_analysis_risk_tp_ladder.py -v
+          pytest tests/test_bakong_subscription.py tests/test_payment_routes.py tests/test_payment_service.py tests/test_payment_schema.py tests/test_saas_platform.py tests/test_ui_and_receipt_e2e.py tests/test_v61_quote_safety.py tests/test_v61_auth_flows.py tests/test_v61_scheduler_and_scoring.py tests/test_v61_confluence_scoring.py tests/test_xauusd_telegram_engine.py tests/test_v622_risk_reward_gate.py tests/test_v7_plan_system_upgrades.py tests/test_v7_smart_ai_plans.py tests/test_v7_limit_order_ai.py tests/test_v7_orderbook_chart_integration.py tests/test_v7_analysis_risk_tp_ladder.py tests/test_v7_realtime_performance_analytics.py tests/test_v7_smt_silver_bullet_and_fixes.py tests/test_chat_copilot_upgrades.py -v
 
   frontend-build:
     name: Frontend Typecheck & Build (Vite)

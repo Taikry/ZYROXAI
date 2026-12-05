@@ -155,6 +155,8 @@
       smc_fvg: false,
       smc_ob: false,
       smc_sweeps: false,
+      smc_silver_bullet: false,
+      smc_smt: false,
       smc_active_only: true,
       trade_signals: true,
       orderbook_heatmap: false,
@@ -182,6 +184,8 @@
       smc_fvg: true,
       smc_ob: true,
       smc_sweeps: false,
+      smc_silver_bullet: true,
+      smc_smt: true,
       smc_active_only: true,
       trade_signals: true,
       orderbook_heatmap: true,
@@ -209,6 +213,8 @@
       smc_fvg: true,
       smc_ob: true,
       smc_sweeps: true,
+      smc_silver_bullet: true,
+      smc_smt: true,
       smc_active_only: false,
       trade_signals: true,
       orderbook_heatmap: true,
@@ -279,10 +285,48 @@
       this.sessionClockTimer = null;
       this.sessionClockContainer = null;
       this.activeTradeSignal = null;
+      this.customOverlays = {};
     }
 
     setActiveTradeSignal(signal) {
       this.activeTradeSignal = signal;
+      this.scheduleOverlayRepaint();
+    }
+
+    _escSvg(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    addCustomOverlay(config) {
+      if (!config || !config.id) return;
+      const id = String(config.id);
+      this.customOverlays[id] = {
+        id,
+        name: String(config.name || id),
+        symbol: String(config.symbol || this.currentSymbol || "").toUpperCase(),
+        overlay: config.overlay && typeof config.overlay === "object" ? config.overlay : {},
+        levels: config.levels && typeof config.levels === "object" ? config.levels : {},
+        bias: String(config.bias || config.overlay?.bias || "NEUTRAL").toUpperCase()
+      };
+      this.scheduleOverlayRepaint();
+    }
+
+    removeCustomOverlay(id) {
+      if (!id || !this.customOverlays) return;
+      const key = String(id);
+      if (Object.prototype.hasOwnProperty.call(this.customOverlays, key)) {
+        delete this.customOverlays[key];
+        this.scheduleOverlayRepaint();
+      }
+    }
+
+    clearCustomOverlays() {
+      if (!this.customOverlays || !Object.keys(this.customOverlays).length) return;
+      this.customOverlays = {};
       this.scheduleOverlayRepaint();
     }
 
@@ -2063,6 +2107,175 @@
         });
       }
 
+      // 5b. SMT DIVERGENCE & ICT SILVER BULLET OVERLAYS
+      if (this.indicatorSettings.smc_silver_bullet !== false && this.annotationsData?.silver_bullet) {
+        const sb = this.annotationsData.silver_bullet;
+        const sbTiming = sb.timing || {};
+        if (sbTiming.is_silver_bullet) {
+          const sbBadgeTxt = this._escSvg(`SILVER BULLET LIVE · ${sbTiming.active_window_name || ""} (${sbTiming.active_ny_window || ""})`);
+          const sbW = Math.min(340, Math.max(190, sbBadgeTxt.length * 5.8 + 18));
+          svgElements += `
+            <rect x="10" y="34" width="${sbW}" height="20" fill="rgba(17, 12, 34, 0.90)" stroke="#a855f7" stroke-width="1" rx="4" />
+            <text x="17" y="47" fill="#c084fc" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">${sbBadgeTxt}</text>
+          `;
+        }
+        if (sb.setup_formed && sb.displacement_fvg) {
+          const fvg = sb.displacement_fvg;
+          const yTop = priceToY(Number(fvg.top));
+          const yBot = priceToY(Number(fvg.bottom));
+          const yCe = priceToY(Number(fvg.ce_50));
+          if (yTop !== null && yBot !== null) {
+            const sbX1 = Math.max(20, Math.round(plotW * 0.58));
+            const sbX2 = Math.max(sbX1 + 60, plotW - rightDomPad);
+            const isBull = String(sb.direction || "").toUpperCase() === "BULLISH";
+            const sbCol = isBull ? "#a855f7" : "#f43f5e";
+            const sbFill = isBull ? "rgba(168, 85, 247, 0.13)" : "rgba(244, 63, 94, 0.12)";
+            const rTop = Math.min(yTop, yBot);
+            const rH = Math.max(4, Math.abs(yBot - yTop));
+            svgElements += `
+              <rect x="${sbX1}" y="${rTop}" width="${sbX2 - sbX1}" height="${rH}" fill="${sbFill}" stroke="${sbCol}" stroke-width="1.1" stroke-dasharray="4,3" rx="3" />
+            `;
+            if (yCe !== null && Number.isFinite(Number(fvg.ce_50))) {
+              const ceY = placeTagY(yCe);
+              const ceTxt = `SB C.E. 50% · ${this.formatPrice(Number(fvg.ce_50))}`;
+              const ceW = Math.min(185, Math.max(125, ceTxt.length * 5.9 + 14));
+              const ceX = Math.max(8, plotW - ceW - rightDomPad);
+              svgElements += `
+                <line x1="${sbX1}" y1="${yCe}" x2="${plotW}" y2="${yCe}" stroke="${sbCol}" stroke-width="1.35" stroke-dasharray="3,3" opacity="0.92" />
+                <rect x="${ceX}" y="${ceY - 9}" width="${ceW}" height="18" fill="rgba(17, 12, 34, 0.94)" stroke="${sbCol}" stroke-width="1" rx="4" />
+                <text x="${ceX + 7}" y="${ceY + 3.5}" fill="${sbCol}" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">${ceTxt}</text>
+              `;
+            }
+          }
+        }
+      }
+
+      if (this.indicatorSettings.smc_smt !== false && this.annotationsData?.smt_divergence?.detected) {
+        const smt = this.annotationsData.smt_divergence;
+        const ov = smt.chart_overlay || {};
+        if (ov.swing1_ts && ov.swing2_ts && Number.isFinite(Number(ov.swing1_price)) && Number.isFinite(Number(ov.swing2_price))) {
+          const sx1 = timeToX(ov.swing1_ts);
+          const sx2 = timeToX(ov.swing2_ts);
+          const sy1 = priceToY(Number(ov.swing1_price));
+          const sy2 = priceToY(Number(ov.swing2_price));
+          if (sx1 !== null && sx2 !== null && sy1 !== null && sy2 !== null) {
+            const isBull = String(smt.direction || "").toUpperCase() === "BULLISH";
+            const smtCol = isBull ? "#06b6d4" : "#fb7185";
+            const smtTxt = this._escSvg(`${smt.direction} SMT vs ${smt.peer_symbol || ov.peer || "PEER"}`);
+            const lblX = Math.max(8, Math.min(plotW - 180, sx2 - 75));
+            const lblY = isBull ? Math.min(paneHeight - 24, sy2 + 8) : Math.max(12, sy2 - 22);
+            svgElements += `
+              <line x1="${sx1}" y1="${sy1}" x2="${sx2}" y2="${sy2}" stroke="${smtCol}" stroke-width="2" stroke-dasharray="5,3" opacity="0.95" />
+              <circle cx="${sx1}" cy="${sy1}" r="4" fill="${smtCol}" stroke="#0b0f19" stroke-width="1.2" />
+              <circle cx="${sx2}" cy="${sy2}" r="4.5" fill="${smtCol}" stroke="#ffffff" stroke-width="1.2" />
+              <rect x="${lblX}" y="${lblY}" width="168" height="17" fill="rgba(8, 13, 24, 0.94)" stroke="${smtCol}" stroke-width="1" rx="4" />
+              <text x="${lblX + 6}" y="${lblY + 11.5}" fill="${smtCol}" font-size="8.5" font-family="'JetBrains Mono', monospace" font-weight="700">${smtTxt}</text>
+            `;
+          }
+        }
+      }
+
+      // 8. V6 CUSTOM CONCEPT OVERLAYS (User-Toggled Concept Inspector Zones & Levels)
+      if (this.customOverlays && Object.keys(this.customOverlays).length > 0) {
+        const curSym = String(this.currentSymbol || "").toUpperCase();
+        let bannerRow = 0;
+
+        Object.values(this.customOverlays).forEach((entry) => {
+          if (!entry || (entry.symbol && curSym && entry.symbol !== curSym)) return;
+          const ov = entry.overlay || {};
+          const lv = entry.levels || {};
+          const bias = String(entry.bias || ov.bias || "NEUTRAL").toUpperCase();
+          const color = bias.includes("BULL")
+            ? "#22d3ee"
+            : (bias.includes("BEAR") ? "#fb7185" : "#fbbf24");
+          const fill = bias.includes("BULL")
+            ? "rgba(34, 211, 238, 0.11)"
+            : (bias.includes("BEAR") ? "rgba(251, 113, 133, 0.11)" : "rgba(251, 191, 36, 0.10)");
+          const pillBg = "rgba(8, 13, 24, 0.92)";
+          const safeName = this._escSvg(entry.name || entry.id);
+
+          const drawHorizTag = (priceVal, lineColor, labelText, dashed = "4,3") => {
+            const p = Number(priceVal);
+            if (!Number.isFinite(p) || p <= 0) return false;
+            const rawY = priceToY(p);
+            if (rawY === null || rawY < -10 || rawY > paneHeight + 10) return false;
+            const tagY = placeTagY(rawY);
+            const txt = `${this._escSvg(labelText)} · ${this.formatPrice(p)}`;
+            const tagW = Math.min(220, Math.max(120, txt.length * 5.9 + 14));
+            const tagX = Math.max(8, plotW - tagW - rightDomPad);
+            svgElements += `
+              <line x1="0" y1="${rawY}" x2="${plotW}" y2="${rawY}" stroke="${lineColor}" stroke-width="1.35" stroke-dasharray="${dashed}" opacity="0.9" />
+              <rect x="${tagX}" y="${tagY - 9}" width="${tagW}" height="18" fill="${pillBg}" stroke="${lineColor}" stroke-width="1" rx="4" />
+              <text x="${tagX + 7}" y="${tagY + 3.5}" fill="${lineColor}" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">${txt}</text>
+            `;
+            return true;
+          };
+
+          // A. Session multi-levels (DO, PDH, PDL)
+          if (ov.type === "session_levels") {
+            drawHorizTag(ov.do ?? lv.do, "#fbbf24", `${safeName} DO`, "6,4");
+            drawHorizTag(ov.pdh ?? lv.pdh, "#22d3ee", `${safeName} PDH`, "3,3");
+            drawHorizTag(ov.pdl ?? lv.pdl, "#fb7185", `${safeName} PDL`, "3,3");
+            return;
+          }
+
+          // B. Box / Range Overlays (top/bottom or high/low)
+          const hi = Number(ov.top ?? ov.high ?? lv.top ?? lv.high);
+          const lo = Number(ov.bottom ?? ov.low ?? lv.bottom ?? lv.low);
+          if (Number.isFinite(hi) && Number.isFinite(lo) && hi > 0 && lo > 0 && hi !== lo) {
+            const topPx = priceToY(Math.max(hi, lo));
+            const botPx = priceToY(Math.min(hi, lo));
+            if (topPx !== null && botPx !== null) {
+              const boxX = Math.max(12, Math.round(plotW * 0.45));
+              const boxW = Math.max(70, plotW - boxX - rightDomPad);
+              const boxH = Math.max(4, Math.abs(botPx - topPx));
+              const boxY = Math.min(topPx, botPx);
+              svgElements += `
+                <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" fill="${fill}" stroke="${color}" stroke-width="1.2" stroke-dasharray="4,3" rx="3" />
+                <text x="${boxX + 6}" y="${Math.max(12, boxY + 12)}" fill="${color}" font-size="9" font-family="'JetBrains Mono', monospace" font-weight="700">${safeName} (${this.formatPrice(Math.max(hi, lo))} - ${this.formatPrice(Math.min(hi, lo))})</text>
+              `;
+              return;
+            }
+          }
+
+          // C. SMT Swing Divergence Line Overlay (two timestamp/price anchors if available)
+          if (ov.swing1_ts && ov.swing2_ts && Number.isFinite(Number(ov.swing1_price)) && Number.isFinite(Number(ov.swing2_price))) {
+            const x1 = timeToX(ov.swing1_ts);
+            const x2 = timeToX(ov.swing2_ts);
+            const y1 = priceToY(Number(ov.swing1_price));
+            const y2 = priceToY(Number(ov.swing2_price));
+            if (x1 !== null && x2 !== null && y1 !== null && y2 !== null) {
+              svgElements += `
+                <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="2" stroke-dasharray="5,3" opacity="0.95" />
+                <circle cx="${x1}" cy="${y1}" r="4" fill="${color}" stroke="#0b0f19" stroke-width="1.2" />
+                <circle cx="${x2}" cy="${y2}" r="4.5" fill="${color}" stroke="#ffffff" stroke-width="1.2" />
+                <rect x="${Math.min(plotW - 170, Math.max(8, x2 - 70))}" y="${Math.max(12, y2 - 22)}" width="155" height="17" fill="${pillBg}" stroke="${color}" stroke-width="1" rx="4" />
+                <text x="${Math.min(plotW - 163, Math.max(14, x2 - 63))}" y="${Math.max(23, y2 - 11)}" fill="${color}" font-size="8.5" font-family="'JetBrains Mono', monospace" font-weight="700">${safeName}${ov.peer ? ` (${this._escSvg(ov.peer)})` : ""}</text>
+              `;
+              return;
+            }
+          }
+
+          // D. Single-price horizontal level / marker
+          const singlePrice = ov.price ?? ov.invalidation ?? lv.price ?? lv.level ?? lv.ce_50 ?? lv.entry;
+          const lbl = ov.label ? `${safeName} · ${ov.label}` : safeName;
+          if (drawHorizTag(singlePrice, color, lbl, "4,4")) {
+            return;
+          }
+
+          // E. Informational concept banner fallback (when concept has no coordinate price)
+          const statusText = this._escSvg(ov.status || ov.phase || bias || "ACTIVE");
+          const bannerTxt = `${safeName}: ${statusText}`;
+          const bW = Math.min(270, Math.max(145, bannerTxt.length * 6.0 + 18));
+          const bY = 58 + (bannerRow * 24);
+          bannerRow += 1;
+          svgElements += `
+            <rect x="10" y="${bY}" width="${bW}" height="20" fill="${pillBg}" stroke="${color}" stroke-width="1" rx="4" />
+            <text x="17" y="${bY + 13}" fill="${color}" font-size="9.5" font-family="'Inter', sans-serif" font-weight="700">${bannerTxt}</text>
+          `;
+        });
+      }
+
       this.overlaySvg.innerHTML = svgElements;
     }
 
@@ -2298,7 +2511,7 @@
     }
 
     hasActiveSmcOverlays() {
-      const smcKeys = ["smc_bos", "smc_choch", "smc_fvg", "smc_ob", "smc_sweeps", "trade_signals"];
+      const smcKeys = ["smc_bos", "smc_choch", "smc_fvg", "smc_ob", "smc_sweeps", "smc_silver_bullet", "smc_smt", "trade_signals"];
       return smcKeys.some(key => this.indicatorSettings[key] === true);
     }
 
@@ -2524,6 +2737,8 @@
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-fvg" ${this.indicatorSettings.smc_fvg ? 'checked' : ''}> Fair Value Gaps (Bullish & Bearish FVG)</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-ob" ${this.indicatorSettings.smc_ob ? 'checked' : ''}> Institutional Order Blocks (OB)</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-sweeps" ${this.indicatorSettings.smc_sweeps ? 'checked' : ''}> Liquidity Sweeps (BSL / SSL Traps)</label>
+              <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-sb" ${this.indicatorSettings.smc_silver_bullet !== false ? 'checked' : ''}> ICT Silver Bullet Windows &amp; FVG C.E.</label>
+              <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-smt" ${this.indicatorSettings.smc_smt !== false ? 'checked' : ''}> Multi-Asset SMT Divergence</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-trades" ${this.indicatorSettings.trade_signals ? 'checked' : ''}> AI Signal Markers (Entry / SL / TP Lines)</label>
               <label class="ind-checkbox-item"><input type="checkbox" id="smc-chk-active-only" ${this.indicatorSettings.smc_active_only !== false ? 'checked' : ''}> Active Unmitigated Only (Clean View)</label>
             </div>
@@ -2544,6 +2759,8 @@
       this.indicatorSettings.smc_fvg = document.getElementById("smc-chk-fvg")?.checked || false;
       this.indicatorSettings.smc_ob = document.getElementById("smc-chk-ob")?.checked || false;
       this.indicatorSettings.smc_sweeps = document.getElementById("smc-chk-sweeps")?.checked || false;
+      this.indicatorSettings.smc_silver_bullet = document.getElementById("smc-chk-sb")?.checked ?? true;
+      this.indicatorSettings.smc_smt = document.getElementById("smc-chk-smt")?.checked ?? true;
       this.indicatorSettings.trade_signals = document.getElementById("smc-chk-trades")?.checked || false;
       this.indicatorSettings.smc_active_only = document.getElementById("smc-chk-active-only")?.checked ?? true;
 

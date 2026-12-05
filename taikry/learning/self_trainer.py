@@ -13,7 +13,9 @@ from typing import Dict, Any, List, Optional
 from taikry.database.session import SessionLocal
 from taikry.database.models import (
     AgentLearningModel,
-    XAUUSDTelegramSignalModel
+    AgentOpinion,
+    SignalLifecycleModel,
+    XAUUSDTelegramSignalModel,
 )
 
 logger = logging.getLogger("taikry.learning.self_trainer")
@@ -132,13 +134,70 @@ class AgentSelfTrainer:
             db.close()
         return DEFAULT_WEIGHTS.copy()
 
+    def _grade_opinion_dict(
+        self,
+        stats: Dict[str, Dict[str, Any]],
+        opinions: Dict[str, Any],
+        trade_dir: str,
+        is_win: bool,
+    ) -> None:
+        """Grades each agent's directional prediction against a verified WIN/LOSS signal outcome."""
+        if not isinstance(opinions, dict):
+            return
+        for aid in stats.keys():
+            agent_op = opinions.get(aid)
+            if not isinstance(agent_op, dict):
+                continue
+            bias = str(agent_op.get("bias", "NEUTRAL")).upper()
+            if bias not in {"BULLISH", "BUY", "LONG", "BEARISH", "SELL", "SHORT"}:
+                if is_win or ("WAIT" not in bias and "REJECT" not in bias):
+                    continue
+            try:
+                confidence_raw = float(agent_op.get("confidence"))
+            except (TypeError, ValueError):
+                confidence_raw = None
+            conf = confidence_raw / 100.0 if confidence_raw is not None and 0 <= confidence_raw <= 100 else None
+
+            is_aligned_buy = ("BULLISH" in bias or "BUY" in bias or "LONG" in bias)
+            is_aligned_sell = ("BEARISH" in bias or "SELL" in bias or "SHORT" in bias)
+
+            if is_win:
+                if (trade_dir == "BUY" and is_aligned_buy) or (trade_dir == "SELL" and is_aligned_sell):
+                    stats[aid]["win_count"] += 1
+                    if conf is not None:
+                        stats[aid]["brier_sq_errors"].append((1.0 - conf) ** 2)
+                    stats[aid]["recent_outcomes"].append(1)
+                elif (trade_dir == "BUY" and is_aligned_sell) or (trade_dir == "SELL" and is_aligned_buy):
+                    stats[aid]["loss_count"] += 1
+                    if conf is not None:
+                        stats[aid]["brier_sq_errors"].append((0.0 - conf) ** 2)
+                    stats[aid]["recent_outcomes"].append(0)
+                else:
+                    continue
+            else:
+                if (trade_dir == "BUY" and is_aligned_buy) or (trade_dir == "SELL" and is_aligned_sell):
+                    stats[aid]["loss_count"] += 1
+                    if conf is not None:
+                        stats[aid]["brier_sq_errors"].append((0.0 - conf) ** 2)
+                    stats[aid]["recent_outcomes"].append(0)
+                elif (trade_dir == "BUY" and is_aligned_sell) or (trade_dir == "SELL" and is_aligned_buy) or ("WAIT" in bias or "REJECT" in bias):
+                    stats[aid]["win_count"] += 1
+                    if conf is not None:
+                        stats[aid]["brier_sq_errors"].append((1.0 - conf) ** 2)
+                    stats[aid]["recent_outcomes"].append(1)
+                else:
+                    continue
+
+            stats[aid]["total_evaluations"] += 1
+
     def evaluate_empirical_contributions(self, symbol: str = "XAUUSD") -> Dict[str, Dict[str, Any]]:
         """
-        Scans resolved XAUUSD signal outcomes from persistent SQLite database.
-        Extracts each individual agent's prediction at signal creation time and
-        evaluates empirical correctness, win/loss record, and Brier quadratic error.
+        Scans resolved signal outcomes (XAUUSDTelegramSignalModel and multi-asset SignalLifecycleModel
+        matched with real AgentOpinion records) from persistent SQLite/PostgreSQL storage.
+        Evaluates each agent's empirical correctness, win/loss record, and Brier quadratic error.
         """
         db = SessionLocal()
+        clean_sym = symbol.upper()
         stats = {
             aid: {
                 "win_count": 0,
@@ -154,63 +213,73 @@ class AgentSelfTrainer:
         try:
             # 1. Evaluate dedicated XAUUSD Telegram signals with resolved outcomes
             resolved_xau = db.query(XAUUSDTelegramSignalModel).filter(
-                XAUUSDTelegramSignalModel.canonical_symbol == symbol.upper(),
+                XAUUSDTelegramSignalModel.canonical_symbol == clean_sym,
                 XAUUSDTelegramSignalModel.outcome.in_(["WIN", "LOSS"])
             ).order_by(XAUUSDTelegramSignalModel.created_at.asc()).all()
 
+            seen_timestamps: List[datetime.datetime] = []
             for sig in resolved_xau:
-                trade_dir = sig.direction.upper()  # BUY or SELL
-                is_win = (sig.outcome == "WIN")
-                opinions = sig.agent_opinions or {}
+                if sig.created_at:
+                    seen_timestamps.append(sig.created_at)
+                self._grade_opinion_dict(
+                    stats,
+                    sig.agent_opinions or {},
+                    sig.direction.upper(),
+                    sig.outcome == "WIN",
+                )
 
-                for aid in stats.keys():
-                    agent_op = opinions.get(aid)
-                    if not isinstance(agent_op, dict):
-                        continue
-                    bias = str(agent_op.get("bias", "NEUTRAL")).upper()
-                    if bias not in {"BULLISH", "BUY", "LONG", "BEARISH", "SELL", "SHORT"}:
-                        continue
-                    try:
-                        confidence_raw = float(agent_op.get("confidence"))
-                    except (TypeError, ValueError):
-                        confidence_raw = None
-                    conf = confidence_raw / 100.0 if confidence_raw is not None and 0 <= confidence_raw <= 100 else None
+            # 2. Evaluate resolved multi-asset SignalLifecycleModel records when real AgentOpinions exist
+            resolved_lc = db.query(SignalLifecycleModel).filter(
+                SignalLifecycleModel.symbol == clean_sym,
+                SignalLifecycleModel.current_state.in_(["TARGET_HIT", "STOP_HIT"]),
+            ).order_by(SignalLifecycleModel.created_at.asc()).all()
 
-                    is_aligned_buy = ("BULLISH" in bias or "BUY" in bias)
-                    is_aligned_sell = ("BEARISH" in bias or "SELL" in bias)
+            agent_aliases = {
+                "technical": "technical_analyst",
+                "technical_analyst": "technical_analyst",
+                "ict_smc": "ict_smc_analyst",
+                "ict_smc_analyst": "ict_smc_analyst",
+                "macro": "macro_analyst",
+                "macro_analyst": "macro_analyst",
+                "orderflow": "orderflow_sentiment_analyst",
+                "orderflow_sentiment": "orderflow_sentiment_analyst",
+                "orderflow_sentiment_analyst": "orderflow_sentiment_analyst",
+                "fractal": "fractal_mtf_analyst",
+                "fractal_mtf": "fractal_mtf_analyst",
+                "fractal_mtf_analyst": "fractal_mtf_analyst",
+                "risk": "risk_validator",
+                "risk_validator": "risk_validator",
+            }
 
-                    if is_win:
-                        # Trade was successful
-                        if (trade_dir == "BUY" and is_aligned_buy) or (trade_dir == "SELL" and is_aligned_sell):
-                            stats[aid]["win_count"] += 1
-                            if conf is not None:
-                                stats[aid]["brier_sq_errors"].append((1.0 - conf) ** 2)
-                            stats[aid]["recent_outcomes"].append(1)
-                        elif (trade_dir == "BUY" and is_aligned_sell) or (trade_dir == "SELL" and is_aligned_buy):
-                            stats[aid]["loss_count"] += 1
-                            if conf is not None:
-                                stats[aid]["brier_sq_errors"].append((0.0 - conf) ** 2)
-                            stats[aid]["recent_outcomes"].append(0)
-                        else:
-                            continue
-                    else:
-                        # Trade hit Stop Loss
-                        if (trade_dir == "BUY" and is_aligned_buy) or (trade_dir == "SELL" and is_aligned_sell):
-                            # Agent advocated losing trade
-                            stats[aid]["loss_count"] += 1
-                            if conf is not None:
-                                stats[aid]["brier_sq_errors"].append((0.0 - conf) ** 2)
-                            stats[aid]["recent_outcomes"].append(0)
-                        elif (trade_dir == "BUY" and is_aligned_sell) or (trade_dir == "SELL" and is_aligned_buy) or ("WAIT" in bias or "REJECT" in bias):
-                            # Agent opposed or warned against losing trade
-                            stats[aid]["win_count"] += 1
-                            if conf is not None:
-                                stats[aid]["brier_sq_errors"].append((1.0 - conf) ** 2)
-                            stats[aid]["recent_outcomes"].append(1)
-                        else:
-                            continue
-
-                    stats[aid]["total_evaluations"] += 1
+            for lc in resolved_lc:
+                if not lc.created_at:
+                    continue
+                if any(abs((lc.created_at - ts).total_seconds()) <= 10.0 for ts in seen_timestamps):
+                    continue
+                window_start = lc.created_at - datetime.timedelta(seconds=120)
+                window_end = lc.created_at + datetime.timedelta(seconds=120)
+                ops_rows = db.query(AgentOpinion).filter(
+                    AgentOpinion.symbol == clean_sym,
+                    AgentOpinion.timestamp_utc >= window_start,
+                    AgentOpinion.timestamp_utc <= window_end,
+                ).all()
+                if not ops_rows:
+                    continue
+                opinions_map: Dict[str, Dict[str, Any]] = {}
+                for op in ops_rows:
+                    mapped_aid = agent_aliases.get(str(op.agent_id or "").lower())
+                    if mapped_aid and mapped_aid in stats:
+                        opinions_map[mapped_aid] = {
+                            "bias": op.bias,
+                            "confidence": op.confidence,
+                        }
+                if opinions_map:
+                    self._grade_opinion_dict(
+                        stats,
+                        opinions_map,
+                        lc.direction.upper(),
+                        lc.current_state == "TARGET_HIT",
+                    )
 
             return stats
         finally:

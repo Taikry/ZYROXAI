@@ -21,6 +21,7 @@ from taikry.agents import consensus_engine as consensus_module
 from taikry.agents.consensus_engine import AIConsensusEngine
 from taikry.agents.execution_simulation_agent import execution_simulation_agent
 from taikry.agents.registry import agent_registry
+from taikry.agents import risk_validator as risk_validator_module
 from taikry.agents.risk_validator import risk_validator_agent
 from taikry.config import RISK_PROFILES, TP1_RISK_REWARD_RATIO, TP2_RISK_REWARD_RATIO, TP3_RISK_REWARD_RATIO
 from taikry.database.models import PaperTrade
@@ -60,8 +61,19 @@ def ensure_db():
     init_db()
 
 
-def test_risk_validator_builds_1_2_3_ladder_without_spread_drift():
+def test_risk_validator_builds_1_2_3_ladder_without_spread_drift(monkeypatch):
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    monkeypatch.setattr(risk_validator_module, "is_market_open", lambda _s: (True, "OPEN"))
+    monkeypatch.setattr(
+        risk_validator_module,
+        "check_data_freshness",
+        lambda *_args, **_kwargs: {"fresh": True, "status": "LIVE_FRESH", "age_minutes": 0.1},
+    )
+    monkeypatch.setattr(
+        risk_validator_module.economic_calendar_provider,
+        "check_news_blackout",
+        lambda *_args, **_kwargs: {"is_blackout": False, "status": "CLEAR"},
+    )
     # Midpoint technical levels before Bid/Ask spread offset previously drifted R:R from 2.0 to 1.97 and self-rejected.
     agent1_buy = {
         "bias": "BULLISH",
@@ -86,6 +98,7 @@ def test_risk_validator_builds_1_2_3_ladder_without_spread_drift():
         agent1_report=agent1_buy,
         agent2_report=agent2_buy,
         agent3_report=agent3_ok,
+        open_positions_count=0,
         bid_price=2699.80,
         ask_price=2700.20,
         spread_price=0.40,
@@ -118,6 +131,7 @@ def test_risk_validator_builds_1_2_3_ladder_without_spread_drift():
         agent1_report=agent1_sell,
         agent2_report={"bias": "BEARISH", "confidence": 80, "key_price_zones": {}},
         agent3_report={"bias": "BEARISH", "news_blackout": {"is_blackout": False, "status": "CLEAR"}},
+        open_positions_count=0,
         bid_price=2699.80,
         ask_price=2700.20,
         spread_price=0.40,
@@ -138,6 +152,7 @@ def test_risk_validator_builds_1_2_3_ladder_without_spread_drift():
         agent1_report=agent1_buy,
         agent2_report=agent2_buy,
         agent3_report=agent3_ok,
+        open_positions_count=0,
         candidate_levels={"stop_loss": 2690.0, "take_profit_1": 2705.0},
     )
     assert bad_res["decision"] == "REJECT"
@@ -273,6 +288,13 @@ def test_consensus_engine_approves_with_tp_1_2_3_ladder_on_balanced_and_aggressi
     monkeypatch.setattr(consensus_module, "get_llm_status", lambda: {"status": "NOT_PROBED"})
     from taikry.data.economic_calendar import economic_calendar_provider
     monkeypatch.setattr(economic_calendar_provider, "check_news_blackout", lambda *_args, **_kwargs: {"is_blackout": False, "status": "CLEAR"})
+    monkeypatch.setattr(consensus_module, "is_market_open", lambda _s: (True, "OPEN"), raising=False)
+    monkeypatch.setattr(risk_validator_module, "is_market_open", lambda _s: (True, "OPEN"))
+    monkeypatch.setattr(
+        risk_validator_module,
+        "check_data_freshness",
+        lambda *_args, **_kwargs: {"fresh": True, "status": "LIVE_FRESH", "age_minutes": 0.1},
+    )
 
     class PassthroughAdapter:
         def __init__(self, agent_id, fn_or_dict):
@@ -295,7 +317,9 @@ def test_consensus_engine_approves_with_tp_1_2_3_ladder_on_balanced_and_aggressi
         "quantitative_research_agent": {"bias": "LONG", "mean_reversion_probability": 71, "evidence": []},
         "ml_forecast_agent": {"predicted_direction": "BULLISH", "confidence": 71, "evidence": []},
         "concept_recommender": {"status": "CONCEPT_QUALIFIED", "top_concept": {"concept_id": "test"}, "evidence": []},
-        "risk_validator": risk_validator_agent.validate,
+        "risk_validator": lambda *a, **kw: risk_validator_agent.validate(
+            *a, **({**kw, "open_positions_count": 0} if len(a) < 9 else kw)
+        ),
         "counter_analysis_agent": {"critique_stance": "CHALLENGE_CLEARED", "fragility_score": 18},
         "portfolio_analysis_agent": {"is_approved": True, "projected_risk_pct": 0.5},
         "execution_simulation_agent": execution_simulation_agent.simulate_execution,

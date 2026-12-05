@@ -221,6 +221,12 @@ def get_best_setup(
     except Exception:
         db.rollback()
 
+    try:
+        from taikry.trading.lifecycle import signal_lifecycle_manager
+        signal_lifecycle_manager.record_analysis_signal(setup.model_dump(), source_label="V6_BEST_SETUP")
+    except Exception:
+        pass
+
     return setup
 
 

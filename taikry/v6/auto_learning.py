@@ -14,6 +14,7 @@ Never modifies or increases user risk limits automatically.
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
@@ -43,9 +44,58 @@ class StrategyPerformanceRecord(BaseModel):
 class AutoLearningEngine:
     """Governs strategy performance metrics and shadow mode promotion."""
 
+    _DB_KEY = "v6_auto_learning_records_v1"
+
     def __init__(self):
-        # In-memory performance cache (backed by database models in Module 19)
+        # Persistent DB-backed performance ledger with fast in-memory cache
         self._records: Dict[str, StrategyPerformanceRecord] = {}
+        self._loaded_from_db: bool = False
+
+    def _ensure_loaded(self) -> None:
+        if self._loaded_from_db:
+            return
+        self._loaded_from_db = True
+        try:
+            from taikry.database.session import SessionLocal
+            from taikry.database.models import SystemSetting
+            db = SessionLocal()
+            try:
+                row = db.query(SystemSetting).filter(SystemSetting.key == self._DB_KEY).first()
+                if row and row.value:
+                    payload = json.loads(row.value)
+                    if isinstance(payload, dict):
+                        for k, v in payload.items():
+                            if isinstance(v, dict):
+                                self._records[k] = StrategyPerformanceRecord(**v)
+            finally:
+                db.close()
+        except Exception as exc:
+            logger.debug("V6 auto-learning DB hydrate skipped: %s", exc)
+
+    def _persist_to_db(self) -> None:
+        try:
+            from taikry.database.session import SessionLocal
+            from taikry.database.models import SystemSetting
+            db = SessionLocal()
+            try:
+                serialized = json.dumps({k: v.model_dump() for k, v in self._records.items()})
+                row = db.query(SystemSetting).filter(SystemSetting.key == self._DB_KEY).first()
+                if row:
+                    row.value = serialized
+                    row.updated_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+                else:
+                    row = SystemSetting(
+                        key=self._DB_KEY,
+                        value=serialized,
+                        is_secret=False,
+                        description="Persistent V6 Auto-Learning Strategy Performance Records",
+                    )
+                    db.add(row)
+                db.commit()
+            finally:
+                db.close()
+        except Exception as exc:
+            logger.debug("V6 auto-learning DB persist skipped: %s", exc)
 
     def record_outcome(
         self,
@@ -59,6 +109,7 @@ class AutoLearningEngine:
         mode: str = "DEMO"
     ) -> StrategyPerformanceRecord:
         """Records a verified trade outcome and updates performance statistics."""
+        self._ensure_loaded()
         key = f"{mode}:{strategy_id}:{concept_id}:{symbol}:{timeframe}:{regime}"
         now_str = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -92,10 +143,12 @@ class AutoLearningEngine:
                 rec.is_promoted = True
                 logger.info(f"Strategy {strategy_id} passed shadow mode verification and qualified for promotion.")
 
+        self._persist_to_db()
         return rec
 
     def get_performance_summary(self, strategy_id: str, mode: str = "DEMO") -> Dict[str, Any]:
         """Returns verified performance metrics for a strategy."""
+        self._ensure_loaded()
         matching = [r for r in self._records.values() if r.strategy_id == strategy_id and r.mode == mode]
         if not matching:
             return {

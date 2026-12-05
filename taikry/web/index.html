@@ -869,8 +869,8 @@
                   </div>
                   <div class="v6-strat-banner">
                     <div class="v6-strat-label">BEST STRATEGY & CONCEPT</div>
-                    <div class="v6-strat-name" id="v6-strat-name">Institutional Trend Pullback</div>
-                    <div class="v6-concept-sub" id="v6-concept-sub">Category A: Market Structure · Bullish HH/HL</div>
+                    <div class="v6-strat-name" id="v6-strat-name">Ready to Scan</div>
+                    <div class="v6-concept-sub" id="v6-concept-sub">Run Best Setup V6 to detect institutional confluences.</div>
                   </div>
                   <!-- Execution Levels: Entry, SL, R:R -->
                   <div class="v6-execution-grid">
@@ -886,7 +886,7 @@
                     </div>
                     <div class="v6-target-box v6-rr-box">
                       <div class="v6-target-lbl">RISK : REWARD</div>
-                      <div class="v6-target-val text-gold" id="v6-rr-val">1:2.0</div>
+                      <div class="v6-target-val text-gold" id="v6-rr-val">--</div>
                       <div class="v6-target-r" id="v6-inval-type">Invalidation</div>
                     </div>
                   </div>
@@ -1476,7 +1476,10 @@
               <img class="ai-chat-brand-icon" src="assets/brand/zyrox-logo-icon.svg" alt="" aria-hidden="true" width="30" height="30">
               <span><b>ZYROX <em>AI</em></b><small>MARKET COPILOT</small></span>
             </div>
-            <span class="ai-chat-brand-status"><i></i> LIVE</span>
+            <div class="ai-chat-brand-actions">
+              <button type="button" class="btn-chat-clear" id="btn-chat-clear" onclick="clearChatHistory()" title="New Chat / Clear History" aria-label="New Chat">New Chat</button>
+              <span class="ai-chat-brand-status"><i></i> LIVE</span>
+            </div>
           </div>
           <div class="ai-chat-brand-caption">MULTI-AGENT INTELLIGENCE <span>·</span> LIVE MARKET CONTEXT</div>
           <div class="ai-tabs-row">
@@ -1490,11 +1493,17 @@
           <!-- Provider selector; actual reachability is only known after a provider call. -->
           <div class="ai-context-indicator">
             <span class="ai-ctx-label">CLOUD LLM</span>
-            <select id="ai-chat-provider-select" class="ai-provider-select" title="Choose a configured cloud LLM provider">
-              <option value="auto">Auto (configured providers)</option>
+            <select id="ai-chat-provider-select" class="ai-provider-select" onchange="onChatProviderChange(this.value)" title="Choose a configured cloud LLM provider">
+              <option value="auto">Auto (tier &amp; configured)</option>
+              <option value="freellmapi">FreeLLMAPI (Free Fleet)</option>
               <option value="gemini">Google Gemini</option>
               <option value="groq">Groq Cloud</option>
               <option value="openrouter">OpenRouter</option>
+              <option value="deepseek">DeepSeek R1 / V3</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="openai">OpenAI GPT-4o / o3</option>
+              <option value="anyrouter">AnyRouter Gateway</option>
+              <option value="ensemble">Multi-Model Ensemble</option>
             </select>
             <span class="ai-ctx-status" id="ai-chat-provider-status">Checking configuration…</span>
           </div>
@@ -1524,6 +1533,7 @@
             <button class="chat-chip" onclick="sendQuickPrompt('វិភាគមើលក្រាហ្វិកនេះ និងរក Entry, SL, TP')"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5h14M5 13V8m5 5V4m5 9V6"/><path d="m3.5 6 3-2 3 1.5 5-3"/></svg><span data-en="Analyze Chart" data-kh="វិភាគក្រាហ្វិក">Analyze Chart</span></button>
             <button class="chat-chip" onclick="sendQuickPrompt('Review consensus of all 14 AI agents for ' + (currentSymbol || 'XAUUSD'))"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2.5"/></svg><span>All Agents</span></button>
             <button class="chat-chip" onclick="sendQuickPrompt('Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks')"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 10h12M10 4v12"/></svg><span>SMC / ICT</span></button>
+            <button class="chat-chip" onclick="sendQuickPrompt('Check SMT Divergence and ICT Silver Bullet setup for ' + (currentSymbol || 'XAUUSD'))"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14l4-4 3 3 5-6"/><path d="M13 7h3v3"/></svg><span>SMT &amp; Silver Bullet</span></button>
             <button class="chat-chip" onclick="triggerPhotoUpload()"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="3"/></svg><span data-en="Upload Chart" data-kh="ផ្ញើរូបក្រាហ្វិក">Upload Chart</span></button>
             <button class="chat-chip" onclick="sendQuickPrompt('Best institutional setups now')"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/><path d="M10 1.5v3M18.5 10h-3M10 18.5v-3M1.5 10h3"/></svg><span>Best setups</span></button>
             <button class="chat-chip" onclick="sendQuickPrompt('Macro news & FOMC impact')"><svg class="chat-chip-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14M10 3a11 11 0 0 0 0 14"/></svg><span>Macro news</span></button>
@@ -1657,15 +1667,20 @@
             <!-- Strategy Backtest Quick Trigger -->
             <div class="backtest-quick-box mt-16">
               <div class="card-title"><svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-microscope"></use></svg> <span id="t-backtest-title">Strategy Backtest</span></div>
+              <select id="bt-strategy-select" class="settings-select mt-8" aria-label="Backtest Strategy" style="width:100%; font-size:11px; padding:6px 8px;">
+                <option value="TECHNICAL_EMA_RSI">Technical EMA + RSI Walk-Forward</option>
+                <option value="ICT_SMC_FVG">ICT / SMC FVG + Structure Shift</option>
+                <option value="SILVER_BULLET">ICT Silver Bullet (NY Windows)</option>
+              </select>
               <button class="btn btn-outline btn-full mt-8" onclick="runBacktestAction(event)">
                 <svg class="zyrox-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-play"></use></svg>
-                <span data-en="Run XAUUSD Backtest" data-kh="សាកល្បងយុទ្ធសាស្ត្រ XAUUSD">Run XAUUSD Backtest</span>
+                <span data-en="Run Strategy Backtest" data-kh="សាកល្បងយុទ្ធសាស្ត្រ">Run Strategy Backtest</span>
               </button>
               <div id="backtest-results-panel" class="backtest-panel">
-                <div class="backtest-row"><span>Win Rate:</span> <b class="val-green" id="bt-win-rate">0.0%</b></div>
-                <div class="backtest-row"><span>Profit Factor:</span> <b class="val-gold" id="bt-profit-factor">0.0</b></div>
-                <div class="backtest-row"><span>Max Drawdown:</span> <b class="val-red" id="bt-drawdown">0.0%</b></div>
-                <div class="backtest-row-last"><span>Avg R-Multiple:</span> <b id="bt-avg-r">0.0R</b></div>
+                <div class="backtest-row"><span>Win Rate:</span> <b class="val-green" id="bt-win-rate">--</b></div>
+                <div class="backtest-row"><span>Profit Factor:</span> <b class="val-gold" id="bt-profit-factor">--</b></div>
+                <div class="backtest-row"><span>Max Drawdown:</span> <b class="val-red" id="bt-drawdown">--</b></div>
+                <div class="backtest-row-last"><span>Avg R-Multiple:</span> <b id="bt-avg-r">--</b></div>
                 <div id="backtest-feedback" aria-live="polite"></div>
               </div>
             </div>
@@ -2335,6 +2350,7 @@
               <div class="health-row"><span>Take Profit 1 (TP1) Hit Rate:</span> <b class="val-green" id="stat-tp1-rate">--</b></div>
               <div class="health-row"><span>Take Profit 2 (TP2) Hit Rate:</span> <b class="val-green" id="stat-tp2-rate">--</b></div>
               <div class="health-row"><span>Take Profit 3 (TP3) Hit Rate:</span> <b class="val-green" id="stat-tp3-rate">--</b></div>
+              <div class="health-row"><span>Stop Loss (SL) Hit Rate:</span> <b class="val-red" id="stat-sl-rate">--</b></div>
               <div class="health-row"><span>Average Win Multiple:</span> <b class="val-gold" id="stat-avg-win">--</b></div>
               <div class="health-row"><span>Average Loss Multiple:</span> <b class="val-red" id="stat-avg-loss">--</b></div>
             </div>

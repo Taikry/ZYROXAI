@@ -10,16 +10,26 @@ Analyzes:
 - Institutional Session Context (London, NY, Asian)
 Note: Does not claim to know actual institutional orders or intent from price charts alone.
 """
-from typing import Dict, Any, List
+import os
+from typing import Dict, Any, List, Optional
 import pandas as pd
 from taikry.indicators.ict_smc import extract_ict_smc_summary
+from taikry.indicators.smt_silver_bullet import fetch_peer_candles_for_smt
 
 class IctSmcAnalystAgent:
     """Agent 2: Smart Money Concepts & Institutional Structure."""
     AGENT_ID = "ict_smc"
     AGENT_NAME = "Agent 2 — ICT / SMC Structure Analyst"
 
-    def analyze(self, symbol: str, multi_tf_data: Dict[str, pd.DataFrame], setup_timeframe: str = "M15") -> Dict[str, Any]:
+    def analyze(
+        self,
+        symbol: str,
+        multi_tf_data: Dict[str, pd.DataFrame],
+        setup_timeframe: str = "M15",
+        peer_df: Optional[pd.DataFrame] = None,
+        peer_symbol: Optional[str] = None,
+        correlation_mode: Optional[str] = None,
+    ) -> Dict[str, Any]:
         setup_timeframe = str(setup_timeframe or "M15").upper()
         setup_frame = multi_tf_data.get(setup_timeframe)
         if setup_frame is None or setup_frame.empty:
@@ -38,7 +48,28 @@ class IctSmcAnalystAgent:
             }
 
         curr_price = float(setup_frame["close"].iloc[-1])
-        smc = extract_ict_smc_summary(setup_frame)
+        eff_peer_df = peer_df if isinstance(peer_df, pd.DataFrame) else None
+        eff_peer_sym = peer_symbol
+        eff_corr_mode = correlation_mode
+        if eff_peer_df is None and isinstance(multi_tf_data.get("__smt_peer_df__"), pd.DataFrame):
+            eff_peer_df = multi_tf_data.get("__smt_peer_df__")
+            eff_peer_sym = eff_peer_sym or multi_tf_data.get("__smt_peer_symbol__")
+            eff_corr_mode = eff_corr_mode or multi_tf_data.get("__smt_correlation_mode__")
+        elif eff_peer_df is None and not os.getenv("PYTEST_CURRENT_TEST"):
+            try:
+                eff_peer_sym, eff_corr_mode, eff_peer_df = fetch_peer_candles_for_smt(
+                    symbol, timeframe=setup_timeframe, limit=len(setup_frame)
+                )
+            except Exception:
+                eff_peer_df = None
+
+        smc = extract_ict_smc_summary(
+            setup_frame,
+            symbol=symbol,
+            peer_df=eff_peer_df,
+            peer_symbol=eff_peer_sym,
+            correlation_mode=eff_corr_mode,
+        )
 
         sweeps = smc.get("liquidity_sweeps", [])
         fvgs = smc.get("unmitigated_fvgs", [])
@@ -53,6 +84,9 @@ class IctSmcAnalystAgent:
         session = smc.get("session_context", {})
         vol_profile = smc.get("volume_profile", {})
         ifvgs = smc.get("inversion_fvgs", {})
+        smt_info = smc.get("smt_divergence", {})
+        sb_setup = smc.get("silver_bullet_setup", {})
+        unicorn_hit = bool(smc.get("unicorn_confluence", False))
 
         bull_evidence = []
         bear_evidence = []
@@ -164,17 +198,47 @@ class IctSmcAnalystAgent:
             bear_score += 15
             bear_evidence.append(f"Price is in PREMIUM zone ({prem_disc.get('position_percent')}%), favorable for Shorts")
 
-        # 8. ICT Killzones & Silver Bullet Timing Confluence
+        # 8. ICT Killzones & DST-Aware Silver Bullet Windows (London, NY AM, NY PM)
+        sb_timing = killzones.get("silver_bullet_details", {})
         if killzones.get("is_silver_bullet"):
-            bull_score += 25
-            bear_score += 25
-            session_note = "⚡ ICT SILVER BULLET WINDOW ACTIVE (NY 10:00-11:00 AM EST) — High probability displacement."
+            bull_score += 20
+            bear_score += 20
+            win_name = sb_timing.get("active_window_name") or "ICT Silver Bullet"
+            win_ny = sb_timing.get("active_ny_window") or "NY Window"
+            win_kh = sb_timing.get("active_kh_window") or ""
+            session_note = f"⚡ SILVER BULLET ACTIVE: {win_name} ({win_ny} | {win_kh}) — Institutional FVG focus."
         elif killzones.get("active_killzones"):
             bull_score += 10
             bear_score += 10
             session_note = f"🟢 Active Killzone: {', '.join(killzones.get('active_killzones'))}."
         else:
             session_note = f"⚪ Standby. Next: {killzones.get('next_killzone', 'Interbank Range')}"
+
+        # 9. Correlated Asset SMT Divergence & Silver Bullet Structural Setup
+        if smt_info.get("detected"):
+            if smt_info.get("direction") == "BULLISH":
+                bull_score += 24
+                bull_evidence.append(f"🧲 BULLISH SMT Divergence vs {smt_info.get('peer_symbol')}: {smt_info.get('summary_en')}")
+            elif smt_info.get("direction") == "BEARISH":
+                bear_score += 24
+                bear_evidence.append(f"🧲 BEARISH SMT Divergence vs {smt_info.get('peer_symbol')}: {smt_info.get('summary_en')}")
+
+        if sb_setup.get("setup_formed"):
+            sb_pts = 22 if sb_setup.get("setup_ready") else 12
+            if sb_setup.get("direction") == "BULLISH":
+                bull_score += sb_pts
+                bull_evidence.append(f"🔫 {sb_setup.get('summary_en')}")
+            elif sb_setup.get("direction") == "BEARISH":
+                bear_score += sb_pts
+                bear_evidence.append(f"🔫 {sb_setup.get('summary_en')}")
+
+        if unicorn_hit:
+            if smt_info.get("direction") == "BULLISH":
+                bull_score += 14
+                bull_evidence.append(f"💎 A+ UNICORN CONFLUENCE: Bullish SMT vs {smt_info.get('peer_symbol')} aligned with Silver Bullet Displacement FVG.")
+            elif smt_info.get("direction") == "BEARISH":
+                bear_score += 14
+                bear_evidence.append(f"💎 A+ UNICORN CONFLUENCE: Bearish SMT vs {smt_info.get('peer_symbol')} aligned with Silver Bullet Displacement FVG.")
 
         # Decision Matrix - Enhanced to actively identify ICT/SMC institutional order flow
         if (bull_score >= 35 and bull_score >= bear_score) or (bull_score > bear_score and bull_score >= 25):
@@ -251,6 +315,9 @@ class IctSmcAnalystAgent:
                 "breaker_blocks": breakers,
                 "killzone_status": killzones.get("current_label"),
                 "is_silver_bullet": killzones.get("is_silver_bullet", False),
+                "smt_divergence": smt_info,
+                "silver_bullet_setup": sb_setup,
+                "unicorn_confluence": unicorn_hit,
                 "volume_profile": {
                     "poc": vol_profile.get("poc"),
                     "vah": vol_profile.get("vah"),

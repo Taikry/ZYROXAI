@@ -16,6 +16,7 @@ Institutional Gold (XAUUSD) Chart & Quantitative Structure Engine with:
 - Real-time Timestamps (UTC & Cambodia GMT+7) and Data Freshness Tracking
 """
 
+import os
 import time
 import hashlib
 import datetime
@@ -789,6 +790,25 @@ class XAUUSDChartEngine:
 
         # 3. Compute Session Levels (DO, PDH, PDL, PWH, PWL, Pivots)
         session_levels = calculate_session_levels(ind_df)
+        silver_bullet_payload: Dict[str, Any] = {}
+        smt_payload: Dict[str, Any] = {}
+        try:
+            from taikry.indicators.smt_silver_bullet import (
+                analyze_smt_and_silver_bullet,
+                detect_silver_bullet_setup,
+                fetch_peer_candles_for_smt,
+            )
+            if not os.getenv("PYTEST_CURRENT_TEST"):
+                p_sym, c_mode, p_df = fetch_peer_candles_for_smt("XAUUSD", timeframe=timeframe, limit=limit)
+                res_smt_sb = analyze_smt_and_silver_bullet(
+                    "XAUUSD", ind_df, peer_df=p_df, peer_symbol=p_sym, correlation_mode=c_mode
+                )
+                silver_bullet_payload = res_smt_sb.get("silver_bullet", {})
+                smt_payload = res_smt_sb.get("smt", {})
+            else:
+                silver_bullet_payload = detect_silver_bullet_setup(ind_df)
+        except Exception:
+            pass
 
         # 4. Format Candlestick Series
         candles_payload = []
@@ -910,7 +930,9 @@ class XAUUSDChartEngine:
                 "fair_value_gaps": [_clean_annotation(f) for f in fvgs],
                 "order_blocks": [_clean_annotation(ob) for ob in order_blocks],
                 "liquidity_sweeps": [_clean_annotation(ls) for ls in liquidity_sweeps],
-                "session_levels": session_levels
+                "session_levels": session_levels,
+                "silver_bullet": silver_bullet_payload,
+                "smt_divergence": smt_payload,
             }
         }
 
@@ -1141,6 +1163,22 @@ class XAUUSDChartEngine:
                             "name_kh": "ការស្រង់សន្ទនីយភាព (Liquidity Sweeps - BSL / SSL)",
                             "pane": "main",
                             "default_color": "#f43f5e",
+                            "default_visible": True
+                        },
+                        {
+                            "id": "SMC_SILVER_BULLET",
+                            "name_en": "ICT Silver Bullet Windows & FVG 50% C.E.",
+                            "name_kh": "ម៉ោងពិសេស ICT Silver Bullet (London, NY AM, NY PM) និង FVG 50%",
+                            "pane": "main",
+                            "default_color": "#a855f7",
+                            "default_visible": True
+                        },
+                        {
+                            "id": "SMC_SMT",
+                            "name_en": "Multi-Asset SMT Divergence (Correlated Peers)",
+                            "name_kh": "ភាពខុសគ្នា SMT Divergence រវាងគូជាប់ទំនាក់ទំនង",
+                            "pane": "main",
+                            "default_color": "#06b6d4",
                             "default_visible": True
                         }
                     ]

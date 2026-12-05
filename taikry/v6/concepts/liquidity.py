@@ -28,7 +28,15 @@ class LiquidityDetector(BaseConceptDetector):
     def category(self) -> ConceptCategory:
         return ConceptCategory.SMART_MONEY_LIQUIDITY
 
-    def detect(self, df: pd.DataFrame, timeframe: str = "M15") -> List[ConceptDetectionResult]:
+    def detect(
+        self,
+        df: pd.DataFrame,
+        timeframe: str = "M15",
+        symbol: str = "XAUUSD",
+        peer_df: pd.DataFrame = None,
+        peer_symbol: str = None,
+        correlation_mode: str = None,
+    ) -> List[ConceptDetectionResult]:
         results: List[ConceptDetectionResult] = []
         if df is None or len(df) < 15:
             return results
@@ -157,6 +165,42 @@ class LiquidityDetector(BaseConceptDetector):
                     evidence=[f"Price dipped through swing low {sls[-1]['price']:.4f} down to {latest['low']:.4f} and aggressively rejected (Turtle Soup)."],
                     chart_overlay={"type": "trap", "price": latest["low"], "bias": "BULLISH"}
                 ))
+
+        # 5. Inter-Market SMT Divergence (verified peer timestamp alignment)
+        if peer_df is not None:
+            try:
+                from taikry.indicators.smt_silver_bullet import detect_smt_divergence, get_smt_peer_specs
+                specs = get_smt_peer_specs(symbol)
+                eff_mode = correlation_mode or (specs[0]["mode"] if specs else "POSITIVE")
+                smt = detect_smt_divergence(
+                    symbol=symbol,
+                    primary_df=df,
+                    peer_df=peer_df,
+                    peer_symbol=peer_symbol or (specs[0]["symbol"] if specs else None),
+                    correlation_mode=eff_mode,
+                )
+                if smt.get("detected"):
+                    smt_dir = smt.get("direction", "NEUTRAL")
+                    is_bull_smt = smt_dir == "BULLISH"
+                    results.append(ConceptDetectionResult(
+                        concept_id="liq_smt_bullish" if is_bull_smt else "liq_smt_bearish",
+                        name=f"{'Bullish' if is_bull_smt else 'Bearish'} SMT Divergence vs {smt.get('peer_symbol')}",
+                        category=self.category,
+                        detected=True,
+                        confidence=int(smt.get("strength", 85)),
+                        bias=smt_dir,
+                        timeframe=timeframe,
+                        levels={
+                            "swing1_price": smt.get("swing1_price"),
+                            "swing2_price": smt.get("swing2_price"),
+                            "peer_p1": smt.get("peer_p1"),
+                            "peer_p2": smt.get("peer_p2"),
+                        },
+                        evidence=[smt.get("summary_en", ""), smt.get("summary_kh", "")],
+                        chart_overlay=smt.get("chart_overlay") or {},
+                    ))
+            except Exception:
+                pass
 
         return results
 

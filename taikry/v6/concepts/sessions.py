@@ -31,13 +31,24 @@ class SessionConceptsDetector(BaseConceptDetector):
     def category(self) -> ConceptCategory:
         return ConceptCategory.SESSION_CONCEPTS
 
-    def detect(self, df: pd.DataFrame, timeframe: str = "M15") -> List[ConceptDetectionResult]:
+    def detect(
+        self,
+        df: pd.DataFrame,
+        timeframe: str = "M15",
+        symbol: str = "XAUUSD",
+        peer_df: pd.DataFrame = None,
+        peer_symbol: str = None,
+        correlation_mode: str = None,
+        check_time: Optional[datetime.datetime] = None,
+    ) -> List[ConceptDetectionResult]:
         results: List[ConceptDetectionResult] = []
         if df is None or len(df) < 10:
             return results
 
         curr_p = float(df["close"].iloc[-1])
-        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        now_utc = check_time or datetime.datetime.now(datetime.timezone.utc)
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=datetime.timezone.utc)
         kh_tz = zoneinfo.ZoneInfo("Asia/Phnom_Penh")
         now_kh = now_utc.astimezone(kh_tz)
 
@@ -114,6 +125,60 @@ class SessionConceptsDetector(BaseConceptDetector):
             evidence=[f"Active 24-bar session range: High {session_h:.4f}, Low {session_l:.4f} (Span: {session_h - session_l:.4f} pts)."],
             chart_overlay={"type": "session_bounds", "high": session_h, "low": session_l}
         ))
+
+        # 4. ICT Silver Bullet Structural Setup & A+ SMT Unicorn Confluence
+        try:
+            from taikry.indicators.smt_silver_bullet import analyze_smt_and_silver_bullet
+            smt_sb = analyze_smt_and_silver_bullet(
+                symbol=symbol,
+                df=df,
+                peer_df=peer_df,
+                peer_symbol=peer_symbol,
+                correlation_mode=correlation_mode,
+                check_time=now_utc,
+            )
+            sb = smt_sb.get("silver_bullet", {})
+            if sb.get("setup_formed"):
+                sb_dir = sb.get("direction", "NEUTRAL")
+                sb_levels = {
+                    "ce_50": sb.get("ce_50"),
+                    "stop_loss": sb.get("stop_loss"),
+                    "tp1": sb.get("tp1"),
+                    "tp2": sb.get("tp2"),
+                    "tp3": sb.get("tp3"),
+                }
+                if sb.get("displacement_fvg"):
+                    sb_levels["top"] = sb["displacement_fvg"].get("top")
+                    sb_levels["bottom"] = sb["displacement_fvg"].get("bottom")
+                results.append(ConceptDetectionResult(
+                    concept_id="sess_silver_bullet_setup",
+                    name=f"ICT Silver Bullet ({'Live Window' if sb.get('setup_ready') else 'Displacement FVG'})",
+                    category=self.category,
+                    detected=True,
+                    confidence=int(sb.get("confidence", 76)),
+                    bias=sb_dir,
+                    timeframe=timeframe,
+                    levels=sb_levels,
+                    evidence=[sb.get("summary_en", ""), sb.get("summary_kh", "")],
+                    chart_overlay=sb.get("chart_overlay") or {},
+                ))
+
+            if smt_sb.get("unicorn_confluence"):
+                u_dir = smt_sb.get("unicorn_direction", "NEUTRAL")
+                results.append(ConceptDetectionResult(
+                    concept_id="sess_smt_silver_bullet_unicorn",
+                    name=f"A+ SMT + Silver Bullet Unicorn ({smt_sb['smt'].get('peer_symbol')})",
+                    category=self.category,
+                    detected=True,
+                    confidence=int(smt_sb.get("unicorn_confidence", 92)),
+                    bias=u_dir,
+                    timeframe=timeframe,
+                    levels={"ce_50": sb.get("ce_50"), "stop_loss": sb.get("stop_loss"), "tp2": sb.get("tp2")},
+                    evidence=[smt_sb.get("summary_en", ""), smt_sb.get("summary_kh", "")],
+                    chart_overlay=sb.get("chart_overlay") or {},
+                ))
+        except Exception:
+            pass
 
         return results
 

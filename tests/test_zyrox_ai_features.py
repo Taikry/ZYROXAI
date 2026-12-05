@@ -46,9 +46,12 @@ def test_mt5_symbol_normalization():
 # 2. MT5 BRIDGE AUTHENTICATION & REPLAY PROTECTION
 # -----------------------------------------------------------------------------
 
-def test_mt5_bridge_auth_verification():
+def test_mt5_bridge_auth_verification(monkeypatch):
     """Verifies constant-time token verification, timestamp drift, and HMAC validation."""
-    valid_token = MT5_BRIDGE_TOKEN or "zyrox_mt5_bridge_secure_token_change_me"
+    import taikry.data.mt5_receiver as mt5_mod
+    valid_token = MT5_BRIDGE_TOKEN or "zyrox_mt5_bridge_test_token_local_123"
+    monkeypatch.setattr(mt5_mod, "MT5_BRIDGE_TOKEN", valid_token)
+    monkeypatch.setattr(mt5_mod, "MT5_BRIDGE_ENABLED", True)
 
     # 1. Valid token within current timestamp
     now_ts = str(time.time())
@@ -66,9 +69,12 @@ def test_mt5_bridge_auth_verification():
 # 3. MT5 BRIDGE INGESTION & STATUS TRANSITIONS
 # -----------------------------------------------------------------------------
 
-def test_mt5_bridge_tick_ingestion_and_status(client):
+def test_mt5_bridge_tick_ingestion_and_status(client, monkeypatch):
     """Verifies tick ingestion endpoint, in-memory caching, and CONNECTED status."""
-    valid_token = MT5_BRIDGE_TOKEN or "zyrox_mt5_bridge_secure_token_change_me"
+    import taikry.data.mt5_receiver as mt5_mod
+    valid_token = MT5_BRIDGE_TOKEN or "zyrox_mt5_bridge_test_token_local_123"
+    monkeypatch.setattr(mt5_mod, "MT5_BRIDGE_TOKEN", valid_token)
+    monkeypatch.setattr(mt5_mod, "MT5_BRIDGE_ENABLED", True)
     now_ts = str(time.time())
 
     payload = {
@@ -118,11 +124,12 @@ def test_mt5_bridge_tick_ingestion_and_status(client):
 # 4. STALE FEED DETECTION & SIGNAL BLOCKING
 # -----------------------------------------------------------------------------
 
-def test_stale_feed_blocks_actionable_signals():
+def test_stale_feed_blocks_actionable_signals(monkeypatch):
     """
     Verifies that when market data is stale (> 30s since last tick),
     the signal engine STRICTLY blocks issuing new actionable trade setups to protect capital.
     """
+    monkeypatch.setattr("taikry.trading.xauusd_signal_engine.is_market_open", lambda _s: (True, "OPEN"))
     # Simulate a stale tick received 45 seconds ago
     with mt5_receiver._lock:
         stale_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=45)
@@ -236,6 +243,7 @@ def test_disconnected_feed_blocking_when_mt5_required(monkeypatch):
     new actionable signal generation is strictly rejected.
     """
     monkeypatch.setenv("REQUIRE_MT5_FOR_SIGNALS", "true")
+    monkeypatch.setattr("taikry.trading.xauusd_signal_engine.is_market_open", lambda _s: (True, "OPEN"))
     # Ensure bridge state is disconnected
     with mt5_receiver._lock:
         mt5_receiver._ticks.clear()

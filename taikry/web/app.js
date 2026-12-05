@@ -14,9 +14,21 @@ function _zIcon(name, size = 14, extraCls = "") {
   return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/dashboard/assets/icons/zyrox-icons.svg#ico-${name}"></use></svg>`;
 }
 
-let currentSymbol = "XAUUSD";
+const _savedDefaultSym = (() => {
+  try {
+    const v = localStorage.getItem("zyrox_default_symbol");
+    return v && v.trim() ? v.trim().toUpperCase() : "";
+  } catch { return ""; }
+})();
+const _savedDefaultTf = (() => {
+  try {
+    const v = localStorage.getItem("zyrox_default_timeframe");
+    return v && v.trim() ? v.trim() : "";
+  } catch { return ""; }
+})();
+let currentSymbol = _savedDefaultSym || "XAUUSD";
 let currentTab = "ALL";
-let currentTimeframe = "15";
+let currentTimeframe = _savedDefaultTf || "15";
 let currentLLMProvider = "auto";
 let isKhmer = false;
 let latestAnalysisData = null;
@@ -34,7 +46,18 @@ let cachedMacroEvents = [];
 let macroCountdownInterval = null;
 let isScanInProgress = false;
 let isChatRequestInProgress = false;
-let chatConversationHistory = [];
+let currentChatProvider = "auto";
+let activeChatAbortController = null;
+let chatUserCancelled = false;
+let chatConversationHistory = (() => {
+  try {
+    const raw = sessionStorage.getItem("zyrox_chat_history");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(-8) : [];
+  } catch (_) {
+    return [];
+  }
+})();
 let agentActivityPollTimer = null;
 let isAgentActivityPolling = false;
 
@@ -305,6 +328,7 @@ runWhenDOMReady(() => {
   }
 
   // 2. Safe layout and theme setups
+  try { hydrateSavedTerminalPreferences(); } catch (e) { console.warn("hydrateSavedTerminalPreferences error:", e); }
   try { initSidebarState(); } catch (e) { console.warn("initSidebarState error:", e); }
   try { initTelegramWebApp(); } catch (e) { console.warn("initTelegramWebApp error:", e); }
   try { initColorTheme(); } catch (e) { console.warn("initColorTheme error:", e); }
@@ -567,12 +591,63 @@ function toggleLanguage() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+function hydrateSavedTerminalPreferences() {
   try {
-    if (localStorage.getItem("zyrox_lang") === "kh" && !isKhmer && typeof toggleLanguage === "function") {
+    const savedDen = localStorage.getItem("zyrox_density") || "dense";
+    document.body.classList.toggle("density-dense", savedDen === "dense");
+
+    const savedLang = localStorage.getItem("zyrox_lang");
+    if (savedLang === "kh" && !isKhmer && typeof toggleLanguage === "function") {
+      toggleLanguage();
+    } else if (savedLang === "en" && isKhmer && typeof toggleLanguage === "function") {
       toggleLanguage();
     }
-  } catch {}
+
+    const savedSym = localStorage.getItem("zyrox_default_symbol");
+    if (savedSym && savedSym.trim()) {
+      currentSymbol = savedSym.trim().toUpperCase();
+    }
+    const savedTf = localStorage.getItem("zyrox_default_timeframe");
+    if (savedTf && savedTf.trim()) {
+      currentTimeframe = savedTf.trim();
+    }
+
+    const tfMap = { "1": "1m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", "D": "1d" };
+    const tfText = tfMap[currentTimeframe] || "15m";
+    document.querySelectorAll(".tf-btn, .tf-pill, .adv-tf-btn").forEach((b) => {
+      const txt = b.innerText.toLowerCase().trim();
+      const matched = (
+        txt === currentTimeframe.toLowerCase() ||
+        txt === `${currentTimeframe}m` ||
+        (currentTimeframe === "D" && txt === "1d") ||
+        (currentTimeframe === "60" && txt === "1h") ||
+        (currentTimeframe === "240" && txt === "4h")
+      );
+      b.classList.toggle("active", matched);
+    });
+
+    const topTicker = document.getElementById("top-active-ticker");
+    if (topTicker) topTicker.innerText = currentSymbol;
+    const topSource = document.getElementById("top-active-source");
+    const prov = currentSymbol.includes("USDT") ? "BINANCE" : (currentSymbol === "XAUUSD" ? "GOLD (SPOT)" : "OANDA");
+    if (topSource) topSource.innerText = `${prov} · ${tfText.toUpperCase()}`;
+    const cockpitDisp = document.getElementById("cockpit-asset-display");
+    if (cockpitDisp) cockpitDisp.innerText = `${currentSymbol} · ${tfText}`;
+    const chatTag = document.getElementById("chat-active-sym-tag");
+    if (chatTag) chatTag.innerText = currentSymbol;
+    const aiCtx = document.getElementById("ai-context-sym-tf");
+    if (aiCtx) aiCtx.innerText = `${currentSymbol} · ${tfText} · Watching`;
+    const ftSym = document.getElementById("ft-sym-display");
+    if (ftSym) ftSym.innerText = currentSymbol;
+    const symbolSpan = document.getElementById("debate-active-symbol");
+    if (symbolSpan) symbolSpan.innerText = currentSymbol;
+  } catch (e) {
+    console.warn("Preference hydration note:", e);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  try { hydrateSavedTerminalPreferences(); } catch {}
 });
 
 let currentWatchlistSearch = "";
@@ -662,8 +737,23 @@ function switchWatchlistTab(tab, btn) {
   renderWatchlist();
 }
 
+function getTradingViewSymbol(sym) {
+  const upper = String(sym || "XAUUSD").trim().toUpperCase();
+  const match = (Array.isArray(WATCHLIST) ? WATCHLIST : []).find(w => w.symbol === upper);
+  if (match && match.tv) return match.tv;
+  if (upper.endsWith("USDT")) return `BINANCE:${upper}`;
+  if (upper === "BTCUSD" || upper === "ETHUSD" || upper === "SOLUSD") return `BINANCE:${upper}T`;
+  return `OANDA:${upper}`;
+}
+
 function selectSymbol(sym, tvSymbol, runAnalysis = true) {
   currentSymbol = sym;
+  if (typeof v6ActiveChartOverlays !== "undefined") {
+    v6ActiveChartOverlays = {};
+  }
+  if (window.taikryChart && typeof window.taikryChart.clearCustomOverlays === "function") {
+    window.taikryChart.clearCustomOverlays();
+  }
   renderWatchlist();
 
   // Update active state in Crypto/Forex Running Loop Ribbon
@@ -1112,6 +1202,9 @@ async function triggerScan(options = {}) {
     if (opts.showTopPopup) {
       showTopSignalPopup(data, { mode: "analyze" });
     }
+    if (typeof loadPerformanceAnalyticsData === "function") {
+      loadPerformanceAnalyticsData();
+    }
     return data;
   } catch (e) {
     if (biasEl) {
@@ -1229,26 +1322,49 @@ function syncLlmProviderOptionsByTier(entitlements) {
   lastEntitlementsPayload = entitlements || null;
   const routing = entitlements?.ai_routing || {};
   currentLockedAiProviders = routing.locked_providers || {};
-  const selectEl = document.getElementById("llm-provider-select");
-  if (!selectEl) return;
-  Array.from(selectEl.options).forEach((opt) => {
-    if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
-    const minTier = currentLockedAiProviders[opt.value];
-    if (minTier) {
-      const badge = minTier === "premium"
-        ? (isKhmer ? "សម្រាប់ Elite+" : "Elite+")
-        : (isKhmer ? "សម្រាប់ Pro+" : "Pro+");
-      opt.textContent = `${opt.dataset.baseLabel} (${badge})`;
-      opt.dataset.lockedTier = minTier;
-    } else {
-      opt.textContent = opt.dataset.baseLabel;
-      delete opt.dataset.lockedTier;
+  ["llm-provider-select", "ai-chat-provider-select"].forEach((selectId) => {
+    const selectEl = document.getElementById(selectId);
+    if (!selectEl) return;
+    Array.from(selectEl.options).forEach((opt) => {
+      if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
+      const minTier = currentLockedAiProviders[opt.value];
+      if (minTier) {
+        const badge = minTier === "premium"
+          ? (isKhmer ? "សម្រាប់ Elite+" : "Elite+")
+          : (isKhmer ? "សម្រាប់ Pro+" : "Pro+");
+        opt.textContent = `${opt.dataset.baseLabel} (${badge})`;
+        opt.dataset.lockedTier = minTier;
+      } else {
+        opt.textContent = opt.dataset.baseLabel;
+        delete opt.dataset.lockedTier;
+      }
+    });
+    if (selectId === "llm-provider-select" && currentLockedAiProviders[currentLLMProvider]) {
+      currentLLMProvider = "auto";
+      selectEl.value = "auto";
+    }
+    if (selectId === "ai-chat-provider-select" && currentLockedAiProviders[currentChatProvider]) {
+      currentChatProvider = "auto";
+      selectEl.value = "auto";
     }
   });
-  if (currentLockedAiProviders[currentLLMProvider]) {
-    currentLLMProvider = "auto";
-    selectEl.value = "auto";
+}
+
+function onChatProviderChange(val) {
+  const lockedTier = currentLockedAiProviders[val];
+  const selectEl = document.getElementById("ai-chat-provider-select");
+  if (lockedTier) {
+    if (selectEl) selectEl.value = currentChatProvider || "auto";
+    const reqName = lockedTier === "premium" ? "Institutional Elite" : "Pro Trader";
+    const msg = isKhmer
+      ? `ម៉ាស៊ីន AI "${val}" ត្រូវការគម្រោង ${reqName} ឡើងទៅ។ សូមដំឡើងគម្រោងតាម Bakong KHQR ដើម្បីបើកប្រើប្រាស់។`
+      : `AI engine "${val}" requires the ${reqName} plan or higher. Upgrade via Bakong KHQR to unlock.`;
+    showSmartUpgradeNudge(msg, lockedTier, `chat_provider_${val}`);
+    if (window.ZyroxToast) window.ZyroxToast.warning(isKhmer ? "មុខងារកម្រិតខ្ពស់" : "Tier Upgrade Required", msg);
+    return;
   }
+  currentChatProvider = val || "auto";
+  if (typeof fetchHealthAndPaper === "function") fetchHealthAndPaper();
 }
 
 function onLLMProviderChange(val) {
@@ -1691,6 +1807,10 @@ function updateReportView(data) {
 
 async function fetchHealthAndPaper() {
   try {
+    // 0. Check triggered price alerts for signed-in user (non-blocking)
+    if (typeof pollTriggeredPriceAlerts === "function") {
+      pollTriggeredPriceAlerts();
+    }
     // 1. Health
     const hr = await fetch(`${API_BASE}/health`);
     const hData = await hr.json();
@@ -2233,10 +2353,18 @@ async function runBacktestAction(event) {
   if (winRateNode) winRateNode.innerText = isKhmer ? "កំពុងដំណើរការ…" : "Running…";
 
   try {
+    const tfApiMap = { "1": "M1", "5": "M5", "15": "M15", "30": "M30", "60": "H1", "240": "H4", "D": "D1" };
+    const apiTf = tfApiMap[String(currentTimeframe)] || "M15";
+    const btStrategy = document.getElementById("bt-strategy-select")?.value || "TECHNICAL_EMA_RSI";
     const r = await fetch(`${API_BASE}/api/v1/backtests/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbol: currentSymbol, timeframe: "M15", candle_limit: 120 })
+      body: JSON.stringify({
+        symbol: currentSymbol,
+        timeframe: apiTf,
+        candle_limit: 300,
+        strategy: btStrategy
+      })
     });
     const data = await r.json();
     if (!r.ok) {
@@ -2253,6 +2381,7 @@ async function runBacktestAction(event) {
     const averageRNode = document.getElementById("bt-avg-r");
     if (averageRNode) averageRNode.innerText = data.average_r_multiple == null ? "—" : `${data.average_r_multiple}R`;
   } catch (e) {
+    if (winRateNode) winRateNode.innerText = "--";
     if (window.ZyroxUI && feedback) window.ZyroxUI.mount(feedback, window.ZyroxUI.ErrorState({
       title: isKhmer ? "ការសាកល្បងយុទ្ធសាស្ត្របរាជ័យ" : "Backtest could not run",
       message: e.message,
@@ -3617,6 +3746,9 @@ async function runCockpitBestSetup() {
     const data = await res.json();
     latestBestSetupsRawData = data;
     renderCockpitBestSetups(data);
+    if (typeof loadPerformanceAnalyticsData === "function") {
+      loadPerformanceAnalyticsData();
+    }
     if (data.best_setup) {
       const best = data.best_setup;
       selectCockpitBestSetup(best.symbol);
@@ -4653,6 +4785,10 @@ function switchNavPane(paneName) {
   if (paneName === "profile") {
     paneName = "account";
   }
+  if (paneName !== "analytics" && analyticsRefreshTimer) {
+    clearInterval(analyticsRefreshTimer);
+    analyticsRefreshTimer = null;
+  }
   // Hide all full overlays
   document.querySelectorAll(".terminal-full-overlay").forEach(el => el.classList.add("tab-pane-hidden"));
 
@@ -4718,6 +4854,9 @@ function switchNavPane(paneName) {
     loadSignalsHistoryData();
   } else if (paneName === "analytics") {
     loadPerformanceAnalyticsData();
+    if (!analyticsRefreshTimer) {
+      analyticsRefreshTimer = setInterval(loadPerformanceAnalyticsData, 5000);
+    }
   } else if (paneName === "telegram") {
     loadTelegramStatusData();
   } else if (paneName === "mt5") {
@@ -4828,7 +4967,7 @@ async function loadOverviewData() {
               <td>${pFmt}</td>
               <td class="${c24 === null ? 'text-muted' : (c24 >= 0 ? 'text-green' : 'text-red')}"><b>${c24Text}</b></td>
               <td><span class="provider-pill">${escapeHtml(String(it.provider || it.source || "N/A"))}</span></td>
-              <td><button class="btn btn-outline btn-xs" onclick="selectSymbol('${k}', 'OANDA:${k}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button></td>
+              <td><button class="btn btn-outline btn-xs" onclick="selectSymbol('${k}', getTradingViewSymbol('${k}')); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button></td>
             </tr>
           `;
         }).join("");
@@ -4847,13 +4986,11 @@ async function loadOverviewData() {
       if (sigEl) sigEl.innerText = perf.total_active_signals != null ? perf.total_active_signals : "0";
     }
 
-    // 4. Active qualified setup spotlight
-    const sigRes = await fetch(`${API_BASE}/api/v1/xauusd/signals?status=ACTIVE,CANDIDATE&limit=1`);
+    // 4. Active qualified setup spotlight (multi-asset: XAUUSD ledger + SignalLifecycleManager)
+    const sigs = await _fetchMergedActiveSignals(5);
     const spotContainer = document.getElementById("ov-setup-card-content");
     const spotBadge = document.getElementById("ov-setup-status-badge");
-    if (sigRes.ok) {
-      const sigData = await sigRes.json();
-      const sigs = sigData.signals || [];
+    {
       if (sigs.length > 0) {
         const s = sigs[0];
         if (spotBadge) {
@@ -4886,7 +5023,7 @@ async function loadOverviewData() {
             </div>
             <div style="margin-top:14px; display:flex; gap:8px;">
               <button class="btn btn-gold btn-sm" onclick="switchNavPane('signals')">View in Signal Center</button>
-              <button class="btn btn-outline btn-sm" onclick="selectSymbol('${sym}', 'OANDA:${sym}'); switchNavPane('charts');">Open Chart</button>
+              <button class="btn btn-outline btn-sm" onclick="selectSymbol('${sym}', getTradingViewSymbol('${sym}')); switchNavPane('charts');">Open Chart</button>
             </div>
           `;
         }
@@ -5479,6 +5616,63 @@ function renderMarketsTable() {
 /* ==========================================================================
    5. SIGNAL CENTER DATA LOADER & DISPATCH
    ========================================================================== */
+async function _fetchMergedActiveSignals(limit = 10) {
+  const [xauRes, lcRes] = await Promise.allSettled([
+    fetch(`${API_BASE}/api/v1/xauusd/signals?status=ACTIVE,CANDIDATE&limit=${limit}`),
+    fetch(`${API_BASE}/api/v1/signals/lifecycle?limit=${Math.max(limit * 2, 20)}`)
+  ]);
+
+  const combined = [];
+  if (xauRes.status === "fulfilled" && xauRes.value.ok) {
+    try {
+      const xd = await xauRes.value.json();
+      (xd.signals || []).forEach(s => combined.push(s));
+    } catch {}
+  }
+
+  if (lcRes.status === "fulfilled" && lcRes.value.ok) {
+    try {
+      const ld = await lcRes.value.json();
+      (ld.signals || []).forEach(lc => {
+        const st = String(lc.current_state || "").toUpperCase();
+        if (!["ACTIVE", "CANDIDATE", "WAITING_CONFIRMATION"].includes(st)) return;
+        combined.push({
+          id: lc.signal_id || lc.id,
+          symbol: lc.symbol,
+          canonical_symbol: lc.symbol,
+          timeframe: lc.timeframe,
+          direction: lc.direction,
+          status: st === "WAITING_CONFIRMATION" ? "CANDIDATE" : st,
+          entry_price: lc.entry_price,
+          stop_loss: lc.stop_loss,
+          take_profit_1: lc.take_profit_1,
+          take_profit_2: lc.take_profit_2,
+          take_profit_3: lc.take_profit_3,
+          risk_reward_ratio: lc.risk_reward ? `1:${Number(lc.risk_reward).toFixed(1)}` : "N/A",
+          confidence_score: lc.ai_score,
+          created_at_utc: lc.created_at,
+          source_feed: "LIFECYCLE"
+        });
+      });
+    } catch {}
+  }
+
+  const seen = new Set();
+  const deduped = [];
+  combined.sort((a, b) => new Date(b.created_at_utc || b.created_at || 0) - new Date(a.created_at_utc || a.created_at || 0));
+  for (const s of combined) {
+    const sym = String(s.symbol || s.canonical_symbol || "").toUpperCase();
+    const dir = String(s.direction || "").toUpperCase();
+    const ent = Number(s.entry_price || 0).toFixed(4);
+    const key = `${sym}|${dir}|${ent}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(s);
+    if (deduped.length >= limit) break;
+  }
+  return deduped;
+}
+
 async function loadSignalsCenterData() {
   const container = document.getElementById("signals-center-container");
   if (!container) return;
@@ -5486,10 +5680,7 @@ async function loadSignalsCenterData() {
   else container.textContent = "Loading active signals from the ledger…";
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/xauusd/signals?status=ACTIVE,CANDIDATE&limit=10`);
-    if (!res.ok) throw new Error("Failed to fetch active signals");
-    const data = await res.json();
-    const sigs = data.signals || [];
+    const sigs = await _fetchMergedActiveSignals(15);
 
     if (sigs.length === 0) {
       container.innerHTML = `
@@ -5572,7 +5763,7 @@ async function loadSignalsCenterData() {
           <div class="signal-card-footer">
             <span class="text-muted" style="font-size:11px;">${escapeHtml(createdStr)}</span>
             <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
+              <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', getTradingViewSymbol('${safeSymbol}')); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
               <button class="btn btn-gold btn-xs" onclick="sendTelegramTestSignalAction(event)">${_zIcon("send", 12)}<span>Dispatch</span></button>
             </div>
           </div>
@@ -5692,7 +5883,7 @@ async function loadSignalsHistoryData() {
           <td><span class="text-secondary" style="font-size:11px;">${escapeHtml(dt)}</span></td>
           <td><span class="provider-pill">${escapeHtml(String(s.execution_mode || 'SHADOW_PAPER'))}</span></td>
           <td>
-            <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', 'OANDA:${safeSymbol}'); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
+            <button class="btn btn-outline btn-xs" onclick="selectSymbol('${safeSymbol}', getTradingViewSymbol('${safeSymbol}')); switchNavPane('charts');">${_zIcon("candlestick", 12)}<span>Chart</span></button>
           </td>
         </tr>
       `;
@@ -5706,6 +5897,7 @@ async function loadSignalsHistoryData() {
    7. PERFORMANCE ANALYTICS DATA LOADER
    ========================================================================== */
 let currentAnalyticsDataset = "ALL";
+let analyticsRefreshTimer = null;
 
 function switchAnalyticsDataset(dataset, btn) {
   currentAnalyticsDataset = dataset;
@@ -5716,7 +5908,7 @@ function switchAnalyticsDataset(dataset, btn) {
 
 async function loadPerformanceAnalyticsData() {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/signals/performance?dataset=${currentAnalyticsDataset}`);
+    const res = await fetch(`${API_BASE}/api/v1/signals/performance?dataset=${currentAnalyticsDataset}`, { credentials: "include" });
     if (!res.ok) throw new Error("Failed to fetch performance statistics");
     const data = await res.json();
 
@@ -5728,17 +5920,25 @@ async function loadPerformanceAnalyticsData() {
       }
     };
 
+    const winsN = data.total_wins ?? 0;
+    const lossN = data.total_losses ?? 0;
+    const tp1N = data.tp1_hits ?? winsN;
+    const tp2N = data.tp2_hits ?? 0;
+    const tp3N = data.tp3_hits ?? 0;
+    const slN = data.sl_hits ?? lossN;
+
     setVal("stat-total-signals", data.total_signals != null ? data.total_signals : "--");
-    setVal("stat-closed-trades", `Closed: ${data.total_closed ?? 0} · Active: ${data.total_active_signals ?? 0}`);
+    setVal("stat-closed-trades", `Resolved: ${data.total_closed ?? 0} · Active: ${data.total_active_signals ?? 0}`);
     setVal("stat-win-rate", data.win_rate_percent != null ? `${data.win_rate_percent}%` : "--", "section-kpi-val text-green");
-    setVal("stat-win-loss-count", `Wins: ${data.total_wins ?? 0} · Losses: ${data.total_losses ?? 0}`);
+    setVal("stat-win-loss-count", `Wins: ${winsN} (TP1:${tp1N} TP2:${tp2N} TP3:${tp3N}) · SL: ${lossN}`);
     setVal("stat-profit-factor", data.profit_factor != null ? data.profit_factor : "--", "section-kpi-val text-gold");
     setVal("stat-expectancy-r", data.expectancy_r != null ? `${data.expectancy_r > 0 ? '+' : ''}${data.expectancy_r} R` : "--", "section-kpi-val text-cyan");
     setVal("stat-max-drawdown", data.max_drawdown_percent != null ? `${data.max_drawdown_percent}%` : "--", "section-kpi-val text-red");
 
-    setVal("stat-tp1-rate", data.tp1_hit_rate != null ? `${data.tp1_hit_rate}%` : "--", "val-green");
-    setVal("stat-tp2-rate", data.tp2_hit_rate != null ? `${data.tp2_hit_rate}%` : "--", "val-green");
-    setVal("stat-tp3-rate", data.tp3_hit_rate != null ? `${data.tp3_hit_rate}%` : "--", "val-green");
+    setVal("stat-tp1-rate", data.tp1_hit_rate != null ? `${data.tp1_hit_rate}% (${tp1N})` : "--", "val-green");
+    setVal("stat-tp2-rate", data.tp2_hit_rate != null ? `${data.tp2_hit_rate}% (${tp2N})` : "--", "val-green");
+    setVal("stat-tp3-rate", data.tp3_hit_rate != null ? `${data.tp3_hit_rate}% (${tp3N})` : "--", "val-green");
+    setVal("stat-sl-rate", data.sl_hit_rate != null ? `${data.sl_hit_rate}% (${slN})` : "--", "val-red");
     setVal("stat-avg-win", data.avg_win_r != null ? `+${data.avg_win_r} R` : "--", "val-gold");
     setVal("stat-avg-loss", data.avg_loss_r != null ? `-${data.avg_loss_r} R` : "--", "val-red");
 
@@ -5747,7 +5947,10 @@ async function loadPerformanceAnalyticsData() {
     if (breakdownBody) {
       const rows = Array.isArray(data.breakdown) ? data.breakdown : [];
       if (rows.length === 0) {
-        breakdownBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted" style="padding:24px;">No resolved signals yet — metrics will populate as signals reach TP or SL outcomes.</td></tr>`;
+        const emptyMsg = Number(data.total_signals || 0) > 0
+          ? "Signals saved and tracking live price — awaiting first TP or SL outcome."
+          : "No resolved signals yet — metrics will populate automatically as analyses save and reach TP or SL outcomes.";
+        breakdownBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted" style="padding:24px;">${escapeHtml(emptyMsg)}</td></tr>`;
       } else {
         breakdownBody.innerHTML = rows.map(r => `
           <tr>
@@ -6484,6 +6687,55 @@ function isClientConversationalQuery(raw) {
   return greetings.some(g => q === g || q.startsWith(g + " ") || q.startsWith(g + "?") || q.startsWith(g + "!") || q.startsWith(g + "។"));
 }
 
+function saveChatConversationHistory() {
+  try {
+    sessionStorage.setItem("zyrox_chat_history", JSON.stringify(chatConversationHistory.slice(-8)));
+  } catch (_) {}
+}
+
+function clearChatHistory() {
+  if (isChatRequestInProgress && activeChatAbortController) {
+    chatUserCancelled = true;
+    activeChatAbortController.abort();
+  }
+  chatConversationHistory = [];
+  saveChatConversationHistory();
+  clearPhotoAttachment();
+  const stream = document.getElementById("ai-chat-stream");
+  if (stream) {
+    const sym = escapeHtml(currentSymbol || "XAUUSD");
+    stream.innerHTML = `
+      <div class="chat-msg chat-msg-ai">
+        <div class="chat-avatar chat-avatar-ai"><img src="assets/brand/zyrox-logo-icon.svg" alt="" aria-hidden="true"></div>
+        <div class="chat-bubble">
+          <div class="chat-author">ZYROX AI <span class="chat-author-divider">/</span> MARKET COPILOT</div>
+          <div class="chat-text">
+            ${isKhmer
+              ? `ចាប់ផ្តើមការសន្ទនាថ្មីរួចរាល់! សួរអំពីទីផ្សារ <b><span id="chat-active-sym-tag">${sym}</span></b> ឬផ្ញើរូបភាពក្រាហ្វិកបានគ្រប់ពេល។`
+              : `Started a fresh Copilot session! Ask about <b><span id="chat-active-sym-tag">${sym}</span></b>, SMT/Silver Bullet, or paste a chart screenshot anytime.`}
+          </div>
+          <div class="chat-time">Live</div>
+        </div>
+      </div>`;
+  }
+  window.ZyroxToast?.info(isKhmer ? "ការសន្ទនាថ្មី" : "New Chat", isKhmer ? "បានសម្អាតប្រវត្តិសន្ទនាថ្មីរួចរាល់។" : "Conversation history cleared.");
+}
+
+function formatChatPrice(val, symbol = currentSymbol) {
+  if (val === null || val === undefined || val === "" || val === "---") return "---";
+  const num = Number(val);
+  if (!Number.isFinite(num)) return escapeHtml(String(val));
+  const sym = String(symbol || "").toUpperCase().replace(/[/-]/g, "");
+  const isJpy = sym.includes("JPY");
+  const isFx = (
+    /^(EUR|GBP|AUD|NZD|CHF|CAD|JPY)/.test(sym) ||
+    /^(USD)(JPY|CAD|CHF|CNH|SGD|HKD|MXN|ZAR|SEK|NOK)/.test(sym)
+  ) && !/(USDT$|USDC$|XAU|XAG|BTC|ETH|SOL)/.test(sym);
+  const dec = isJpy ? 3 : ((isFx || Math.abs(num) < 10) ? (Math.abs(num) < 20 ? 5 : 4) : 2);
+  const txt = num.toFixed(dec);
+  return isFx ? txt : `$${txt}`;
+}
+
 function startChatThinkingAnimation(typingMsg, hasPhoto, isConversational = false) {
   const phases = hasPhoto
     ? [
@@ -6506,27 +6758,55 @@ function startChatThinkingAnimation(typingMsg, hasPhoto, isConversational = fals
   const phaseText = typingMsg.querySelector("[data-chat-phase]");
   const timerText = typingMsg.querySelector("[data-chat-timer]");
   const stepNodes = [...typingMsg.querySelectorAll("[data-chat-step]")];
+  let sseControlled = false;
+  let manualStepIdx = 0;
+
+  const updateStepsDom = (activeIdx) => {
+    stepNodes.forEach((node, index) => {
+      node.classList.toggle("is-active", index === activeIdx);
+      node.classList.toggle("is-complete", index < activeIdx);
+    });
+  };
 
   const update = () => {
     const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-    const phaseIndex = Math.min(phases.length - 1, Math.floor(elapsed / 5));
-    if (phaseText) phaseText.textContent = isKhmer ? phases[phaseIndex].kh : phases[phaseIndex].en;
     if (timerText) timerText.textContent = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
-    stepNodes.forEach((node, index) => {
-      node.classList.toggle("is-active", index === phaseIndex);
-      node.classList.toggle("is-complete", index < phaseIndex);
-    });
+    if (!sseControlled) {
+      const phaseIndex = Math.min(phases.length - 1, Math.floor(elapsed / 5));
+      if (phaseText) phaseText.textContent = isKhmer ? phases[phaseIndex].kh : phases[phaseIndex].en;
+      updateStepsDom(phaseIndex);
+    } else {
+      updateStepsDom(manualStepIdx);
+    }
   };
 
   update();
   const timerId = window.setInterval(update, 1000);
-  return () => window.clearInterval(timerId);
+  return {
+    stop: () => window.clearInterval(timerId),
+    setPhase: (label, stepIdx) => {
+      sseControlled = true;
+      if (phaseText && label) phaseText.textContent = label;
+      if (typeof stepIdx === "number" && stepIdx >= 0) {
+        manualStepIdx = Math.min(Math.max(0, stepIdx), Math.max(0, stepNodes.length - 1));
+        updateStepsDom(manualStepIdx);
+      }
+    },
+  };
 }
 
 async function submitChatMessage() {
   const input = document.getElementById("ai-chat-input");
   const stream = document.getElementById("ai-chat-stream");
-  if (!input || !stream || isChatRequestInProgress) return;
+  if (!input || !stream) return;
+
+  if (isChatRequestInProgress) {
+    if (activeChatAbortController) {
+      chatUserCancelled = true;
+      activeChatAbortController.abort();
+    }
+    return;
+  }
 
   const query = input.value.trim();
   const photoToSend = currentChatPhotoBase64;
@@ -6535,14 +6815,17 @@ async function submitChatMessage() {
   if (!query && !photoToSend) return;
 
   isChatRequestInProgress = true;
+  chatUserCancelled = false;
   const sendButton = document.getElementById("btn-chat-send");
   const sendButtonMarkup = sendButton?.innerHTML;
   const sendButtonLabel = sendButton?.getAttribute("aria-label");
+  const sendButtonTitle = sendButton?.getAttribute("title");
   if (sendButton) {
-    sendButton.disabled = true;
+    sendButton.classList.add("is-canceling");
     sendButton.setAttribute("aria-busy", "true");
-    sendButton.setAttribute("aria-label", isKhmer ? "កំពុងផ្ញើសារ" : "Sending message");
-    sendButton.innerHTML = '<span class="chat-send-spinner" aria-hidden="true"></span>';
+    sendButton.setAttribute("aria-label", isKhmer ? "បោះបង់សំណើ" : "Cancel request");
+    sendButton.setAttribute("title", isKhmer ? "ចុចដើម្បីបោះបង់" : "Cancel request");
+    sendButton.innerHTML = '<span class="chat-stop-square" aria-hidden="true"></span>';
   }
 
   input.value = "";
@@ -6622,7 +6905,7 @@ async function submitChatMessage() {
   `;
   stream.appendChild(typingMsg);
   stream.scrollTop = stream.scrollHeight;
-  const stopChatThinking = startChatThinkingAnimation(typingMsg, Boolean(photoToSend), isClientConversational);
+  const thinkingCtrl = startChatThinkingAnimation(typingMsg, Boolean(photoToSend), isClientConversational);
 
   let requestTimeoutId = null;
   try {
@@ -6636,6 +6919,7 @@ async function submitChatMessage() {
     };
 
     const controller = new AbortController();
+    activeChatAbortController = controller;
     requestTimeoutId = window.setTimeout(() => controller.abort(), 60000);
 
     let data = null;
@@ -6675,10 +6959,10 @@ async function submitChatMessage() {
             try {
               const parsed = JSON.parse(rawJson);
               if (evType === "progress") {
-                const phaseEl = typingMsg.querySelector("[data-chat-phase]");
-                if (phaseEl && (parsed.title || parsed.title_kh)) {
-                  phaseEl.textContent = isKhmer ? (parsed.title_kh || parsed.title) : parsed.title;
-                }
+                const label = isKhmer ? (parsed.title_kh || parsed.title) : (parsed.title || parsed.title_kh);
+                const stepMap = { market_data: 0, copilot: 1, consensus: 1, vision: 1, news: 1, llm: 2 };
+                const stepIdx = typeof stepMap[parsed.step] === "number" ? stepMap[parsed.step] : undefined;
+                thinkingCtrl.setPhase(label, stepIdx);
               } else if (evType === "result") {
                 data = parsed;
               } else if (evType === "error") {
@@ -6691,6 +6975,7 @@ async function submitChatMessage() {
         }
       }
     } catch (streamErr) {
+      if (streamErr?.name === "AbortError" || chatUserCancelled) throw streamErr;
       if (String(streamErr?.message || "").includes("API HTTP 40") || /tier|quota|sign in|ត្រូវការគម្រោង/i.test(String(streamErr?.message || ""))) {
         throw streamErr;
       }
@@ -6736,6 +7021,33 @@ async function submitChatMessage() {
       { role: "assistant", content: assistantHistoryText }
     );
     chatConversationHistory = chatConversationHistory.slice(-8);
+    saveChatConversationHistory();
+
+    const defaultChips = [
+      { label_kh: `វិភាគ ${currentSymbol || "XAUUSD"}`, label_en: `Analyze ${currentSymbol || "XAUUSD"}`, prompt: `Analyze ${currentSymbol || "XAUUSD"} market structure` },
+      { label_kh: "ស្រាវជ្រាវព័ត៌មាន (Pre-News)", label_en: "Pre-News Deep Research", prompt: `Pre-news deep research report for ${currentSymbol || "XAUUSD"}` },
+      { label_kh: "រចនាសម្ព័ន្ធ SMC / ICT", label_en: "SMC / ICT Structure", prompt: "Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks" },
+      { label_kh: "ផ្ញើរូបក្រាហ្វិក (Upload Chart)", label_en: "Upload Chart Photo", action: "upload_photo" },
+    ];
+    const chipItems = Array.isArray(data.suggested_chips) && data.suggested_chips.length > 0 ? data.suggested_chips : defaultChips;
+    const renderSuggestedChipsHtml = () => chipItems.map((chip, idx) => {
+      const iconName = chip.action === "upload_photo" ? "photo" : (/research|pre-news/i.test(String(chip.prompt || "")) ? "research" : (/smc|ict|silver/i.test(String(chip.prompt || "")) ? "target" : "scan"));
+      const rawLbl = isKhmer ? (chip.label_kh || chip.label_en || "Quick Prompt") : (chip.label_en || chip.label_kh || "Quick Prompt");
+      return `<button type="button" class="chat-conv-chip" data-chip-idx="${idx}">${chatIcon(iconName)} <span>${escapeHtml(stripChatEmoji(rawLbl))}</span></button>`;
+    }).join("");
+
+    const attachChipListeners = (container) => {
+      if (!container) return;
+      container.querySelectorAll("[data-chip-idx]").forEach((btn) => {
+        const idx = Number(btn.getAttribute("data-chip-idx"));
+        const chip = chipItems[idx];
+        if (!chip) return;
+        btn.addEventListener("click", () => {
+          if (chip.action === "upload_photo") triggerPhotoUpload();
+          else if (chip.prompt) sendQuickPrompt(chip.prompt);
+        });
+      });
+    };
 
     if (isConversational) {
       const authorEl = typingMsg.querySelector(".chat-author");
@@ -6761,35 +7073,23 @@ async function submitChatMessage() {
 
           <div class="chat-conversational-body">
             ${khmerSummary ? `
-              <div class="chat-conversational-khmer">
-                ${escapeHtml(khmerSummary)}
-              </div>
+              <div class="chat-conversational-khmer">${escapeHtml(khmerSummary)}</div>
             ` : ""}
             ${enSummary ? `
-              <div class="chat-conversational-en">
-                <b>Institutional Copilot:</b> ${escapeHtml(enSummary)}
-              </div>
+              <div class="chat-conversational-en"><b>Institutional Copilot:</b> ${escapeHtml(enSummary)}</div>
             ` : ""}
           </div>
 
           <div class="chat-conversational-chips">
-            <button class="chat-conv-chip" onclick="sendQuickPrompt('Analyze ' + (currentSymbol || 'XAUUSD') + ' market structure')">
-              ${chatIcon("scan")} <span>${isKhmer ? "វិភាគ " + (currentSymbol || "XAUUSD") : "Analyze " + (currentSymbol || "XAUUSD")}</span>
-            </button>
-            <button class="chat-conv-chip" onclick="sendQuickPrompt('Pre-news deep research report for ' + (currentSymbol || 'XAUUSD'))">
-              ${chatIcon("research")} <span>${isKhmer ? "ស្រាវជ្រាវព័ត៌មាន (Pre-News)" : "Pre-News Deep Research"}</span>
-            </button>
-            <button class="chat-conv-chip" onclick="sendQuickPrompt('Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks')">
-              ${chatIcon("target")} <span>${isKhmer ? "រចនាសម្ព័ន្ធ SMC / ICT" : "SMC / ICT Structure"}</span>
-            </button>
-            <button class="chat-conv-chip" onclick="triggerPhotoUpload()">
-              ${chatIcon("photo")} <span>${isKhmer ? "ផ្ញើរូបក្រាហ្វិក (Upload Chart)" : "Upload Chart Photo"}</span>
-            </button>
+            ${renderSuggestedChipsHtml()}
           </div>
         </div>
       `;
 
-      typingMsg.querySelector(".chat-text").innerHTML = stripChatEmojiFromMarkup(cardHtml);
+      const chatTextNode = typingMsg.querySelector(".chat-text");
+      typingMsg.querySelector(".chat-bubble")?.classList.remove("chat-bubble-thinking");
+      chatTextNode.innerHTML = stripChatEmojiFromMarkup(cardHtml);
+      attachChipListeners(chatTextNode);
       stream.scrollTop = stream.scrollHeight;
       return;
     }
@@ -6836,16 +7136,14 @@ async function submitChatMessage() {
     const copyText = `TAIKRY AI ANALYSIS OUTPUT — PAPER ONLY
 Asset: ${currentSymbol} (${currentTimeframe || "15m"})
 Action: ${action}
-Entry: ${entry}
-Stop Loss: ${sl}
-Take Profit 1: ${tp1}
-Take Profit 2: ${tp2}
+Entry: ${formatChatPrice(entry, currentSymbol)}
+Stop Loss: ${formatChatPrice(sl, currentSymbol)}
+Take Profit 1: ${formatChatPrice(tp1, currentSymbol)}
+Take Profit 2: ${formatChatPrice(tp2, currentSymbol)}
 Risk/Reward: ${rr}
 Confidence: ${confidence}
 Model: ${providerTag}
 វិភាគមើល: ${khmerSummary}`;
-
-    const safeCopyText = copyText.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
 
     const agents = Array.isArray(data.agents) ? data.agents : [];
     let agentsFleetHtml = "";
@@ -6899,6 +7197,18 @@ Model: ${providerTag}
     }
 
     const isApprovedTrade = (action === "BUY" || action === "SELL") && entry !== "---" && entry !== null && entry !== undefined;
+    const visionPreview = analysis.vision_levels_preview;
+    const visionPreviewHtml = (!isApprovedTrade && visionPreview) ? `
+      <div class="chat-vision-preview-box">
+        <span class="chat-vision-preview-badge">${isKhmer ? "អានពីរូបភាពក្រាហ្វិក (មិនមែនតម្លៃ Live សម្រាប់ចូលបញ្ជាទេ)" : "Screenshot Read Only · Unverified for Execution"}</span>
+        <div>
+          <b>${escapeHtml(String(visionPreview.action || "WATCH"))}</b> ·
+          Entry: <b>${escapeHtml(String(visionPreview.entry_price ?? "---"))}</b> ·
+          SL: <b>${escapeHtml(String(visionPreview.stop_loss ?? "---"))}</b> ·
+          TP1: <b>${escapeHtml(String(visionPreview.take_profit_1 ?? "---"))}</b>
+          ${visionPreview.risk_reward_ratio ? ` · R:R <b>${escapeHtml(String(visionPreview.risk_reward_ratio))}</b>` : ""}
+        </div>
+      </div>` : "";
 
     let tradeBlockHtml = "";
     if (isApprovedTrade) {
@@ -6906,32 +7216,33 @@ Model: ${providerTag}
         <div class="chat-setup-grid">
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Entry Price</div>
-            <div class="chat-setup-val val-gold">$${entry}</div>
+            <div class="chat-setup-val val-gold">${escapeHtml(formatChatPrice(entry, currentSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Stop Loss (SL)</div>
-            <div class="chat-setup-val val-red">$${sl}</div>
+            <div class="chat-setup-val val-red">${escapeHtml(formatChatPrice(sl, currentSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Take Profit 1 (TP1)</div>
-            <div class="chat-setup-val val-green">$${tp1}</div>
+            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp1, currentSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Take Profit 2 (TP2)</div>
-            <div class="chat-setup-val val-green">$${tp2}</div>
+            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp2, currentSymbol))}</div>
           </div>
           <div class="chat-setup-item chat-setup-grid-full">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span class="chat-setup-lbl">Risk:Reward Floor</span>
-              <span style="font-weight:800; color:#38bdf8; font-size:12px;">${rr}</span>
+              <span style="font-weight:800; color:#38bdf8; font-size:12px;">${escapeHtml(String(rr))}</span>
               <span class="chat-setup-lbl" style="margin-left:12px;">Confidence</span>
-              <span style="font-weight:800; color:#ffd700; font-size:12px;">${confidence}</span>
+              <span style="font-weight:800; color:#ffd700; font-size:12px;">${escapeHtml(String(confidence))}</span>
             </div>
           </div>
         </div>
       `;
     } else {
       tradeBlockHtml = `
+        ${visionPreviewHtml}
         <div class="chat-hold-banner" style="display:flex; justify-content:space-between; align-items:center; background:rgba(15,23,42,0.65); border:1px solid rgba(148,163,184,0.18); border-radius:6px; padding:7px 10px; margin:8px 0; font-size:11px;">
           <div style="display:flex; align-items:center; gap:6px; color:#cbd5e1;">
             <span style="color:#94a3b8;">${chatIcon("shield")}</span>
@@ -6983,7 +7294,7 @@ Model: ${providerTag}
 
             ${data.deep_research.D_macro_impact ? `
               <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(30,41,59,0.6); padding:6px 9px; border-radius:5px; font-size:10.5px; margin-bottom:8px; border:1px solid rgba(148,163,184,0.15);">
-                <div>${chatIcon("globe")} <b>DXY Index:</b> <span style="color:#38bdf8; font-weight:700;">${escapeHtml(data.deep_research.D_macro_impact.dxy_index ?? '102.3')}</span> <span style="color:#94a3b8; font-size:9.5px;">(${escapeHtml(data.deep_research.D_macro_impact.dxy_trend || 'NEUTRAL')})</span></div>
+                <div>${chatIcon("globe")} <b>DXY Index:</b> <span style="color:#38bdf8; font-weight:700;">${escapeHtml(data.deep_research.D_macro_impact.dxy_index ?? 'Unavailable')}</span> <span style="color:#94a3b8; font-size:9.5px;">(${escapeHtml(data.deep_research.D_macro_impact.dxy_trend || 'NEUTRAL')})</span></div>
                 <div style="color:#fde047; font-size:10px; font-weight:600;">Fed: ${escapeHtml(data.deep_research.D_macro_impact.monetary_policy_regime || 'FED WATCH')}</div>
               </div>
             ` : ""}
@@ -6998,8 +7309,8 @@ Model: ${providerTag}
 
             ${data.deep_research.E_technical_structure ? `
               <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(15,23,42,0.6); padding:5px 8px; border-radius:5px; font-size:10px; margin-bottom:8px; border:1px solid rgba(56,189,248,0.15); color:#cbd5e1;">
-                <div><b>SMC Zone:</b> <span style="color:${data.deep_research.E_technical_structure.smc_zone === 'DISCOUNT' ? '#10b981' : '#f59e0b'}; font-weight:700;">${escapeHtml(data.deep_research.E_technical_structure.smc_zone || 'EQUILIBRIUM')}</span> · Eq: $${data.deep_research.E_technical_structure.equilibrium_50 ?? '---'}</div>
-                <div>RSI: <b>${data.deep_research.E_technical_structure.rsi_14 ?? '50'}</b> · ATR: <b>$${data.deep_research.E_technical_structure.atr_14 ?? '---'}</b></div>
+                <div><b>SMC Zone:</b> <span style="color:${data.deep_research.E_technical_structure.smc_zone === 'DISCOUNT' ? '#10b981' : '#f59e0b'}; font-weight:700;">${escapeHtml(data.deep_research.E_technical_structure.smc_zone || 'EQUILIBRIUM')}</span> · Eq: ${escapeHtml(formatChatPrice(data.deep_research.E_technical_structure.equilibrium_50, currentSymbol))}</div>
+                <div>RSI: <b>${escapeHtml(String(data.deep_research.E_technical_structure.rsi_14 ?? 'N/A'))}</b> · ATR: <b>${escapeHtml(formatChatPrice(data.deep_research.E_technical_structure.atr_14, currentSymbol))}</b></div>
               </div>
             ` : ""}
 
@@ -7008,8 +7319,8 @@ Model: ${providerTag}
                 <div style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); border-radius:6px; padding:8px; font-size:11px;">
                   <div class="chat-scenario-title is-bullish"><i></i> Bullish Scenario</div>
                   <div style="color:#94a3b8; font-size:10px;">Trigger: <span style="color:#fff;">${escapeHtml(data.deep_research.F_bullish_scenario.confirmation_trigger || '---')}</span></div>
-                  <div style="color:#94a3b8; font-size:10px;">TP1: <span style="color:#10b981;">$${data.deep_research.F_bullish_scenario.target_1 || '---'}</span> | TP2: <span style="color:#10b981;">$${data.deep_research.F_bullish_scenario.target_2 || '---'}</span></div>
-                  <div style="color:#94a3b8; font-size:10px;">SL: <span style="color:#ef4444;">$${data.deep_research.F_bullish_scenario.stop_loss || '---'}</span></div>
+                  <div style="color:#94a3b8; font-size:10px;">TP1: <span style="color:#10b981;">${escapeHtml(formatChatPrice(data.deep_research.F_bullish_scenario.target_1, currentSymbol))}</span> | TP2: <span style="color:#10b981;">${escapeHtml(formatChatPrice(data.deep_research.F_bullish_scenario.target_2, currentSymbol))}</span></div>
+                  <div style="color:#94a3b8; font-size:10px;">SL: <span style="color:#ef4444;">${escapeHtml(formatChatPrice(data.deep_research.F_bullish_scenario.stop_loss, currentSymbol))}</span></div>
                   <div style="color:#cbd5e1; font-size:9.5px; margin-top:3px;">Invalidation: ${escapeHtml(data.deep_research.F_bullish_scenario.invalidation || '---')}</div>
                 </div>
               ` : ""}
@@ -7018,8 +7329,8 @@ Model: ${providerTag}
                 <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:8px; font-size:11px;">
                   <div class="chat-scenario-title is-bearish"><i></i> Bearish Scenario</div>
                   <div style="color:#94a3b8; font-size:10px;">Trigger: <span style="color:#fff;">${escapeHtml(data.deep_research.G_bearish_scenario.confirmation_trigger || '---')}</span></div>
-                  <div style="color:#94a3b8; font-size:10px;">TP1: <span style="color:#10b981;">$${data.deep_research.G_bearish_scenario.target_1 || '---'}</span> | TP2: <span style="color:#10b981;">$${data.deep_research.G_bearish_scenario.target_2 || '---'}</span></div>
-                  <div style="color:#94a3b8; font-size:10px;">SL: <span style="color:#ef4444;">$${data.deep_research.G_bearish_scenario.stop_loss || '---'}</span></div>
+                  <div style="color:#94a3b8; font-size:10px;">TP1: <span style="color:#10b981;">${escapeHtml(formatChatPrice(data.deep_research.G_bearish_scenario.target_1, currentSymbol))}</span> | TP2: <span style="color:#10b981;">${escapeHtml(formatChatPrice(data.deep_research.G_bearish_scenario.target_2, currentSymbol))}</span></div>
+                  <div style="color:#94a3b8; font-size:10px;">SL: <span style="color:#ef4444;">${escapeHtml(formatChatPrice(data.deep_research.G_bearish_scenario.stop_loss, currentSymbol))}</span></div>
                   <div style="color:#cbd5e1; font-size:9.5px; margin-top:3px;">Invalidation: ${escapeHtml(data.deep_research.G_bearish_scenario.invalidation || '---')}</div>
                 </div>
               ` : ""}
@@ -7045,14 +7356,14 @@ Model: ${providerTag}
 
         <div class="chat-setup-actions">
           ${isApprovedTrade ? `
-            <button class="btn-chat-apply" onclick="applySetupToFastTrade('${action}', '${entry}', '${sl}', '${tp1}')" title="Send to 1-Click Fast Trade Panel">
+            <button type="button" class="btn-chat-apply" data-chat-apply="1" title="Send to 1-Click Fast Trade Panel">
               ${chatIcon("apply")} ${isKhmer ? "បញ្ជូនទៅ Fast Trade" : "Apply to Fast Trade"}
             </button>
-            <button class="btn-chat-copy" onclick="copySetupToClipboard('${safeCopyText}', this)" title="Copy Trade Setup for Telegram or Notes">
+            <button type="button" class="btn-chat-copy" data-chat-copy="1" title="Copy Trade Setup for Telegram or Notes">
               ${chatIcon("copy")} ${isKhmer ? "ចម្លង Setup" : "Copy Setup"}
             </button>
           ` : `
-            <button class="btn-chat-copy" style="flex:1;" onclick="copySetupToClipboard('${safeCopyText}', this)" title="Copy Analysis">
+            <button type="button" class="btn-chat-copy" data-chat-copy="1" style="flex:1;" title="Copy Analysis">
               ${chatIcon("copy")} ${isKhmer ? "ចម្លងការវិភាគ (Copy Analysis)" : "Copy Analysis"}
             </button>
           `}
@@ -7060,28 +7371,46 @@ Model: ${providerTag}
       </div>
     `;
 
-    typingMsg.querySelector(".chat-text").innerHTML = stripChatEmojiFromMarkup(cardHtml);
+    const setupTextNode = typingMsg.querySelector(".chat-text");
+    typingMsg.querySelector(".chat-bubble")?.classList.remove("chat-bubble-thinking");
+    setupTextNode.innerHTML = stripChatEmojiFromMarkup(cardHtml);
+    const applyBtn = setupTextNode.querySelector("[data-chat-apply]");
+    if (applyBtn) {
+      applyBtn.addEventListener("click", () => applySetupToFastTrade(action, entry, sl, tp1));
+    }
+    const copyBtn = setupTextNode.querySelector("[data-chat-copy]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => copySetupToClipboard(copyText, copyBtn));
+    }
     stream.scrollTop = stream.scrollHeight;
   } catch (err) {
     console.error("AI Chat Error:", err);
-    const errorText = err.name === "AbortError"
-      ? (isKhmer ? "សំណើចំណាយពេលលើស ៦០ វិនាទី។ សូមសាកល្បងម្តងទៀត។" : "Request timed out after 60 seconds. Please retry.")
-      : (err.message || "Service temporarily unavailable");
+    const wasCancelled = err?.name === "AbortError" && chatUserCancelled;
+    const errorText = wasCancelled
+      ? (isKhmer ? "សំណើត្រូវបានបោះបង់ដោយអ្នកប្រើប្រាស់។" : "Request canceled.")
+      : (err?.name === "AbortError"
+        ? (isKhmer ? "សំណើចំណាយពេលលើស ៦០ វិនាទី។ សូមសាកល្បងម្តងទៀត។" : "Request timed out after 60 seconds. Please retry.")
+        : (err?.message || "Service temporarily unavailable"));
+    typingMsg.querySelector(".chat-bubble")?.classList.remove("chat-bubble-thinking");
     typingMsg.querySelector(".chat-text").innerHTML = `
-      <div style="color:var(--accent-red); font-size:11.5px;">
-        ${chatIcon("alert")} AI Chat notice: ${escapeHtml(errorText)}. Please retry or choose another provider.
+      <div style="color:${wasCancelled ? "var(--text-muted)" : "var(--accent-red)"}; font-size:11.5px;">
+        ${chatIcon("alert")} AI Chat notice: ${escapeHtml(errorText)}${wasCancelled ? "" : " Please retry or choose another provider."}
       </div>
     `;
     stream.scrollTop = stream.scrollHeight;
   } finally {
-    stopChatThinking();
+    thinkingCtrl.stop();
     if (requestTimeoutId !== null) window.clearTimeout(requestTimeoutId);
+    activeChatAbortController = null;
+    chatUserCancelled = false;
     isChatRequestInProgress = false;
     if (sendButton) {
-      sendButton.disabled = false;
+      sendButton.classList.remove("is-canceling");
       sendButton.removeAttribute("aria-busy");
       if (sendButtonLabel === null) sendButton.removeAttribute("aria-label");
       else sendButton.setAttribute("aria-label", sendButtonLabel);
+      if (sendButtonTitle === null) sendButton.removeAttribute("title");
+      else sendButton.setAttribute("title", sendButtonTitle);
       sendButton.innerHTML = sendButtonMarkup;
     }
   }
@@ -7144,14 +7473,243 @@ function setFastTradeDir(dir) {
   }
 }
 
-function armCurrentAlert() {
-  const price = document.getElementById("top-active-price")?.innerText || "---";
-  const message = "Price alerts are not connected yet. No background alert has been armed.";
-  window.ZyroxToast?.info("Price Alerts", message);
-  const toast = document.getElementById("cockpit-status-toast");
-  if (toast) {
-    toast.innerHTML = `<span class="toast-clock">${_zIcon("bell", 13)}</span> <b>${escapeHtml(message)}</b>`;
+let _lastPolledAlertToastIds = new Set();
+
+async function pollTriggeredPriceAlerts() {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/price-alerts?status=TRIGGERED`, {
+      credentials: "include"
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const pending = Array.isArray(data.unacknowledged_triggered) ? data.unacknowledged_triggered : [];
+    if (!pending.length) return;
+
+    const toAck = [];
+    pending.forEach((a) => {
+      if (!a || !a.id) return;
+      toAck.push(a.id);
+      if (_lastPolledAlertToastIds.has(a.id)) return;
+      _lastPolledAlertToastIds.add(a.id);
+      const dirLabel = a.condition === "ABOVE"
+        ? (isKhmer ? "ឡើងដល់/លើស" : "Crossed ABOVE")
+        : (isKhmer ? "ធ្លាក់ដល់/ក្រោម" : "Crossed BELOW");
+      const title = isKhmer ? `ការដាស់តឿនតម្លៃ ${a.symbol}` : `Price Alert Triggered: ${a.symbol}`;
+      const desc = `${dirLabel} ${a.target_price} (Live: ${a.triggered_price ?? a.target_price})${a.note ? ` · ${a.note}` : ""}`;
+      window.ZyroxToast?.warning(title, desc);
+      const toast = document.getElementById("cockpit-status-toast");
+      if (toast) {
+        toast.innerHTML = `<span class="toast-clock">${_zIcon("bell", 13)}</span> <b>${escapeHtml(title)}: ${escapeHtml(desc)}</b>`;
+      }
+    });
+
+    if (toAck.length) {
+      await fetch(`${API_BASE}/api/v1/me/price-alerts/ack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ alert_ids: toAck })
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+function _ensurePriceAlertModal() {
+  let modal = document.getElementById("modal-zyrox-price-alerts");
+  if (modal) return modal;
+  modal = document.createElement("div");
+  modal.id = "modal-zyrox-price-alerts";
+  modal.className = "modal-backdrop modal-hidden";
+  modal.innerHTML = `
+    <div class="modal-card" style="max-width:520px; width:94%;">
+      <div class="modal-header">
+        <div class="modal-title">${_zIcon("bell", 16)} <span id="pa-modal-title">Price Alerts & Telegram Triggers</span></div>
+        <button type="button" class="modal-close-btn" onclick="closePriceAlertsModal()" aria-label="Close">${_zIcon("x", 15)}</button>
+      </div>
+      <div style="padding:16px 20px; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <label style="font-size:11px; color:var(--zyrox-text-secondary); display:block; margin-bottom:4px;">Symbol</label>
+            <input id="pa-symbol-input" class="settings-input" type="text" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--zyrox-text-secondary); display:block; margin-bottom:4px;">Condition</label>
+            <select id="pa-condition-select" class="settings-select" style="width:100%;">
+              <option value="ABOVE">Price Crosses ABOVE (&gt;=)</option>
+              <option value="BELOW">Price Crosses BELOW (&lt;=)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1.4fr; gap:10px;">
+          <div>
+            <label style="font-size:11px; color:var(--zyrox-text-secondary); display:block; margin-bottom:4px;">Target Price <span id="pa-spot-hint" style="color:var(--zyrox-gold);"></span></label>
+            <input id="pa-target-input" class="settings-input" type="number" step="any" min="0" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--zyrox-text-secondary); display:block; margin-bottom:4px;">Note (Optional)</label>
+            <input id="pa-note-input" class="settings-input" type="text" maxlength="200" placeholder="e.g. Sweep SSL or FVG CE 50%" style="width:100%;" />
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:7px; font-size:12px; cursor:pointer;">
+            <input id="pa-telegram-chk" type="checkbox" checked />
+            <span>Notify linked Telegram</span>
+            <span id="pa-telegram-status-pill" class="provider-pill" style="font-size:10px;">Checking…</span>
+          </label>
+          <button type="button" id="pa-create-btn" class="btn btn-gold btn-sm" onclick="submitCreatePriceAlert()">${_zIcon("bell", 13)}<span>Arm Alert</span></button>
+        </div>
+        <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:12px; font-weight:700; color:var(--zyrox-text);">Active & Recent Alerts</span>
+            <button type="button" class="btn btn-outline btn-xs" onclick="refreshPriceAlertsList()">Refresh</button>
+          </div>
+          <div id="pa-alerts-list" style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; font-size:12px;"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  modal.addEventListener("click", (ev) => {
+    if (ev.target === modal) closePriceAlertsModal();
+  });
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function closePriceAlertsModal() {
+  const modal = document.getElementById("modal-zyrox-price-alerts");
+  if (modal) modal.classList.add("modal-hidden");
+}
+
+async function refreshPriceAlertsList() {
+  const listEl = document.getElementById("pa-alerts-list");
+  const tgPill = document.getElementById("pa-telegram-status-pill");
+  if (!listEl) return;
+  listEl.innerHTML = `<div class="text-muted" style="padding:8px 0;">Loading alerts…</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/price-alerts?limit=25`, {
+      credentials: "include"
+    });
+    if (res.status === 401) {
+      listEl.innerHTML = `<div class="text-muted" style="padding:8px 0;">Please sign in to arm and save persistent price alerts.</div>`;
+      if (tgPill) tgPill.textContent = "Sign in required";
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (tgPill) {
+      tgPill.textContent = data.telegram_linked ? "Telegram Linked" : "Dashboard Only (Link TG in Account)";
+      tgPill.className = `provider-pill ${data.telegram_linked ? "pill-green" : ""}`;
+    }
+    const items = data.alerts || [];
+    if (!items.length) {
+      listEl.innerHTML = `<div class="text-muted" style="padding:8px 0;">No price alerts armed yet for any symbol.</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map((a) => {
+      const st = String(a.status || "ARMED");
+      const stCls = st === "TRIGGERED" ? "pill-green" : "pill-gold";
+      const info = a.triggered_price != null ? `Hit @ ${a.triggered_price}` : `Target ${a.target_price}`;
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border:1px solid rgba(255,255,255,0.08); border-radius:8px; background:rgba(255,255,255,0.02);">
+          <div>
+            <b>${escapeHtml(a.symbol)}</b> · <span>${escapeHtml(a.condition)} ${escapeHtml(String(a.target_price))}</span>
+            <span class="provider-pill ${stCls}" style="font-size:10px; margin-left:4px;">${escapeHtml(st)}</span>
+            ${a.note ? `<div class="text-muted" style="font-size:10.5px;">${escapeHtml(a.note)}</div>` : ""}
+            <div class="text-muted" style="font-size:10px;">${escapeHtml(info)}${a.notify_telegram ? " · TG" : ""}</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-xs" onclick="deletePriceAlertById(${Number(a.id)})">${_zIcon("x", 11)}<span>Delete</span></button>
+        </div>
+      `;
+    }).join("");
+  } catch (err) {
+    listEl.innerHTML = `<div class="text-red" style="padding:8px 0;">Failed to load alerts: ${escapeHtml(err.message)}</div>`;
   }
+}
+
+async function submitCreatePriceAlert() {
+  const symEl = document.getElementById("pa-symbol-input");
+  const condEl = document.getElementById("pa-condition-select");
+  const targetEl = document.getElementById("pa-target-input");
+  const noteEl = document.getElementById("pa-note-input");
+  const tgEl = document.getElementById("pa-telegram-chk");
+  const btn = document.getElementById("pa-create-btn");
+
+  const symbol = (symEl?.value || currentSymbol || "XAUUSD").trim().toUpperCase();
+  const condition = (condEl?.value || "ABOVE").trim().toUpperCase();
+  const targetPrice = Number(targetEl?.value);
+  if (!Number.isFinite(targetPrice) || targetPrice <= 0) {
+    window.ZyroxToast?.warning("Invalid Target Price", "Enter a valid positive target price.");
+    return;
+  }
+
+  const busy = window.ZyroxUI?.ButtonLoader ? window.ZyroxUI.ButtonLoader(btn, { label: "Arming…" }) : null;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/price-alerts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        symbol,
+        condition,
+        target_price: targetPrice,
+        note: (noteEl?.value || "").trim() || null,
+        notify_telegram: Boolean(tgEl?.checked)
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Failed (${res.status})`);
+    window.ZyroxToast?.success("Price Alert Armed", `${symbol} ${condition} ${targetPrice} is now actively monitored.`);
+    const toast = document.getElementById("cockpit-status-toast");
+    if (toast) {
+      toast.innerHTML = `<span class="toast-clock">${_zIcon("bell", 13)}</span> <b>Alert Armed: ${escapeHtml(symbol)} ${escapeHtml(condition)} ${escapeHtml(String(targetPrice))}</b>`;
+    }
+    if (noteEl) noteEl.value = "";
+    await refreshPriceAlertsList();
+  } catch (err) {
+    window.ZyroxToast?.error("Price Alert Failed", err.message);
+  } finally {
+    busy?.restore();
+  }
+}
+
+async function deletePriceAlertById(alertId) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/price-alerts/${encodeURIComponent(alertId)}`, {
+      method: "DELETE",
+      credentials: "include"
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    window.ZyroxToast?.info("Alert Removed", "Price alert cancelled.");
+    await refreshPriceAlertsList();
+  } catch (err) {
+    window.ZyroxToast?.error("Delete Failed", err.message);
+  }
+}
+
+function armCurrentAlert() {
+  const modal = _ensurePriceAlertModal();
+  const sym = (currentSymbol || "XAUUSD").toUpperCase();
+  const rawSpot = document.getElementById("top-active-price")?.innerText || "";
+  const liveCached = window.lastKnownMarketData?.[sym]?.price;
+  const parsedSpot = Number(String(liveCached ?? rawSpot).replace(/[^0-9.-]/g, ""));
+
+  const symEl = document.getElementById("pa-symbol-input");
+  const targetEl = document.getElementById("pa-target-input");
+  const hintEl = document.getElementById("pa-spot-hint");
+  const titleEl = document.getElementById("pa-modal-title");
+
+  if (symEl) symEl.value = sym;
+  if (Number.isFinite(parsedSpot) && parsedSpot > 0) {
+    if (targetEl) targetEl.value = parsedSpot;
+    if (hintEl) hintEl.textContent = `(Spot: ${parsedSpot})`;
+  } else {
+    if (hintEl) hintEl.textContent = "";
+  }
+  if (titleEl) {
+    titleEl.textContent = isKhmer ? `ការដាស់តឿនតម្លៃ & Telegram (${sym})` : `Price Alerts & Telegram (${sym})`;
+  }
+  modal.classList.remove("modal-hidden");
+  refreshPriceAlertsList();
 }
 
 /* ==========================================================================
@@ -9730,6 +10288,10 @@ async function triggerV6BestSetupFlow() {
         synthesized_cause_kh: setupData.strategy?.name ? `${setupData.strategy.name} · ${setupData.regime || ""}` : undefined,
       },
     }, { mode: "v6_best_setup", targetCardId: "v6-setup-card" });
+
+    if (typeof loadPerformanceAnalyticsData === "function") {
+      loadPerformanceAnalyticsData();
+    }
 
     const toast = document.getElementById("cockpit-status-toast");
     if (toast) {

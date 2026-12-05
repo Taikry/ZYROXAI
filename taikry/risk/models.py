@@ -176,6 +176,15 @@ class NewsRiskAssessment(BaseModel):
     source_freshness: str = "LIVE_FRESH"
     disclaimer: str = "Economic calendar feeds are third-party indicative. Real releases may experience spread blowouts."
 
+    @property
+    def event_summary(self) -> str:
+        """Human-readable summary for V6 regime & risk logs."""
+        if self.event_name:
+            ccy = f"{self.currency} " if self.currency else ""
+            mins = f" (in {int(round(self.minutes_until_event))}m)" if self.minutes_until_event is not None else ""
+            return f"{ccy}{self.event_name}{mins}".strip()
+        return self.news_status or "High-impact economic event window"
+
 
 class PortfolioExposureSummary(BaseModel):
     total_open_positions: int

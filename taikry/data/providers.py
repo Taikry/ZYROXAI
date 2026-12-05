@@ -203,63 +203,6 @@ def generate_synthetic_candles(symbol: str, timeframe: str = "M15", limit: int =
     logger.warning("generate_synthetic_candles called for %s:%s, but synthetic data generation is strictly disabled.", symbol, timeframe)
     return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume", "source"])
 
-def _deprecated_generate_synthetic_candles_unused(symbol: str, timeframe: str = "M15", limit: int = 150) -> pd.DataFrame:
-    """Unused legacy generator preserved for archival reference only."""
-    cfg = get_symbol_config(symbol)
-    sym = symbol.upper()
-    base = REFERENCE_BASE_PRICES.get(sym)
-    if base is None or base <= 0:
-        logger.warning("Cannot generate demo candles for %s without a previously observed provider price.", sym)
-        return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume", "source"])
-    decimals = cfg.get("decimals", 2 if base > 10 else 4)
-
-    is_gold = "XAU" in sym or "XAG" in sym
-    is_crypto = "USDT" in sym or "BTC" in sym or "ETH" in sym
-    vol_scale = 0.0012 if is_gold else (0.0025 if is_crypto else 0.0006)
-    volatility = base * vol_scale
-
-    tf_minutes = {
-        "M1": 1, "M5": 5, "M15": 15, "M30": 30,
-        "H1": 60, "H4": 240, "D1": 1440, "W1": 10080, "MN": 43200
-    }.get(timeframe, 15)
-
-    now = datetime.datetime.now(datetime.timezone.utc)
-    records = []
-
-    seed_val = int(sum(ord(c) for c in sym) + tf_minutes + now.hour)
-    rng = np.random.default_rng(seed_val)
-    shocks = rng.normal(0.0002, 1.0, limit)
-
-    price_series = [base]
-    p_curr = base
-    for s in shocks:
-        p_curr = max(base * 0.7, p_curr + (s * volatility))
-        price_series.append(p_curr)
-
-    shift = base - price_series[-1]
-    price_series = [p + shift for p in price_series]
-
-    for i in range(limit):
-        candle_time = now - datetime.timedelta(minutes=tf_minutes * (limit - i))
-        p_open = price_series[i]
-        p_close = price_series[i + 1]
-        candle_rng = abs(p_close - p_open) + (volatility * 0.4)
-        p_high = max(p_open, p_close) + abs(float(rng.normal(0, 0.4))) * candle_rng
-        p_low = min(p_open, p_close) - abs(float(rng.normal(0, 0.4))) * candle_rng
-        vol = round(float(rng.uniform(1000, 8000)), 1)
-
-        records.append({
-            "timestamp": candle_time,
-            "open": round(float(p_open), decimals),
-            "high": round(float(p_high), decimals),
-            "low": round(float(p_low), decimals),
-            "close": round(float(p_close), decimals),
-            "volume": vol,
-            "source": "DEMO_SYNTHETIC"
-        })
-
-    return pd.DataFrame(records)
-
 
 class BaseDataProvider:
     def fetch_ohlcv(self, symbol: str, timeframe: str = "M15", limit: int = 200) -> pd.DataFrame:

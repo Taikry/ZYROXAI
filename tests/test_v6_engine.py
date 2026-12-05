@@ -168,13 +168,13 @@ def make_breakout_dataframe(n: int = 60, base_price: float = 2000.0) -> pd.DataF
 def test_trend_detection_bullish_and_bearish():
     """Verify Module 1 correctly detects strong and weak trend regimes."""
     df_bull = make_trending_dataframe(60, direction="BULLISH", start_price=2000.0)
-    res_bull = v6_regime_engine.analyze_regime("XAUUSD", df_bull, timeframe="M15")
+    res_bull = v6_regime_engine.analyze_regime("XAUUSD", df_bull, timeframe="M15", news_context={"is_blackout": False})
     assert "BULLISH" in res_bull.regime.value
     assert res_bull.strength >= 65
     assert len(res_bull.evidence) > 0
 
     df_bear = make_trending_dataframe(60, direction="BEARISH", start_price=2000.0)
-    res_bear = v6_regime_engine.analyze_regime("XAUUSD", df_bear, timeframe="M15")
+    res_bear = v6_regime_engine.analyze_regime("XAUUSD", df_bear, timeframe="M15", news_context={"is_blackout": False})
     assert "BEARISH" in res_bear.regime.value
     assert res_bear.strength >= 65
 
@@ -182,7 +182,7 @@ def test_trend_detection_bullish_and_bearish():
 def test_range_detection():
     """Verify Module 1 identifies mean-reverting range consolidation."""
     df_range = make_ranging_dataframe(60, center_price=2000.0, span=8.0)
-    res_range = v6_regime_engine.analyze_regime("EURUSD", df_range, timeframe="M15")
+    res_range = v6_regime_engine.analyze_regime("EURUSD", df_range, timeframe="M15", news_context={"is_blackout": False})
     assert res_range.regime in (V6MarketRegime.RANGE, V6MarketRegime.LOW_VOLATILITY)
     assert res_range.strength >= 60
 
@@ -190,7 +190,7 @@ def test_range_detection():
 def test_breakout_detection():
     """Verify Module 1 detects breakout expansion piercing channel extremes."""
     df_break = make_breakout_dataframe(60, base_price=2000.0)
-    res_break = v6_regime_engine.analyze_regime("BTCUSDT", df_break, timeframe="M15")
+    res_break = v6_regime_engine.analyze_regime("BTCUSDT", df_break, timeframe="M15", news_context={"is_blackout": False})
     assert res_break.regime in (V6MarketRegime.BREAKOUT, V6MarketRegime.TREND_BULLISH_STRONG)
 
 
@@ -258,7 +258,7 @@ def test_volatility_regime_and_squeeze():
 def test_strategy_selection_and_registry():
     """Verify Module 3 & 4 select appropriate strategies based on market regime."""
     df_bull = make_trending_dataframe(60, direction="BULLISH")
-    regime_res = v6_regime_engine.analyze_regime("XAUUSD", df_bull)
+    regime_res = v6_regime_engine.analyze_regime("XAUUSD", df_bull, news_context={"is_blackout": False})
     concepts = v6_concepts_engine.detect_all(df_bull)
 
     sel = v6_strategy_selector.select_strategy("XAUUSD", regime_res, concepts)
@@ -356,7 +356,7 @@ def test_v6_api_integration():
     # 1. GET /api/v6/strategies
     r1 = client.get("/api/v6/strategies")
     assert r1.status_code == 200
-    assert r1.json()["total_strategies"] == 14
+    assert r1.json()["total_strategies"] == 15
 
     # 2. POST /api/v6/regime/analyze
     r2 = client.post("/api/v6/regime/analyze", json={"symbol": "XAUUSD", "timeframe": "M15"})

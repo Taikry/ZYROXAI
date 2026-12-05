@@ -91,7 +91,8 @@ class BacktestRunRequest(BaseModel):
     symbol: str = "XAUUSD"
     timeframe: str = "M15"
     initial_balance: float = Field(default=INITIAL_PAPER_BALANCE, gt=0)
-    candle_limit: int = 150
+    candle_limit: int = Field(default=300, ge=50, le=500)
+    strategy: str = "TECHNICAL_EMA_RSI"
 
 class NotificationAckRequest(BaseModel):
     event_id: str
@@ -277,6 +278,14 @@ def run_market_analysis(
         user_id=user_id,
         trade_style=req.trade_style or "INTRADAY",
     )
+    if isinstance(res, dict) and res.get("setup_status") == "APPROVE":
+        try:
+            from taikry.trading.lifecycle import signal_lifecycle_manager
+            recorded_sig = signal_lifecycle_manager.record_analysis_signal(res, source_label="ANALYZE_V1")
+            if recorded_sig and recorded_sig.get("signal_id"):
+                res["lifecycle_signal_id"] = recorded_sig["signal_id"]
+        except Exception:
+            logger.debug("Non-fatal warning saving /analyze signal to lifecycle tracker", exc_info=True)
     if usage_record_id and isinstance(res, dict):
         try:
             from taikry.database.session import SessionLocal
@@ -307,14 +316,155 @@ def run_market_analysis(
 def run_admin_market_analysis(req: AnalyzeRequest, _: bool = Depends(require_admin_access)):
     """Run verified consensus analysis for trusted automations using the configured admin key."""
     symbol = req.symbol.upper().replace("/", "").replace("-", "")
-    return ai_consensus_engine.analyze_symbol(
+    res = ai_consensus_engine.analyze_symbol(
         symbol,
         preferred_llm=req.llm_provider,
         force_refresh=bool(req.force_fresh),
         trade_style=req.trade_style or "INTRADAY",
     )
+    if isinstance(res, dict) and res.get("setup_status") == "APPROVE":
+        try:
+            from taikry.trading.lifecycle import signal_lifecycle_manager
+            recorded_sig = signal_lifecycle_manager.record_analysis_signal(res, source_label="ADMIN_ANALYZE")
+            if recorded_sig and recorded_sig.get("signal_id"):
+                res["lifecycle_signal_id"] = recorded_sig["signal_id"]
+        except Exception:
+            logger.debug("Non-fatal warning saving /admin/analyze signal", exc_info=True)
+    return res
 
 # 2a. POST /api/v1/ai/chat
+def _prepare_chat_request_context(
+    req: ChatAIRequest,
+    authorization: Optional[str],
+    zyrox_session: Optional[str],
+) -> tuple[Optional[int], Optional[str]]:
+    """
+    Validates auth, image format, provider tier gating, and daily AI scan quota
+    before charging usage for /ai/chat and /ai/chat/stream.
+    """
+    token = (
+        authorization[7:].strip()
+        if authorization and authorization.startswith("Bearer ")
+        else (zyrox_session or "").strip()
+    )
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required. Please sign in to access AI Chat."
+        )
+
+    if req.image_base64 and str(req.image_base64).strip().lower().startswith("data:"):
+        header = str(req.image_base64).strip().split(",", 1)[0].lower()
+        if not any(
+            header.startswith(f"data:{mime};")
+            for mime in ("image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif")
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported image format. Allowed MIME types: PNG, JPEG, WEBP, GIF."
+            )
+
+    if (not req.query or not req.query.strip()) and not req.image_base64:
+        raise HTTPException(status_code=400, detail="Query prompt cannot be empty.")
+
+    from taikry.database.session import SessionLocal
+    from taikry.saas.auth_service import authenticate_session
+    from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement
+    from taikry.saas.plan_service import check_ai_provider_access
+    from taikry.saas.security import has_role
+
+    db = SessionLocal()
+    try:
+        user = authenticate_session(db, token)
+        if not user:
+            raise HTTPException(
+                status_code=401,
+                detail="Session expired or invalid. Please sign in again to access AI Chat."
+            )
+        if not user.is_active:
+            raise HTTPException(
+                status_code=403,
+                detail="Account is deactivated or suspended. Please contact support."
+            )
+        ent_preview = get_user_entitlement(db, user.id)
+        role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
+        prov_ok, prov_reason, prov_meta = check_ai_provider_access(
+            (ent_preview.get("plan") or {}).get("id"), req.provider or "auto", role=role_tag
+        )
+        if not prov_ok:
+            raise HTTPException(status_code=403, detail=prov_reason)
+        allowed, reason, quota_ent = check_and_consume_quota(
+            db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD", model_used=req.provider or "auto"
+        )
+        if not allowed:
+            raise HTTPException(status_code=403, detail=reason)
+        preferred_auto = ((prov_meta or {}).get("policy") or {}).get("default_auto_route")
+        return quota_ent.get("usage_record_id"), preferred_auto
+    finally:
+        db.close()
+
+
+def _finalize_chat_telemetry(usage_record_id: Optional[int], req: ChatAIRequest, res: Any) -> None:
+    """Persists actual token and cost telemetry for a completed chat request."""
+    if not usage_record_id or not isinstance(res, dict):
+        return
+    try:
+        from taikry.database.session import SessionLocal
+        from taikry.saas.entitlement_service import finalize_ai_usage_telemetry
+
+        sa = res.get("smart_analysis") or {}
+        comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
+        db_t = SessionLocal()
+        try:
+            finalize_ai_usage_telemetry(
+                db_t,
+                usage_record_id=usage_record_id,
+                model_used=res.get("model") or res.get("provider"),
+                tokens_used=int(res.get("tokens_used") or 0),
+                prompt_chars=len(req.query or "") + 1800,
+                completion_chars=comp_len,
+            )
+        finally:
+            db_t.close()
+    except Exception:
+        pass
+
+
+def _invoke_chat_with_real_ai(
+    chat_fn,
+    *,
+    query: str,
+    symbol: str,
+    timeframe: str,
+    provider: str,
+    image_base64: Optional[str],
+    history: List[Dict[str, Any]],
+    preferred_auto_route: Optional[str] = None,
+    progress_callback: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Invokes chat_with_real_ai while staying compatible with custom monkeypatched signatures."""
+    import inspect
+
+    kwargs: Dict[str, Any] = {
+        "query": query,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "provider": provider,
+        "image_base64": image_base64,
+        "history": history,
+    }
+    try:
+        sig = inspect.signature(chat_fn)
+        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if preferred_auto_route and (accepts_var_kw or "preferred_auto_route" in sig.parameters):
+            kwargs["preferred_auto_route"] = preferred_auto_route
+        if progress_callback and (accepts_var_kw or "progress_callback" in sig.parameters):
+            kwargs["progress_callback"] = progress_callback
+    except (TypeError, ValueError):
+        pass
+    return chat_fn(**kwargs)
+
+
 @router.post("/api/v1/ai/chat")
 def chat_ai_endpoint(
     req: ChatAIRequest,
@@ -330,78 +480,23 @@ def chat_ai_endpoint(
     - English Institutional Breakdown.
     - Trade Execution Setup: Action (BUY/SELL/HOLD), verified levels when available, configured R:R floor, and confidence when measured.
     """
-    token = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else (zyrox_session or "").strip()
-    if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required. Please sign in to access AI Chat."
-        )
+    usage_record_id, preferred_auto_route = _prepare_chat_request_context(req, authorization, zyrox_session)
 
-    from taikry.database.session import SessionLocal
-    from taikry.saas.auth_service import authenticate_session
-    from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement, finalize_ai_usage_telemetry
-    from taikry.saas.plan_service import check_ai_provider_access
-    from taikry.saas.security import has_role
-    db = SessionLocal()
-    usage_record_id = None
-    try:
-        user = authenticate_session(db, token)
-        if not user:
-            raise HTTPException(
-                status_code=401,
-                detail="Session expired or invalid. Please sign in again to access AI Chat."
-            )
-        if not user.is_active:
-            raise HTTPException(
-                status_code=403,
-                detail="Account is deactivated or suspended. Please contact support."
-            )
-        ent_preview = get_user_entitlement(db, user.id)
-        role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
-        prov_ok, prov_reason, _ = check_ai_provider_access(
-            (ent_preview.get("plan") or {}).get("id"), req.provider or "auto", role=role_tag
-        )
-        if not prov_ok:
-            raise HTTPException(status_code=403, detail=prov_reason)
-        allowed, reason, quota_ent = check_and_consume_quota(
-            db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD", model_used=req.provider or "auto"
-        )
-        if not allowed:
-            raise HTTPException(status_code=403, detail=reason)
-        usage_record_id = quota_ent.get("usage_record_id")
-    finally:
-        db.close()
-
-    if not req.query or not req.query.strip():
-        raise HTTPException(status_code=400, detail="Query prompt cannot be empty.")
-
+    effective_query = (req.query or "").strip() or (
+        "Analyze this chart thoroughly with institutional SMC rules, calculate Entry, SL, TP, and វិភាគមើលជាភាសាខ្មែរ."
+    )
     from taikry.ai.llm_client import chat_with_real_ai
-    res = chat_with_real_ai(
-        query=req.query,
+    res = _invoke_chat_with_real_ai(
+        chat_with_real_ai,
+        query=effective_query,
         symbol=req.symbol or "XAUUSD",
         timeframe=req.timeframe or "15m",
         provider=req.provider or "auto",
         image_base64=req.image_base64,
         history=[item.model_dump() for item in req.history[-8:]],
+        preferred_auto_route=preferred_auto_route,
     )
-    if usage_record_id and isinstance(res, dict):
-        try:
-            sa = res.get("smart_analysis") or {}
-            comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
-            db_t = SessionLocal()
-            try:
-                finalize_ai_usage_telemetry(
-                    db_t,
-                    usage_record_id=usage_record_id,
-                    model_used=res.get("model") or res.get("provider"),
-                    tokens_used=int(res.get("tokens_used") or 0),
-                    prompt_chars=len(req.query) + 1800,
-                    completion_chars=comp_len,
-                )
-            finally:
-                db_t.close()
-        except Exception:
-            pass
+    _finalize_chat_telemetry(usage_record_id, req, res)
     return res
 
 
@@ -414,118 +509,67 @@ async def chat_ai_stream_endpoint(
 ):
     """
     Real-Time Streaming SSE Chat Endpoint for ZYROX AI Terminal.
-    Streams actual backend multi-agent progress events:
-    Market Data -> Technical -> ICT/SMC -> News -> Risk -> Consensus -> Final Answer
+    Streams real backend execution milestones:
+    Market Data -> Consensus -> Deep Research -> Cloud LLM -> Final Answer
     """
-    token = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else (zyrox_session or "").strip()
-    if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required. Please sign in to access AI Chat."
-        )
-
-    from taikry.database.session import SessionLocal
-    from taikry.saas.auth_service import authenticate_session
-    from taikry.saas.entitlement_service import check_and_consume_quota, get_user_entitlement, finalize_ai_usage_telemetry
-    from taikry.saas.plan_service import check_ai_provider_access
-    from taikry.saas.security import has_role
-    db = SessionLocal()
-    usage_record_id = None
-    try:
-        user = authenticate_session(db, token)
-        if not user:
-            raise HTTPException(
-                status_code=401,
-                detail="Session expired or invalid. Please sign in again to access AI Chat."
-            )
-        if not user.is_active:
-            raise HTTPException(
-                status_code=403,
-                detail="Account is deactivated or suspended. Please contact support."
-            )
-        ent_preview = get_user_entitlement(db, user.id)
-        role_tag = "admin" if has_role(db, user.id, ["super_admin", "admin"]) else "trader"
-        prov_ok, prov_reason, _ = check_ai_provider_access(
-            (ent_preview.get("plan") or {}).get("id"), req.provider or "auto", role=role_tag
-        )
-        if not prov_ok:
-            raise HTTPException(status_code=403, detail=prov_reason)
-        allowed, reason, quota_ent = check_and_consume_quota(
-            db, user.id, "standard_scan", symbol=req.symbol or "XAUUSD", model_used=req.provider or "auto"
-        )
-        if not allowed:
-            raise HTTPException(status_code=403, detail=reason)
-        usage_record_id = quota_ent.get("usage_record_id")
-    finally:
-        db.close()
-
-    if not req.query or not req.query.strip():
-        raise HTTPException(status_code=400, detail="Query prompt cannot be empty.")
+    usage_record_id, preferred_auto_route = _prepare_chat_request_context(req, authorization, zyrox_session)
 
     async def sse_generator():
         import asyncio
         import json
-        from taikry.data.providers import market_data_engine
+        from fastapi.encoders import jsonable_encoder
         from taikry.ai.llm_client import chat_with_real_ai
 
         sym = req.symbol or "XAUUSD"
+        effective_query = (req.query or "").strip() or (
+            "Analyze this chart thoroughly with institutional SMC rules, calculate Entry, SL, TP, and វិភាគមើលជាភាសាខ្មែរ."
+        )
+        loop = asyncio.get_running_loop()
+        event_queue: asyncio.Queue = asyncio.Queue()
 
-        try:
-            # 1. Market Data Intelligence Step
-            quote = market_data_engine.get_verified_quote(sym) or {}
-            q_price = quote.get("price") or quote.get("bid") or 0.0
-            q_source = quote.get("source") or "Verified Feed"
-            yield f"event: progress\ndata: {json.dumps({'step': 'market_data', 'title': 'Market Data Intelligence', 'title_kh': 'ទិន្នន័យទីផ្សារ', 'status': 'COMPLETED', 'price': q_price, 'source': q_source})}\n\n"
-            await asyncio.sleep(0.05)
+        def _on_progress(payload: Dict[str, Any]):
+            try:
+                loop.call_soon_threadsafe(event_queue.put_nowait, ("progress", payload))
+            except RuntimeError:
+                pass
 
-            # 2. Technical Analysis Step
-            yield f"event: progress\ndata: {json.dumps({'step': 'technical', 'title': 'Technical Analysis', 'title_kh': 'វិភាគបច្ចេកទេស', 'status': 'RUNNING'})}\n\n"
-            await asyncio.sleep(0.05)
-
-            # 3. ICT / SMC Analysis Step
-            yield f"event: progress\ndata: {json.dumps({'step': 'ict_smc', 'title': 'ICT / SMC Liquidity', 'title_kh': 'រចនាសម្ព័ន្ធ ICT / SMC', 'status': 'RUNNING'})}\n\n"
-            await asyncio.sleep(0.05)
-
-            # 4. News & Macro Step
-            yield f"event: progress\ndata: {json.dumps({'step': 'news', 'title': 'News & Macro Intelligence', 'title_kh': 'ព័ត៌មានម៉ាក្រូសេដ្ឋកិច្ច', 'status': 'RUNNING'})}\n\n"
-            await asyncio.sleep(0.05)
-
-            # 5. Risk Guardian & Consensus Step
-            yield f"event: progress\ndata: {json.dumps({'step': 'consensus', 'title': 'Multi-Agent Consensus', 'title_kh': 'ការឯកភាព Multi-Agent', 'status': 'RUNNING'})}\n\n"
-
-            # Run real multi-agent inference in threadpool
-            res = await asyncio.to_thread(
+        worker_task = asyncio.create_task(
+            asyncio.to_thread(
+                _invoke_chat_with_real_ai,
                 chat_with_real_ai,
-                query=req.query,
+                query=effective_query,
                 symbol=sym,
                 timeframe=req.timeframe or "15m",
                 provider=req.provider or "auto",
                 image_base64=req.image_base64,
                 history=[item.model_dump() for item in req.history[-8:]],
+                preferred_auto_route=preferred_auto_route,
+                progress_callback=_on_progress,
             )
-            if usage_record_id and isinstance(res, dict):
-                try:
-                    sa = res.get("smart_analysis") or {}
-                    comp_len = len(str(sa.get("synthesis_summary_en") or "")) + len(str(sa.get("synthesis_summary_kh") or ""))
-                    db_t = SessionLocal()
-                    try:
-                        finalize_ai_usage_telemetry(
-                            db_t,
-                            usage_record_id=usage_record_id,
-                            model_used=res.get("model") or res.get("provider"),
-                            tokens_used=int(res.get("tokens_used") or 0),
-                            prompt_chars=len(req.query) + 1800,
-                            completion_chars=comp_len,
-                        )
-                    finally:
-                        db_t.close()
-                except Exception:
-                    pass
+        )
 
-            # 6. Final Result Event
-            yield f"event: result\ndata: {json.dumps(res)}\n\n"
-            yield f"event: done\ndata: {json.dumps({'status': 'DONE'})}\n\n"
+        def _on_worker_done(done_task: asyncio.Task):
+            try:
+                loop.call_soon_threadsafe(event_queue.put_nowait, ("finished", done_task))
+            except RuntimeError:
+                pass
+
+        worker_task.add_done_callback(_on_worker_done)
+
+        try:
+            while True:
+                kind, payload = await event_queue.get()
+                if kind == "progress":
+                    yield f"event: progress\ndata: {json.dumps(jsonable_encoder(payload), default=str)}\n\n"
+                elif kind == "finished":
+                    res = payload.result()
+                    _finalize_chat_telemetry(usage_record_id, req, res)
+                    yield f"event: result\ndata: {json.dumps(jsonable_encoder(res), default=str)}\n\n"
+                    yield f"event: done\ndata: {json.dumps({'status': 'DONE'})}\n\n"
+                    break
         except Exception as e:
+            if not worker_task.done():
+                worker_task.cancel()
             yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
 
     return StreamingResponse(
@@ -796,6 +840,23 @@ def get_best_market_setup(
     if best is None:
         best = next((item for item in filtered_setups if item.get("setup_status") != "UNAVAILABLE"), None)
 
+    try:
+        from taikry.trading.lifecycle import signal_lifecycle_manager
+        to_persist = []
+        seen_persist_syms = set()
+        for cand in [best, best_long, best_short] + [s for s in setups if s.get("analysis_source") == "LIVE_SCAN" and s.get("setup_status") == "APPROVE"]:
+            if isinstance(cand, dict) and cand.get("setup_status") == "APPROVE":
+                csym = str(cand.get("symbol") or "").upper()
+                if csym and csym not in seen_persist_syms:
+                    seen_persist_syms.add(csym)
+                    to_persist.append(cand)
+        for cand in to_persist:
+            rec_sig = signal_lifecycle_manager.record_analysis_signal(cand, source_label="BEST_SETUP_SCAN")
+            if rec_sig and rec_sig.get("signal_id"):
+                cand["lifecycle_signal_id"] = rec_sig["signal_id"]
+    except Exception:
+        logger.debug("Non-fatal warning saving best-setup signals", exc_info=True)
+
     return {
         "trade_style": trade_style_key,
         "direction_filter": direction_key,
@@ -968,9 +1029,24 @@ def get_realtime_prices(symbols: Optional[str] = Query(None, description="Comma-
     if missing_symbols:
         with ThreadPoolExecutor(max_workers=min(10, len(missing_symbols))) as executor:
             fetched_results = list(executor.map(_fetch_single_price, missing_symbols))
-            for sym, data in fetched_results:
+            for item in fetched_results:
+                if not item:
+                    continue
+                sym, data = item
                 if data is not None:
                     prices_map[sym] = data
+
+    try:
+        verified_live_prices = {
+            sym: pdata["price"]
+            for sym, pdata in prices_map.items()
+            if isinstance(pdata, dict) and pdata.get("verified") and pdata.get("price")
+        }
+        if verified_live_prices:
+            from taikry.trading.performance_analytics import grade_active_signals_realtime
+            grade_active_signals_realtime(cached_prices=verified_live_prices, min_interval_seconds=2.0)
+    except Exception:
+        logger.debug("Non-fatal warning during realtime price signal grading", exc_info=True)
 
     return {
         "status": "SUCCESS" if prices_map else "DEGRADED",
@@ -1393,7 +1469,8 @@ def trigger_backtest(req: BacktestRunRequest, _: bool = Depends(require_backtest
         symbol=symbol,
         timeframe=req.timeframe,
         candles_df=df,
-        initial_balance=req.initial_balance
+        initial_balance=req.initial_balance,
+        strategy=req.strategy,
     )
     return scorecard
 
@@ -2102,6 +2179,25 @@ def get_chart_candles_endpoint(
     obs = xauusd_chart_engine.detect_causal_order_blocks(ind_df)
     sweeps = xauusd_chart_engine.detect_causal_liquidity_sweeps(ind_df, swings)
     session_levels = calculate_session_levels(ind_df)
+    silver_bullet_payload = {}
+    smt_payload = {}
+    try:
+        from taikry.indicators.smt_silver_bullet import (
+            analyze_smt_and_silver_bullet,
+            detect_silver_bullet_setup,
+            fetch_peer_candles_for_smt,
+        )
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            p_sym, c_mode, p_df = fetch_peer_candles_for_smt(clean_sym, timeframe=timeframe, limit=limit)
+            res_smt_sb = analyze_smt_and_silver_bullet(
+                clean_sym, ind_df, peer_df=p_df, peer_symbol=p_sym, correlation_mode=c_mode
+            )
+            silver_bullet_payload = res_smt_sb.get("silver_bullet", {})
+            smt_payload = res_smt_sb.get("smt", {})
+        else:
+            silver_bullet_payload = detect_silver_bullet_setup(ind_df)
+    except Exception:
+        pass
 
     candles_payload = []
     for i, row in ind_df.iterrows():
@@ -2193,7 +2289,9 @@ def get_chart_candles_endpoint(
             "fair_value_gaps": [_clean(f) for f in fvgs],
             "order_blocks": [_clean(ob) for ob in obs],
             "liquidity_sweeps": [_clean(ls) for ls in sweeps],
-            "session_levels": session_levels
+            "session_levels": session_levels,
+            "silver_bullet": silver_bullet_payload,
+            "smt_divergence": smt_payload,
         }
     }
 
@@ -2498,128 +2596,28 @@ def get_signal_lifecycles(state: Optional[str] = None, symbol: Optional[str] = N
 def get_signals_performance_endpoint(dataset: Optional[str] = "ALL"):
     """
     Returns mathematically verified win rates, profit factor, expectancy in R,
-    max drawdown, and segmented analytics calculated from actual resolved signals.
+    max drawdown, TP1/TP2/TP3 & SL hit rates, and segmented analytics calculated
+    in real time across persisted analysis/lifecycle signals, XAUUSD signals, and paper trades.
 
     Query param:
       dataset: ALL | BROKER_LIVE | PAPER | BACKTEST  (default: ALL)
-
-    Response is a flat structure compatible with the frontend dashboard KPI cards.
-    Also exposes nested subsets (all_time, today, last_7_days) for advanced views.
     """
-    from taikry.trading.xauusd_tracker import xauusd_performance_tracker
-    raw = xauusd_performance_tracker.calculate_win_rate_metrics()
+    import time
+    from taikry.trading.performance_analytics import compute_unified_performance_metrics
 
-    # Select the right subset based on dataset filter
-    # All signals currently track as SHADOW_PAPER; BROKER_LIVE/BACKTEST return
-    # empty metrics — no fabricated data for execution modes not yet tracked.
-    subset_key = "all_time"
-    if dataset and dataset.upper() == "PAPER":
-        subset_key = "all_time"
-    elif dataset and dataset.upper() in ("BROKER_LIVE", "BACKTEST"):
-        subset_key = None
+    now_epoch = time.time()
+    cached_live = {}
+    for sym, cached_entry in list(_PRICE_CACHE.items()):
+        if isinstance(cached_entry, tuple) and len(cached_entry) == 2:
+            ts_cached, pdata = cached_entry
+            if (now_epoch - float(ts_cached)) <= 15.0 and isinstance(pdata, dict) and pdata.get("verified") and pdata.get("price"):
+                cached_live[sym] = float(pdata["price"])
 
-    empty_meta = {
-        "calculation_timestamp_utc": raw.get("calculation_timestamp_utc"),
-        "cambodia_date": raw.get("cambodia_date"),
-        "methodology": raw.get("methodology"),
-        "streaks": raw.get("streaks"),
-    }
-    if subset_key is None:
-        return {
-            "total_signals": 0,
-            "total_closed": 0,
-            "total_active_signals": 0,
-            "total_wins": 0,
-            "total_losses": 0,
-            "win_rate_percent": None,
-            "win_rate_display": "N/A — no signals in this execution mode yet",
-            "profit_factor": None,
-            "expectancy_r": None,
-            "max_drawdown_percent": None,
-            "tp1_hit_rate": None,
-            "tp2_hit_rate": None,
-            "tp3_hit_rate": None,
-            "avg_win_r": None,
-            "avg_loss_r": None,
-            "net_r": None,
-            "breakdown": [],
-            "dataset": dataset,
-            "note": f"No signals tracked under execution mode '{dataset}' yet.",
-            **empty_meta,
-        }
-
-    at = raw.get(subset_key, {})
-
-    # Build breakdown list from breakdown_by_strategy dict
-    breakdown = []
-    for strat, bm in raw.get("breakdown_by_strategy", {}).items():
-        breakdown.append({
-            "symbol": "XAUUSD",
-            "tf": "M15",
-            "version": strat,
-            "count": bm.get("total_sent_count", 0),
-            "winrate": bm.get("win_rate_percent"),
-            "pf": bm.get("profit_factor"),
-            "r": bm.get("expectancy_r"),
-            "status": bm.get("execution_mode", "SHADOW_PAPER"),
-        })
-    # Add non-SHADOW_PAPER execution mode rows
-    for mode, bm in raw.get("breakdown_by_execution_mode", {}).items():
-        if mode == "SHADOW_PAPER":
-            continue
-        breakdown.append({
-            "symbol": "XAUUSD",
-            "tf": "ALL",
-            "version": mode,
-            "count": bm.get("total_sent_count", 0),
-            "winrate": bm.get("win_rate_percent"),
-            "pf": bm.get("profit_factor"),
-            "r": bm.get("expectancy_r"),
-            "status": mode,
-        })
-
-    # TP1 hit rate = win rate under TP1_CONSERVATIVE_V1 policy
-    tp1_rate = at.get("win_rate_percent")
-
-    return {
-        # KPI card top row
-        "total_signals": at.get("total_sent_count"),
-        "total_closed": at.get("resolved_sample_size"),
-        "total_active_signals": at.get("open_unresolved_count"),
-        "total_wins": at.get("wins_count"),
-        "total_losses": at.get("losses_count"),
-        # Win rate
-        "win_rate_percent": at.get("win_rate_percent"),
-        "win_rate_display": at.get("win_rate_display"),
-        # Core metrics
-        "profit_factor": at.get("profit_factor"),
-        "expectancy_r": at.get("expectancy_r"),
-        "max_drawdown_percent": at.get("max_drawdown_r"),
-        # Hit rates (R-based)
-        "tp1_hit_rate": tp1_rate,
-        "tp2_hit_rate": at.get("tp2_attainment_rate"),
-        "tp3_hit_rate": at.get("tp3_attainment_rate"),
-        "avg_win_r": at.get("average_win_r"),
-        "avg_loss_r": at.get("average_loss_r"),
-        "net_r": at.get("net_r_multiple"),
-        # Breakdown table rows
-        "breakdown": breakdown,
-        "dataset": dataset or "ALL",
-        # Full nested subsets for other consumers
-        "all_time": raw.get("all_time"),
-        "today": raw.get("today"),
-        "last_7_days": raw.get("last_7_days"),
-        "last_30_days": raw.get("last_30_days"),
-        "buy_signals": raw.get("buy_signals"),
-        "sell_signals": raw.get("sell_signals"),
-        "streaks": raw.get("streaks"),
-        "methodology": raw.get("methodology"),
-        "calculation_timestamp_utc": raw.get("calculation_timestamp_utc"),
-        "cambodia_date": raw.get("cambodia_date"),
-        # Legacy keys retained for backward compatibility with existing tests and consumers
-        "breakdown_by_strategy": raw.get("breakdown_by_strategy"),
-        "breakdown_by_execution_mode": raw.get("breakdown_by_execution_mode"),
-    }
+    return compute_unified_performance_metrics(
+        dataset=dataset,
+        cached_prices=cached_live,
+        fetch_missing=True,
+    )
 
 
 @router.get("/api/v1/signals/{signal_id}")
