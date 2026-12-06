@@ -4,15 +4,16 @@ Implements the 11-Agent Research Fleet, 5 Pre-News Time Windows, and Sections A-
 Bilingual English & Natural Khmer output. Strictly deterministic numerical calculations.
 """
 
-import time
 import datetime
 import logging
+import math
+import time
 from typing import Dict, Any, List, Optional, Tuple
 
 import pandas as pd
 import numpy as np
 
-from taikry.config import LOCAL_TIMEZONE, MIN_RISK_REWARD_RATIO
+from taikry.config import LOCAL_TIMEZONE, MIN_RISK_REWARD_RATIO, get_price_decimals, is_crypto_symbol
 from taikry.data.providers import market_data_engine
 from taikry.data.economic_calendar import economic_calendar_provider
 from taikry.indicators.technical import compute_technical_indicators
@@ -217,7 +218,7 @@ class DeepResearchEngine:
         Analyzes Crypto Market context (BTC, ETH, SOL).
         Uses live spot price data. Explicitly flags funding/OI as unverified when unavailable.
         """
-        is_crypto = any(c in asset.upper() for c in ["BTC", "ETH", "SOL", "USDT"])
+        is_crypto = is_crypto_symbol(asset)
         btc_price = 0.0
         btc_src = "unavailable"
         try:
@@ -262,16 +263,21 @@ class DeepResearchEngine:
         ind_df = compute_technical_indicators(df)
         last_row = ind_df.iloc[-1]
 
-        ema20 = float(last_row.get("ema_20", 0.0))
-        ema50 = float(last_row.get("ema_50", 0.0))
-        ema200 = float(last_row.get("ema_200", 0.0))
-        rsi = float(last_row.get("rsi", 50.0))
-        atr = float(last_row.get("atr", 5.0))
+        ema20 = float(last_row.get("ema_20", 0.0) or 0.0)
+        ema50 = float(last_row.get("ema_50", 0.0) or 0.0)
+        ema200 = float(last_row.get("ema_200", 0.0) or 0.0)
+        rsi = float(last_row.get("rsi", 50.0) or 50.0)
+        atr = float(last_row.get("atr") or last_row.get("atr_14") or 0.0)
+
+        dec = get_price_decimals(asset, current_price)
+        atr_dec = max(dec, 5)
+        if not math.isfinite(atr) or atr <= 0:
+            atr = (current_price * 0.01) if (current_price and current_price > 0) else 5.0
 
         # Deterministic SMC levels
         smc_res = extract_ict_smc_summary(df)
 
-        eq = smc_res.get("equilibrium_50pct", current_price)
+        eq = float(smc_res.get("equilibrium_50pct", current_price) or current_price)
         zone = "PREMIUM" if current_price > eq else "DISCOUNT"
 
         trend = "BULLISH" if (current_price > ema20 > ema50) else ("BEARISH" if (current_price < ema20 < ema50) else "CONSOLIDATION")
@@ -282,13 +288,13 @@ class DeepResearchEngine:
             "status": "CALCULATED",
             "current_price": current_price,
             "trend": trend,
-            "ema_20": round(ema20, 2),
-            "ema_50": round(ema50, 2),
-            "ema_200": round(ema200, 2) if ema200 > 0 else None,
+            "ema_20": round(ema20, dec),
+            "ema_50": round(ema50, dec),
+            "ema_200": round(ema200, dec) if ema200 > 0 else None,
             "rsi_14": round(rsi, 2),
-            "atr_14": round(atr, 2),
+            "atr_14": round(atr, atr_dec),
             "smc_zone": zone,
-            "equilibrium_50": round(eq, 2),
+            "equilibrium_50": round(eq, dec),
             "dealing_range_high": smc_res.get("dealing_range_high"),
             "dealing_range_low": smc_res.get("dealing_range_low"),
             "unmitigated_fvgs_count": len(smc_res.get("unmitigated_fvgs", [])),
@@ -299,28 +305,48 @@ class DeepResearchEngine:
     # -------------------------------------------------------------------------
     # AGENT 8: Quantitative Scenario Agent
     # -------------------------------------------------------------------------
-    def run_agent_8_scenarios(self, current_price: float, tech: Dict[str, Any], catalyst: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    def run_agent_8_scenarios(
+        self,
+        current_price: float,
+        tech: Dict[str, Any],
+        catalyst: Optional[Dict[str, Any]],
+        asset: str = "XAUUSD",
+    ) -> Dict[str, Any]:
         """
         Formulates 3 conditional execution scenarios with clear triggers & invalidation:
         - Bullish Scenario (Upside confirmation)
         - Bearish Scenario (Downside breakdown)
         - Base Case / No-Trade Condition (Conflict or pre-news lockout)
         """
-        atr = tech.get("atr_14", 5.0) or 5.0
+        dec = get_price_decimals(asset, current_price)
+        tick = 10 ** (-dec)
+        raw_atr = tech.get("atr_14")
+        try:
+            atr = float(raw_atr) if raw_atr is not None else 0.0
+        except (TypeError, ValueError):
+            atr = 0.0
+        if not math.isfinite(atr) or atr <= 0:
+            atr = max(current_price * 0.01, tick) if (current_price and current_price > 0) else 5.0
+        if current_price and current_price > 0:
+            atr = min(atr, current_price * 0.15)
+
+        def _pos_level(val: float) -> float:
+            clamped = max(tick, float(val)) if (current_price and current_price > 0) else float(val)
+            return round(clamped, dec)
 
         # Bullish scenario
-        bull_trigger = round(current_price + (atr * 0.5), 2)
-        bull_tp1 = round(current_price + (atr * 1.5), 2)
-        bull_tp2 = round(current_price + (atr * 2.5), 2)
-        bull_sl = round(current_price - (atr * 0.8), 2)
-        bull_invalidation = f"Break and close below ${bull_sl:,.2f}"
+        bull_trigger = _pos_level(current_price + (atr * 0.5))
+        bull_tp1 = _pos_level(current_price + (atr * 1.5))
+        bull_tp2 = _pos_level(current_price + (atr * 2.5))
+        bull_sl = _pos_level(current_price - (atr * 0.8))
+        bull_invalidation = f"Break and close below ${bull_sl:,.{dec}f}"
 
         # Bearish scenario
-        bear_trigger = round(current_price - (atr * 0.5), 2)
-        bear_tp1 = round(current_price - (atr * 1.5), 2)
-        bear_tp2 = round(current_price - (atr * 2.5), 2)
-        bear_sl = round(current_price + (atr * 0.8), 2)
-        bear_invalidation = f"Rally and close above ${bear_sl:,.2f}"
+        bear_trigger = _pos_level(current_price - (atr * 0.5))
+        bear_tp1 = _pos_level(current_price - (atr * 1.5))
+        bear_tp2 = _pos_level(current_price - (atr * 2.5))
+        bear_sl = _pos_level(current_price + (atr * 0.8))
+        bear_invalidation = f"Rally and close above ${bear_sl:,.{dec}f}"
 
         # Base case
         has_news = catalyst and catalyst.get("blackout_active")
@@ -332,7 +358,7 @@ class DeepResearchEngine:
             "agent_name": "8. Quantitative Scenario Agent",
             "bullish_scenario": {
                 "name": "Bullish Breakout / Demand Absorption",
-                "confirmation_trigger": f"Sustained 15m candle close above ${bull_trigger:,.2f}",
+                "confirmation_trigger": f"Sustained 15m candle close above ${bull_trigger:,.{dec}f}",
                 "target_1": bull_tp1,
                 "target_2": bull_tp2,
                 "stop_loss": bull_sl,
@@ -341,7 +367,7 @@ class DeepResearchEngine:
             },
             "bearish_scenario": {
                 "name": "Bearish Breakdown / Liquidity Sweep Below",
-                "confirmation_trigger": f"Sustained 15m candle close below ${bear_trigger:,.2f}",
+                "confirmation_trigger": f"Sustained 15m candle close below ${bear_trigger:,.{dec}f}",
                 "target_1": bear_tp1,
                 "target_2": bear_tp2,
                 "stop_loss": bear_sl,
@@ -587,7 +613,7 @@ class DeepResearchEngine:
 
         # 4. Run Agent 8: Quantitative Scenarios
         target_ev = a2_cal.get("target_event")
-        a8_scen = self.run_agent_8_scenarios(p_val, a7_tech, target_ev)
+        a8_scen = self.run_agent_8_scenarios(p_val, a7_tech, target_ev, asset=sym)
 
         # 5. Run Agent 9: Independent Critic
         a9_crit = self.run_agent_9_critic(a7_tech, a1_news)

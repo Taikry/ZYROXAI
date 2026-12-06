@@ -825,26 +825,34 @@ class MultiProviderMarketData:
             self._candle_cache[cache_key] = (now, mt5_df)
             return mt5_df
 
-        # Prefer account-authorized OANDA midpoint candles when its v20 key is configured.
-        if self.oanda.configured:
-            oanda_df = self.oanda.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
-            min_required = min(limit, 5) if limit > 0 else 1
-            if not oanda_df.empty and len(oanda_df) >= min_required:
-                self._candle_cache[cache_key] = (now, oanda_df)
-                REFERENCE_BASE_PRICES[symbol.upper()] = float(oanda_df.iloc[-1]["close"])
-                return oanda_df
-
         cfg = get_symbol_config(symbol)
         category = cfg.get("category", "")
         df = pd.DataFrame()
+        min_required = min(limit, 5) if limit > 0 else 1
 
-        # Try live providers if circuit breaker allows
         if category == "Crypto":
+            # For 24/7 Crypto assets, prioritize 24/7 spot feeds (Binance -> Yahoo)
+            # before OANDA so weekend FX maintenance never serves stale BTC_USD/ETH_USD bars.
             if circuit_breaker.can_try_binance():
                 df = self.binance.fetch_ohlcv(symbol, timeframe, limit=limit)
             if df.empty and circuit_breaker.can_try_yahoo():
                 df = self.yahoo.fetch_ohlcv(symbol, timeframe, limit=limit)
+            if (df.empty or len(df) < min_required) and self.oanda.configured:
+                oanda_df = self.oanda.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
+                if not oanda_df.empty and len(oanda_df) >= min_required:
+                    from taikry.data.validator import check_data_freshness
+                    fresh_check = check_data_freshness(symbol, oanda_df.iloc[-1].get("timestamp"), timeframe)
+                    if fresh_check.get("fresh"):
+                        df = oanda_df
         else:
+            # Prefer account-authorized OANDA midpoint candles when its v20 key is configured.
+            if self.oanda.configured:
+                oanda_df = self.oanda.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
+                if not oanda_df.empty and len(oanda_df) >= min_required:
+                    self._candle_cache[cache_key] = (now, oanda_df)
+                    REFERENCE_BASE_PRICES[symbol.upper()] = float(oanda_df.iloc[-1]["close"])
+                    return oanda_df
+
             if circuit_breaker.can_try_yahoo():
                 df = self.yahoo.fetch_ohlcv(symbol, timeframe, limit=limit)
             if df.empty and cfg.get("binance_symbol") and circuit_breaker.can_try_binance():
@@ -852,7 +860,6 @@ class MultiProviderMarketData:
 
         # Do not replace missing live candles with synthetic data. Analysis callers
         # can then distinguish an unavailable feed from a genuine market snapshot.
-        min_required = min(limit, 5) if limit > 0 else 1
         if df.empty or len(df) < min_required:
             logger.warning(
                 f"[PRICE_ALIGNMENT] Live feed returned insufficient candles ({len(df)} < {min_required}) "
@@ -893,31 +900,52 @@ class MultiProviderMarketData:
             REFERENCE_BASE_PRICES[sym] = mt5_p
             return mt5_p, "EXNESS_MT5", recv_at
 
-        # A current OANDA bid/ask quote is stronger than cached candle or fallback prices.
-        oanda_quote = self.oanda.get_latest_quote(sym)
-        if oanda_quote:
-            oanda_price = float(oanda_quote["price"])
-            oanda_ts = oanda_quote["timestamp"]
-            self._price_cache[sym] = (now, oanda_price, "OANDA_V20", oanda_ts)
-            REFERENCE_BASE_PRICES[sym] = oanda_price
-            return oanda_price, "OANDA_V20", oanda_ts
+        is_crypto = get_symbol_config(sym).get("category") == "Crypto"
 
-        # 1. Check verified price cache (10s TTL)
-        if sym in self._price_cache:
-            ts_cached, p_val, src_val, dt_val = self._price_cache[sym]
-            if (now - ts_cached) < 10.0 and p_val > 0:
-                return p_val, src_val, dt_val
+        if is_crypto:
+            # 24/7 Crypto Spot first: Binance -> Yahoo -> fresh OANDA (if market is open)
+            if sym in self._price_cache:
+                ts_cached, p_val, src_val, dt_val = self._price_cache[sym]
+                if (now - ts_cached) < 10.0 and p_val > 0:
+                    return p_val, src_val, dt_val
+            if circuit_breaker.can_try_binance():
+                binance_price, binance_source = self.binance.get_latest_price(sym)
+                if binance_price > 0:
+                    quote_received_at = datetime.datetime.now(datetime.timezone.utc)
+                    source = "BINANCE_SPOT" if binance_source == "binance" else binance_source.upper()
+                    self._price_cache[sym] = (now, binance_price, source, quote_received_at)
+                    REFERENCE_BASE_PRICES[sym] = binance_price
+                    return binance_price, source, quote_received_at
+            p, src, quote_ts = self.yahoo.get_latest_price(sym)
+            if p > 0 and quote_ts is not None:
+                src_labeled = f"YAHOO_FALLBACK:{src}" if not src.startswith("YAHOO_FALLBACK") else src
+                self._price_cache[sym] = (now, p, src_labeled, quote_ts)
+                REFERENCE_BASE_PRICES[sym] = p
+                return p, src_labeled, quote_ts
+            oanda_quote = self.oanda.get_latest_quote(sym)
+            if oanda_quote and oanda_quote.get("timestamp"):
+                age_sec = (datetime.datetime.now(datetime.timezone.utc) - oanda_quote["timestamp"]).total_seconds()
+                if age_sec <= 180.0:
+                    oanda_price = float(oanda_quote["price"])
+                    oanda_ts = oanda_quote["timestamp"]
+                    self._price_cache[sym] = (now, oanda_price, "OANDA_V20", oanda_ts)
+                    REFERENCE_BASE_PRICES[sym] = oanda_price
+                    return oanda_price, "OANDA_V20", oanda_ts
+        else:
+            # A current OANDA bid/ask quote is stronger than cached candle or fallback prices for FX/Metals.
+            oanda_quote = self.oanda.get_latest_quote(sym)
+            if oanda_quote:
+                oanda_price = float(oanda_quote["price"])
+                oanda_ts = oanda_quote["timestamp"]
+                self._price_cache[sym] = (now, oanda_price, "OANDA_V20", oanda_ts)
+                REFERENCE_BASE_PRICES[sym] = oanda_price
+                return oanda_price, "OANDA_V20", oanda_ts
 
-        # For crypto, fetch a current Binance ticker before using a candle close
-        # or Yahoo fallback so the quote corresponds to the supported spot feed.
-        if get_symbol_config(sym).get("category") == "Crypto" and circuit_breaker.can_try_binance():
-            binance_price, binance_source = self.binance.get_latest_price(sym)
-            if binance_price > 0:
-                quote_received_at = datetime.datetime.now(datetime.timezone.utc)
-                source = "BINANCE_SPOT" if binance_source == "binance" else binance_source.upper()
-                self._price_cache[sym] = (now, binance_price, source, quote_received_at)
-                REFERENCE_BASE_PRICES[sym] = binance_price
-                return binance_price, source, quote_received_at
+            # 1. Check verified price cache (10s TTL)
+            if sym in self._price_cache:
+                ts_cached, p_val, src_val, dt_val = self._price_cache[sym]
+                if (now - ts_cached) < 10.0 and p_val > 0:
+                    return p_val, src_val, dt_val
 
         # 2. Check recent candle cache for this symbol (< 60s)
         for tf in ["M5", "M15", "H1"]:
@@ -992,28 +1020,10 @@ class MultiProviderMarketData:
             except (TypeError, ValueError):
                 pass
 
-        # 2. OANDA v20 REST / Streaming Quote (Strictly Reference Price Only)
-        quote = self.oanda.get_latest_quote(sym)
-        if quote:
-            bid = float(quote.get("bid", 0.0))
-            ask = float(quote.get("ask", 0.0))
-            if bid > 0 and ask > bid:
-                return build_quote_record(
-                    symbol=sym,
-                    provider="OANDA",
-                    bid=bid,
-                    ask=ask,
-                    price=(bid + ask) / 2.0,
-                    source_timestamp=quote.get("timestamp"),
-                    classification=QuoteClassification.REFERENCE_PRICE,
-                    connection_status="CONNECTED",
-                    source="OANDA_V20",
-                    is_executable=False,
-                    symbol_mapping=quote.get("instrument") or sym
-                )
+        is_crypto = get_symbol_config(sym).get("category") == "Crypto"
 
-        # 3. Binance Spot Ticker (Crypto order book - Reference Price Only)
-        if get_symbol_config(sym).get("category") == "Crypto":
+        if is_crypto:
+            # Prioritize 24/7 Binance Spot quote for Crypto before OANDA (which pauses on weekends)
             quote = self.binance.get_latest_quote(sym)
             if quote:
                 bid = float(quote.get("bid", 0.0))
@@ -1032,6 +1042,66 @@ class MultiProviderMarketData:
                         is_executable=False,
                         symbol_mapping=quote.get("symbol") or sym
                     )
+            oanda_q = self.oanda.get_latest_quote(sym)
+            if oanda_q and oanda_q.get("timestamp"):
+                age_sec = (datetime.datetime.now(datetime.timezone.utc) - oanda_q["timestamp"]).total_seconds()
+                bid = float(oanda_q.get("bid", 0.0))
+                ask = float(oanda_q.get("ask", 0.0))
+                if age_sec <= 180.0 and bid > 0 and ask > bid:
+                    return build_quote_record(
+                        symbol=sym,
+                        provider="OANDA",
+                        bid=bid,
+                        ask=ask,
+                        price=(bid + ask) / 2.0,
+                        source_timestamp=oanda_q.get("timestamp"),
+                        classification=QuoteClassification.REFERENCE_PRICE,
+                        connection_status="CONNECTED",
+                        source="OANDA_V20",
+                        is_executable=False,
+                        symbol_mapping=oanda_q.get("instrument") or sym
+                    )
+        else:
+            # 2. OANDA v20 REST / Streaming Quote (Strictly Reference Price Only)
+            quote = self.oanda.get_latest_quote(sym)
+            if quote:
+                bid = float(quote.get("bid", 0.0))
+                ask = float(quote.get("ask", 0.0))
+                if bid > 0 and ask > bid:
+                    return build_quote_record(
+                        symbol=sym,
+                        provider="OANDA",
+                        bid=bid,
+                        ask=ask,
+                        price=(bid + ask) / 2.0,
+                        source_timestamp=quote.get("timestamp"),
+                        classification=QuoteClassification.REFERENCE_PRICE,
+                        connection_status="CONNECTED",
+                        source="OANDA_V20",
+                        is_executable=False,
+                        symbol_mapping=quote.get("instrument") or sym
+                    )
+
+            # 3. Binance Spot Ticker (Reference fallback if configured)
+            if get_symbol_config(sym).get("category") == "Crypto":
+                quote = self.binance.get_latest_quote(sym)
+                if quote:
+                    bid = float(quote.get("bid", 0.0))
+                    ask = float(quote.get("ask", 0.0))
+                    if bid > 0 and ask > bid:
+                        return build_quote_record(
+                            symbol=sym,
+                            provider="Binance Spot",
+                            bid=bid,
+                            ask=ask,
+                            price=(bid + ask) / 2.0,
+                            source_timestamp=quote.get("timestamp"),
+                            classification=QuoteClassification.REFERENCE_PRICE,
+                            connection_status="CONNECTED",
+                            source="BINANCE_SPOT",
+                            is_executable=False,
+                            symbol_mapping=quote.get("symbol") or sym
+                        )
 
         # 4. Verified Institutional Spread Floor (derived from verified market reference price)
         price, source, timestamp = self.get_verified_price(sym)

@@ -555,3 +555,139 @@ def test_sub_dollar_pepe_consensus_precision_and_xauusd_orderbook_smc(monkeypatc
     assert res_pepe["verified_price"] == pytest.approx(0.00000322)
     assert res_pepe["verified_price"] > 0
     assert res_pepe.get("market_bias") != "NO TRADE" or "Data unavailable" not in str(res_pepe.get("error", ""))
+
+
+def test_oanda_weekend_stale_crypto_bypass_and_kraken_l2_fallback(monkeypatch):
+    from taikry.api.market_routes import _build_l2_orderbook_levels
+    import requests as _requests
+
+    # 1. BTCUSDT must prioritize 24/7 Binance/Yahoo over stale Friday OANDA candles
+    stale_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=40)
+    stale_oanda_df = _make_ohlcv(start_price=47000.0, periods=20, trend_step=1.0)
+    stale_oanda_df["timestamp"] = [stale_time - datetime.timedelta(minutes=15 * i) for i in range(20)]
+    stale_oanda_df["source"] = "oanda_v20:BTC_USD"
+
+    fresh_yahoo_df = _make_ohlcv(start_price=47500.0, periods=20, trend_step=2.0)
+    fresh_yahoo_df["source"] = "yahoo_finance:BTC-USD"
+
+    engine = providers.MultiProviderMarketData()
+    class _StaleOanda:
+        configured = True
+        def fetch_ohlcv(self, *_a, **_kw):
+            return stale_oanda_df
+        def get_latest_quote(self, *_a, **_kw):
+            return {"price": 47000.0, "bid": 46995.0, "ask": 47005.0, "timestamp": stale_time, "source": "OANDA_V20"}
+
+    engine.oanda = _StaleOanda()
+    monkeypatch.setattr(providers.mt5_receiver, "get_candles", lambda *_a, **_kw: pd.DataFrame())
+    monkeypatch.setattr(providers.circuit_breaker, "can_try_binance", lambda: False)
+    monkeypatch.setattr(providers.circuit_breaker, "can_try_yahoo", lambda: True)
+    monkeypatch.setattr(engine.yahoo, "fetch_ohlcv", lambda *_a, **_kw: fresh_yahoo_df)
+
+    btc_df = engine.get_candles("BTCUSDT", timeframe="M15", limit=20)
+    assert btc_df.iloc[-1]["source"] == "yahoo_finance:BTC-USD"
+
+    # 2. Crypto L2 Orderbook falls back to KRAKEN_L2_DEPTH when Binance fails
+    monkeypatch.setattr(providers.circuit_breaker, "can_try_binance", lambda: True)
+
+    class _MockResp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def _fake_requests_get(url, *args, **kwargs):
+        if "api.kraken.com" in url:
+            return _MockResp(
+                200,
+                {
+                    "error": [],
+                    "result": {
+                        "XDGUSDT": {
+                            "bids": [["0.04885", "1000.0"], ["0.04884", "500.0"]],
+                            "asks": [["0.04887", "900.0"], ["0.04888", "400.0"]],
+                        }
+                    },
+                },
+            )
+        raise ConnectionError("simulated binance geo-block")
+
+    monkeypatch.setattr(_requests, "get", _fake_requests_get)
+    df_doge = _make_ohlcv(start_price=0.04886, periods=30, trend_step=0.00001)
+    ob = _build_l2_orderbook_levels(
+        "DOGEUSDT",
+        df_doge["open"].tolist(),
+        df_doge["high"].tolist(),
+        df_doge["low"].tolist(),
+        df_doge["close"].tolist(),
+        df_doge["volume"].tolist(),
+        5,
+    )
+    assert ob["depth_source"] == "KRAKEN_L2_DEPTH"
+    assert ob["best_bid"] == pytest.approx(0.04885)
+    assert ob["best_ask"] == pytest.approx(0.04887)
+
+
+def test_consensus_no_unbound_local_error_with_auto_llm(monkeypatch):
+    df = _make_ohlcv(start_price=0.0488, periods=40, trend_step=0.00005)
+    snapshot = {tf: df for tf in ("W1", "D1", "H4", "H1", "M15", "M5")}
+    now = datetime.datetime.now(datetime.timezone.utc)
+    monkeypatch.setattr(consensus_module.market_data_engine, "get_multi_timeframe_candles", lambda *_args: snapshot)
+    monkeypatch.setattr(consensus_module.market_data_engine, "get_verified_price", lambda _s: (0.0490, "YAHOO_FALLBACK:DOGE-USD", now))
+    monkeypatch.setattr(consensus_module, "validate_dataframe", lambda *_args, **_kwargs: {"valid": True, "reason": None})
+    monkeypatch.setattr(consensus_module, "check_data_freshness", lambda *_args, **_kwargs: {"fresh": True, "age_seconds": 5})
+
+    class _FakeLLM:
+        def analyze(self, cfg, tf, metrics, preferred_provider=None):
+            assert cfg["symbol"] == "DOGEUSDT"
+            return {
+                "smart_analysis": {"synthesis_summary_en": "OK", "synthesis_summary_kh": "ល្អ"},
+                "_llm_meta": {"provider": "groq", "status": "SUCCESS"},
+            }
+
+    monkeypatch.setattr(consensus_module, "llm_orchestrator", _FakeLLM())
+    res = AIConsensusEngine().analyze_symbol("DOGEUSDT", preferred_llm="auto", force_refresh=True)
+    llm_meta = (res.get("smart_analysis") or {}).get("llm_meta") or {}
+    assert llm_meta.get("error_type") != "UnboundLocalError"
+    assert llm_meta.get("status") == "SUCCESS"
+
+
+def test_market_explorer_pepe_deep_research_scenarios_and_chat_symbol_extract():
+    from taikry.markets.registry import market_catalog, resolve_market_symbol
+    from taikry.agents.deep_research_engine import deep_research_engine
+    from taikry.ai.llm_client import _extract_explicit_symbol_from_query
+
+    # 1. PEPEUSDT resolves dynamically in Market Explorer even without Binance exchangeInfo DB rows
+    catalog_pepe = market_catalog(query="PEPEUSDT", asset_class="ALL", limit=20, discover=False)
+    assert any(item["symbol"] == "PEPEUSDT" and item["asset_class"] == "CRYPTO" for item in catalog_pepe)
+    resolved = resolve_market_symbol("PEPEUSDT")
+    assert resolved is not None and resolved["symbol"] == "PEPEUSDT"
+
+    # 2. Deep Research scenarios on sub-dollar SUIUSDT / DOGEUSDT preserve decimals and never turn negative
+    df_sui = _make_ohlcv(start_price=0.59, periods=40, trend_step=0.0005)
+    tech = deep_research_engine.run_agent_7_technical_smc("SUIUSDT", df_sui, 0.60)
+    assert tech["atr_14"] > 0
+    scen = deep_research_engine.run_agent_8_scenarios(0.60, {"atr_14": 0.0}, None, asset="SUIUSDT")
+    assert scen["bullish_scenario"]["stop_loss"] > 0
+    assert scen["bearish_scenario"]["target_1"] > 0
+    assert scen["bearish_scenario"]["target_2"] > 0
+
+    # 3. Chat extracts explicitly requested symbol over UI active terminal symbol
+    assert _extract_explicit_symbol_from_query("Analyze DOGEUSDT", "SUIUSDT") == "DOGEUSDT"
+    assert _extract_explicit_symbol_from_query("What do you think of Bitcoin setup?", "XAUUSD") == "BTCUSDT"
+    assert _extract_explicit_symbol_from_query("hello", "SUIUSDT") == "SUIUSDT"
+
+
+def test_frontend_js_syntax_check_after_precision_updates():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node_bin = shutil.which("node")
+    if node_bin:
+        root = Path(__file__).resolve().parents[1]
+        for rel in ("taikry/web/app.js", "taikry/web/chart.js"):
+            proc = subprocess.run([node_bin, "--check", str(root / rel)], capture_output=True, text=True, check=False)
+            assert proc.returncode == 0, f"{rel} syntax error:\n{proc.stderr}"

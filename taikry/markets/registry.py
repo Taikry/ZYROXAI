@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from taikry.config import WATCHLIST
+from taikry.config import WATCHLIST, get_symbol_config, is_crypto_symbol
 from taikry.database.models import MarketSymbolRegistry
 from taikry.database.session import SessionLocal
 from taikry.data.providers import market_data_engine
@@ -146,6 +146,25 @@ def refresh_provider_symbols(force: bool = False) -> Dict[str, int]:
             db.close()
 
 
+def _build_dynamic_crypto_entry(norm_sym: str) -> Dict[str, Any]:
+    """Synthesize a catalog entry for valid Crypto tickers when remote discovery is unavailable."""
+    cfg = get_symbol_config(norm_sym)
+    canon_sym = str(cfg.get("binance_symbol") or cfg.get("symbol") or norm_sym).upper()
+    base = canon_sym[:-4] if canon_sym.endswith("USDT") else canon_sym
+    aliases = list(dict.fromkeys([canon_sym, norm_sym, base, f"{base}USDT", f"{base}USD"]))
+    return {
+        "symbol": canon_sym,
+        "name": cfg.get("name") or f"{base} / Tether",
+        "asset_class": "CRYPTO",
+        "providers": ["BINANCE_SPOT", "YAHOO_FINANCE"],
+        "aliases": aliases,
+        "tv_symbol": cfg.get("tv_reference_symbol") or f"BINANCE:{canon_sym}",
+        "last_verified_at": None,
+        "scanner_priority": cfg.get("priority") if canon_sym in {w["symbol"] for w in WATCHLIST} else None,
+        "data_status": "PROVIDER_SUPPORTED",
+    }
+
+
 def market_catalog(
     db: Optional[Session] = None,
     *,
@@ -216,6 +235,14 @@ def market_catalog(
                 continue
             results.append(item)
         results.sort(key=lambda item: (item["scanner_priority"] is None, item["scanner_priority"] or 999, item["symbol"]))
+        if q_norm and selected_class in {"ALL", "CRYPTO"} and is_crypto_symbol(q_norm):
+            dyn = _build_dynamic_crypto_entry(q_norm)
+            already = any(
+                item["symbol"] == dyn["symbol"] or q_norm == normalize_symbol_text(item["symbol"])
+                for item in results
+            )
+            if not already:
+                results.append(dyn)
         return results[:max(1, min(int(limit), 2000))]
     finally:
         if own_session:
@@ -230,4 +257,6 @@ def resolve_market_symbol(value: str, db: Optional[Session] = None) -> Optional[
         candidates = [item["symbol"], item["name"], *item["aliases"]]
         if any(normalized == normalize_symbol_text(candidate) for candidate in candidates):
             return item
+    if is_crypto_symbol(normalized):
+        return _build_dynamic_crypto_entry(normalized)
     return None

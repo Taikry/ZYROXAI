@@ -17,7 +17,16 @@ import math
 from typing import Dict, Any, Optional, Callable, List
 import zoneinfo
 
-from taikry.config import INITIAL_PAPER_BALANCE, LOCAL_TIMEZONE, MIN_RISK_REWARD_RATIO, RISK_PER_TRADE_PERCENT, get_symbol_config
+from taikry.config import (
+    COMMISSION_PER_LOT,
+    INITIAL_PAPER_BALANCE,
+    LOCAL_TIMEZONE,
+    MIN_RISK_REWARD_RATIO,
+    RISK_PER_TRADE_PERCENT,
+    compute_commission_per_unit,
+    get_price_decimals,
+    get_symbol_config,
+)
 from taikry.data.providers import market_data_engine
 from taikry.data.validator import validate_dataframe, check_data_freshness
 from taikry.agents.technical_analyst import technical_analyst_agent
@@ -68,7 +77,7 @@ def _build_candidate_plan(
     if not all(math.isfinite(value) and value > 0 for value in prices):
         return None
 
-    dec = 3 if "JPY" in str(price_source).upper() else (2 if entry > 10 else 4)
+    dec = get_price_decimals(str(risk_report.get("symbol") or ""), entry)
     risk_dist = abs(entry - stop)
     is_buy = direction in {"LONG", "BUY"}
     base_geom_ok = (stop < entry < target_1 and (target_2 is None or target_2 > target_1)) if is_buy else (stop > entry > target_1 and (target_2 is None or target_2 < target_1))
@@ -210,8 +219,6 @@ class AIConsensusEngine:
             primary_df = multi_tf_data.get("M1") if trade_style == "SCALPING" else (multi_tf_data.get("M5") if trade_style == "INTRADAY" else None)
 
         val = validate_dataframe(primary_df, min_bars=15)
-
-        from taikry.config import get_price_decimals
 
         verified_price, price_source, price_ts = market_data_engine.get_verified_price(symbol)
         dec = get_price_decimals(symbol, verified_price)
@@ -657,7 +664,6 @@ class AIConsensusEngine:
         candidate_review_reports = {}
         if setup_status == "APPROVE" and min_ai_score_threshold <= ai_score <= 98:
             from taikry.agents.registry import agent_registry
-            from taikry.config import COMMISSION_PER_LOT, get_symbol_config, compute_commission_per_unit
             counter_ad = agent_registry.get_adapter("counter_analysis_agent")
             portfolio_ad = agent_registry.get_adapter("portfolio_analysis_agent")
             execution_ad = agent_registry.get_adapter("execution_simulation_agent")

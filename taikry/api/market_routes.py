@@ -647,6 +647,32 @@ def _build_l2_orderbook_levels(
         if not fetched_ok:
             circuit_breaker.record_failure("binance")
 
+    # Fallback to Kraken Public L2 Depth when Binance endpoints are unavailable/geo-blocked for Crypto
+    if (not bids or not asks) and is_crypto_symbol(clean_sym) and binance_sym:
+        base_asset = binance_sym[:-4] if binance_sym.endswith("USDT") else binance_sym
+        kraken_pairs = [binance_sym, f"{base_asset}USD"]
+        for kpair in kraken_pairs:
+            try:
+                kresp = _requests.get(
+                    f"https://api.kraken.com/0/public/Depth?pair={kpair}&count=25",
+                    timeout=(1.5, 2.5),
+                    headers={"User-Agent": "ZYROX-AI/2.0"},
+                )
+                if kresp.status_code == 200:
+                    kpayload = kresp.json() or {}
+                    kresult = kpayload.get("result") or {}
+                    if not kpayload.get("error") and isinstance(kresult, dict) and kresult:
+                        book = next(iter(kresult.values()), {})
+                        kbids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("bids") or []) if float(q) > 0]
+                        kasks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("asks") or []) if float(q) > 0]
+                        if kbids and kasks:
+                            bids = kbids
+                            asks = kasks
+                            depth_source = "KRAKEN_L2_DEPTH"
+                            break
+            except Exception:
+                continue
+
     spot = closes[-1] if closes else 0.0
     p_min = min(lows) if lows else max(spot * 0.99, 0.0)
     p_max = max(highs) if highs else spot * 1.01

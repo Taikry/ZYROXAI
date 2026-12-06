@@ -1438,6 +1438,63 @@ _CHAT_RESEARCH_LOCK = threading.Lock()
 _CHAT_RESEARCH_FUTURES: Dict[str, Future] = {}
 
 
+_CHAT_SYMBOL_ALIASES: Dict[str, str] = {
+    "gold": "XAUUSD",
+    "xau": "XAUUSD",
+    "silver": "XAGUSD",
+    "xag": "XAGUSD",
+    "bitcoin": "BTCUSDT",
+    "btc": "BTCUSDT",
+    "ethereum": "ETHUSDT",
+    "eth": "ETHUSDT",
+    "solana": "SOLUSDT",
+    "sol": "SOLUSDT",
+    "dogecoin": "DOGEUSDT",
+    "doge": "DOGEUSDT",
+    "cardano": "ADAUSDT",
+    "ada": "ADAUSDT",
+    "ripple": "XRPUSDT",
+    "xrp": "XRPUSDT",
+    "pepe": "PEPEUSDT",
+    "avalanche": "AVAXUSDT",
+    "avax": "AVAXUSDT",
+    "chainlink": "LINKUSDT",
+    "bnb": "BNBUSDT",
+    "sui": "SUIUSDT",
+    "shiba": "SHIBUSDT",
+    "shib": "SHIBUSDT",
+    "toncoin": "TONUSDT",
+}
+_CHAT_KNOWN_NON_CRYPTO = {
+    "XAUUSD", "XAGUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD",
+    "USDCAD", "USDCHF", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY",
+}
+
+
+def _extract_explicit_symbol_from_query(query: str, default_symbol: str) -> str:
+    """Resolve an explicitly named market symbol in the user's chat prompt ahead of active UI symbol."""
+    text = str(query or "").strip()
+    if not text:
+        return default_symbol
+    from taikry.config import WATCHLIST, is_crypto_symbol
+
+    watchlist_syms = {str(w.get("symbol") or "").upper() for w in WATCHLIST}
+    # 1. Explicit ticker pairs (e.g. DOGEUSDT, BTCUSD, XAUUSD, EUR/USD)
+    cleaned = re.sub(r"([A-Za-z]{2,10})[/\-]([A-Za-z]{3,5})", r"\1\2", text)
+    for match in re.finditer(r"\b([A-Za-z]{2,10}(?:USDT|USDC|BUSD|USD)|XAUUSD|XAGUSD|EURUSD|GBPUSD|USDJPY|AUDUSD|USDCAD|USDCHF|NZDUSD|EURGBP|EURJPY|GBPJPY)\b", cleaned, re.IGNORECASE):
+        token = match.group(1).upper()
+        if token in watchlist_syms or token in _CHAT_KNOWN_NON_CRYPTO or is_crypto_symbol(token):
+            return token
+
+    # 2. Common unambiguous asset keywords/short tickers
+    lower_tokens = re.findall(r"\b[a-z]{3,12}\b", text.lower())
+    for tok in lower_tokens:
+        if tok in _CHAT_SYMBOL_ALIASES:
+            return _CHAT_SYMBOL_ALIASES[tok]
+
+    return default_symbol
+
+
 def _normalize_chat_timeframe(timeframe: Optional[str]) -> str:
     """Normalize the dashboard's numeric timeframe values for server analysis."""
     raw = str(timeframe or "15m").strip().upper().replace(" ", "")
@@ -2341,6 +2398,7 @@ def chat_with_real_ai(
                 pass
 
     sym = (symbol or "XAUUSD").upper().replace("/", "").replace("-", "")
+    sym = _extract_explicit_symbol_from_query(query, sym)
     tf = timeframe or "15m"
     prov = (provider or "auto").lower().strip()
     allowed_providers = {

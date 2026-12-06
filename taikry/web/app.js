@@ -6,6 +6,22 @@
 
 const API_BASE = "";
 
+function getDynamicPriceDecimals(symbol, price) {
+  const sym = String(symbol || "").toUpperCase();
+  if (sym.includes("JPY")) return 3;
+  if (sym.includes("XAU")) return 2;
+  const p = Math.abs(Number(price));
+  if (Number.isFinite(p) && p > 0) {
+    if (p < 0.001) return 8;
+    if (p < 0.01) return 6;
+    if (p < 0.1) return 5;
+    if (p < 10) return 4;
+    if (p >= 100) return 2;
+  }
+  if (/^[A-Z]{6}$/.test(sym) && !sym.endsWith("USDT")) return 4;
+  return 2;
+}
+
 function _zIcon(name, size = 14, extraCls = "") {
   if (typeof window !== "undefined" && window.ZyroxIcons && typeof window.ZyroxIcons.svg === "function") {
     return window.ZyroxIcons.svg(name, { size, className: extraCls });
@@ -4328,7 +4344,7 @@ function updateCockpitPlanCard(data) {
   const rrRatio = data.risk_reward_ratio || candidate?.risk_reward_ratio || candidate?.calculated_rr || "R:R N/A";
 
   const referencePrice = Number.isFinite(entryPrice) && entryPrice > 0 ? entryPrice : vPrice;
-  const decimals = currentSymbol.includes("JPY") ? 3 : (currentSymbol.includes("USDT") && referencePrice > 500 ? 2 : (referencePrice > 100 ? 2 : 4));
+  const decimals = getDynamicPriceDecimals(currentSymbol, referencePrice);
   const hasEntry = Number.isFinite(entryPrice) && entryPrice > 0;
   const rangeLow = hasEntry ? entryPrice.toFixed(decimals) : "N/A";
   const rangeHigh = hasEntry ? entryPrice.toFixed(decimals) : "N/A";
@@ -4563,9 +4579,9 @@ function updateRiskRewardConfirmationCard(data) {
   }
 
   // Update metrics
-  const decimals = currentSymbol && currentSymbol.includes("JPY") ? 3 : 2;
+  const decimals = getDynamicPriceDecimals(currentSymbol, entry || sl || tp1);
   const fmt = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toFixed(decimals) : "--";
-  const fmtDist = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toFixed(2) : "--";
+  const fmtDist = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toFixed(decimals) : "--";
 
   if (entryEl) entryEl.innerText = fmt(entry);
   if (slEl) slEl.innerText = fmt(sl);
@@ -10361,7 +10377,7 @@ function renderV6BestSetupCard(setup) {
 
   // Execution Levels & Multi-targets
   const plan = setup.trade_plan || {};
-  const decimals = (setup.symbol || "").includes("XAU") ? 2 : ((setup.symbol || "").includes("BTC") ? 2 : 4);
+  const decimals = getDynamicPriceDecimals(setup.symbol || currentSymbol, plan.entry_price || plan.stop_loss);
 
   const entryVal = document.getElementById("v6-entry-val");
   const entryType = document.getElementById("v6-entry-type");

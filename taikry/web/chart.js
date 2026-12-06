@@ -972,6 +972,7 @@
           });
           break;
       }
+      this.applyMainSeriesPriceFormat();
     }
 
     syncAllCharts() {
@@ -1212,6 +1213,7 @@
 
     populateMainSeries() {
       if (!this.mainSeries || !this.candlesData.length) return;
+      this.applyMainSeriesPriceFormat();
 
       if (this.currentChartType === "line" || this.currentChartType === "area") {
         const lineData = this.candlesData.map(c => ({
@@ -1622,13 +1624,38 @@
     // -------------------------------------------------------------------------
 
     getPricePrecision() {
-      const configured = Number(this.metadata?.price_precision);
-      if (Number.isInteger(configured) && configured >= 0 && configured <= 10) return configured;
       const symbol = String(this.currentSymbol || "").toUpperCase();
       if (symbol.includes("XAU")) return 2;
       if (symbol.includes("JPY") || symbol.includes("XAG")) return 3;
-      if (/^[A-Z]{6}$/.test(symbol)) return 5;
-      return 2;
+      const configured = Number(this.metadata?.price_precision);
+      const base = (Number.isInteger(configured) && configured >= 0 && configured <= 10)
+        ? configured
+        : (/^[A-Z]{6}$/.test(symbol) ? 5 : 2);
+      const lastClose = Number(this.candlesData?.[this.candlesData.length - 1]?.close);
+      if (Number.isFinite(lastClose) && lastClose > 0) {
+        if (lastClose < 0.001) return Math.max(8, base);
+        if (lastClose < 0.01) return Math.max(6, base);
+        if (lastClose < 0.1) return Math.max(5, base);
+        if (lastClose < 10) return Math.max(4, base);
+      }
+      return base;
+    }
+
+    applyMainSeriesPriceFormat() {
+      if (!this.mainSeries || typeof this.mainSeries.applyOptions !== "function") return;
+      const precision = this.getPricePrecision();
+      const minMove = Number(Math.pow(10, -precision).toFixed(precision));
+      try {
+        this.mainSeries.applyOptions({
+          priceFormat: {
+            type: "price",
+            precision,
+            minMove: minMove > 0 ? minMove : 0.01,
+          },
+        });
+      } catch (e) {
+        // Ignore chart series option error during teardown
+      }
     }
 
     formatPrice(value) {
@@ -1718,6 +1745,7 @@
           text.innerText = `STALE DATA · ${provider}`;
           break;
       }
+      this.applyMainSeriesPriceFormat();
     }
 
     // -------------------------------------------------------------------------
