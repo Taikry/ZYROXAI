@@ -3112,7 +3112,7 @@ async function fetchCockpitHistory() {
         <div class="history-item-row" onclick="openPaperTradeJournal(${Number(t.id)})" title="Click to view & edit journal reflections">
           <span class="history-sym">${escapeHtml(String(t.symbol || "N/A"))}</span>
           <span class="history-dir ${t.direction === 'BUY' ? 'dir-buy' : 'dir-sell'}">${escapeHtml(String(t.order_type && t.order_type !== 'MARKET' ? t.order_type : (t.direction || "N/A")))}</span>
-          <span class="history-price">${t.entry_price != null && Number.isFinite(Number(t.entry_price)) ? `$${Number(t.entry_price).toLocaleString()}` : "N/A"}</span>
+          <span class="history-price">${t.entry_price != null && Number.isFinite(Number(t.entry_price)) ? _formatJournalPrice(t.symbol, t.entry_price) : "N/A"}</span>
           <span class="history-status ${t.status === 'CLOSED' ? 'status-pass' : 'status-pending'}">${escapeHtml(String(t.status || "N/A"))} (${result})</span>
           ${emotionIcon ? `<span style="font-size:11px" title="${escapeHtml(t.emotion_tag)}">${emotionIcon}</span>` : ''}
         </div>
@@ -10568,22 +10568,49 @@ function toggleV6ConceptOnChart(conceptId) {
 // ============================================================================
 window.journalFilterStatus = "ALL";
 window.journalSearchQuery = "";
+let _journalAutoRefreshTimer = null;
+let _journalAutoRefreshBusy = false;
+
+function _formatJournalPrice(symbol, price) {
+  const num = Number(price);
+  if (!Number.isFinite(num) || num <= 0) return "—";
+  const dec = getDynamicPriceDecimals(symbol, num);
+  return `$${num.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+}
+
+function _isJournalCryptoSymbol(symbol) {
+  const s = String(symbol || "").toUpperCase();
+  return /(USDT|USDC|BUSD)$/.test(s) || /^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|AVAX|LINK|SUI|PEPE|SHIB|TON|PAXG)USD$/.test(s);
+}
 
 async function openDedicatedJournalModal() {
   const modal = document.getElementById("modal-trade-journal");
   if (!modal) return;
   modal.classList.remove("modal-hidden");
-  await refreshDedicatedJournalData();
+  await refreshDedicatedJournalData({ silent: false });
+  if (_journalAutoRefreshTimer) clearInterval(_journalAutoRefreshTimer);
+  _journalAutoRefreshTimer = setInterval(() => {
+    const m = document.getElementById("modal-trade-journal");
+    if (!m || m.classList.contains("modal-hidden") || document.hidden) return;
+    refreshDedicatedJournalData({ silent: true });
+  }, 5000);
 }
 
 function closeDedicatedJournalModal() {
+  if (_journalAutoRefreshTimer) {
+    clearInterval(_journalAutoRefreshTimer);
+    _journalAutoRefreshTimer = null;
+  }
   const modal = document.getElementById("modal-trade-journal");
   if (modal) modal.classList.add("modal-hidden");
 }
 
-async function refreshDedicatedJournalData() {
+async function refreshDedicatedJournalData(opts = {}) {
+  const silent = Boolean(opts && opts.silent);
+  if (_journalAutoRefreshBusy) return;
+  _journalAutoRefreshBusy = true;
   const container = document.getElementById("journal-trades-container");
-  if (container) {
+  if (container && !silent) {
     container.innerHTML = `<div class="journal-loading-state">${_zIcon("loader", 14, "zyrox-ico-spin")} <span>Loading institutional trade ledger & PnL metrics...</span></div>`;
   }
   try {
@@ -10601,16 +10628,16 @@ async function refreshDedicatedJournalData() {
 
       // Render Grid
       renderDedicatedJournalGrid();
-    } else {
-      if (container) {
-        container.innerHTML = `<div class="journal-empty-state"><span>Please sign in to view your private Trade Journal.</span></div>`;
-      }
+    } else if (!silent && container) {
+      container.innerHTML = `<div class="journal-empty-state"><span>Please sign in to view your private Trade Journal.</span></div>`;
     }
   } catch (err) {
     console.error("Failed to load journal:", err);
-    if (container) {
+    if (!silent && container) {
       container.innerHTML = `<div class="journal-empty-state"><span>Unable to load trading journal at this time.</span></div>`;
     }
+  } finally {
+    _journalAutoRefreshBusy = false;
   }
 }
 
@@ -10766,11 +10793,11 @@ function renderDedicatedJournalGrid() {
           </div>
 
           <div class="jt-metrics-grid">
-            <div class="jt-metric"><span class="jtm-label">Entry</span><strong>$${Number(t.entry_price || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">${isOpen ? "Live Price" : "Exit Price"}</span><strong>${t.exit_price ? "$" + Number(t.exit_price).toLocaleString() : (t.current_price ? "$" + Number(t.current_price).toLocaleString() : "—")}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Stop Loss</span><strong class="text-red">$${Number(t.stop_loss || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Take Profit</span><strong class="text-green">$${Number(t.take_profit_1 || 0).toLocaleString()}</strong></div>
-            <div class="jt-metric"><span class="jtm-label">Lots / Risk</span><strong>${t.lot_size || 0.1} lots · $${Number(t.risk_amount || 0).toFixed(0)}</strong></div>
+            <div class="jt-metric"><span class="jtm-label">Entry</span><strong>${_formatJournalPrice(t.symbol, t.entry_price)}</strong></div>
+            <div class="jt-metric"><span class="jtm-label">${isOpen ? "Live Price" : "Exit Price"}</span><strong>${t.exit_price ? _formatJournalPrice(t.symbol, t.exit_price) : (t.current_price ? _formatJournalPrice(t.symbol, t.current_price) : "—")}</strong></div>
+            <div class="jt-metric"><span class="jtm-label">Stop Loss</span><strong class="text-red">${_formatJournalPrice(t.symbol, t.stop_loss)}</strong></div>
+            <div class="jt-metric"><span class="jtm-label">Take Profit</span><strong class="text-green">${_formatJournalPrice(t.symbol, t.take_profit_1)}</strong></div>
+            <div class="jt-metric"><span class="jtm-label">${_isJournalCryptoSymbol(t.symbol) ? "Size / Risk" : "Lots / Risk"}</span><strong>${_isJournalCryptoSymbol(t.symbol) ? `${Number(t.lot_size || 0).toLocaleString()} coins` : `${t.lot_size || 0.1} lots`} · $${Number(t.risk_amount || 0).toFixed(0)}</strong></div>
             <div class="jt-metric"><span class="jtm-label">${isOpen ? "Floating PnL" : "Realized PnL"}</span><strong class="${pnlNum >= 0 ? 'text-green' : 'text-red'}">${pnlNum >= 0 ? '+' : ''}$${pnlNum.toFixed(2)}</strong></div>
           </div>
 

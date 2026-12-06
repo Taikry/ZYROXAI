@@ -303,8 +303,9 @@ class MarketMonitor247:
             if xau_price and xau_price > 0:
                 xauusd_performance_tracker.evaluate_signals_against_market(xau_price)
 
-        # 2. Check and update open paper trades against latest prices
+        # 2. Check pending limit fills first, then evaluate open paper trades against latest prices
         if current_prices:
+            paper_trading_engine.evaluate_pending_orders(current_prices)
             closed_events = paper_trading_engine.update_open_trades(current_prices)
             for ev in closed_events:
                 self._notify_trade_closure(ev)

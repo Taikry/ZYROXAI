@@ -12193,6 +12193,37 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
   }
 }
 
+@media (max-width: 640px) {
+  .zyrox-journal-modal-card {
+    width: 96vw !important;
+    padding: 14px 14px !important;
+    max-height: 92vh !important;
+  }
+  .journal-modal-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    position: relative !important;
+  }
+  .journal-title-wrap {
+    padding-right: 36px !important;
+    align-items: flex-start !important;
+  }
+  .journal-header-actions {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    flex-wrap: wrap !important;
+  }
+  .journal-header-actions .btn {
+    white-space: nowrap !important;
+  }
+  .journal-header-actions .modal-close-btn {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+  }
+}
+
 
 /* ==========================================================================
    ZYROX AI V4 — REFINED DESIGN SYSTEM & INSTITUTIONAL COMPONENTS

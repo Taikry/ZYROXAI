@@ -773,3 +773,52 @@ def test_singapore_exchange_l2_orderbook_fallbacks(monkeypatch):
     assert ob_gate["depth_source"] == "GATE_L2_DEPTH"
     assert ob_gate["best_bid"] == pytest.approx(0.04792)
     assert ob_gate["best_ask"] == pytest.approx(0.04794)
+
+
+def test_realtime_journal_limit_fills_crypto_pnl_and_mobile_ui():
+    from pathlib import Path
+
+    # 1. PaperTradingEngine evaluate_pending_orders + update_open_trades preserve precision & bps fee
+    uid = 999902
+    with SessionLocal() as db:
+        db.query(PaperTrade).filter(PaperTrade.user_id == uid).delete(synchronize_session=False)
+        db.commit()
+
+    created_id = None
+    try:
+        lim = paper_trading_engine.place_limit_order(
+            symbol="DOGEUSDT",
+            order_type="BUY_LIMIT",
+            limit_price=0.04752,
+            stop_loss=0.04680,
+            take_profit_1=0.04850,
+            risk_percentage=0.5,
+            user_id=uid,
+        )
+        assert lim["success"] is True, lim
+        created_id = lim["trade_id"]
+
+        fills = paper_trading_engine.evaluate_pending_orders({"DOGEUSDT": 0.04750}, user_id=uid)
+        assert any(ev["trade_id"] == created_id and ev["event"] == "FILLED" for ev in fills)
+        assert fills[0]["fill_price"] == pytest.approx(0.04752)
+
+        closures = paper_trading_engine.update_open_trades({"DOGEUSDT": 0.04860}, user_id=uid)
+        assert any(ev["trade_id"] == created_id and ev["exit_reason"] == "HIT_TP1" for ev in closures)
+        assert closures[0]["net_pnl"] > 0
+    finally:
+        if created_id is not None:
+            with SessionLocal() as db:
+                db.query(PaperTrade).filter(PaperTrade.id == created_id).delete(synchronize_session=False)
+                db.commit()
+
+    # 2. Frontend auto-refresh polling, crypto units/decimals, and mobile responsive header CSS
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "taikry" / "web" / "app.js").read_text(encoding="utf-8")
+    styles_css = (root / "taikry" / "web" / "styles.css").read_text(encoding="utf-8")
+    engine_py = (root / "taikry" / "monitoring" / "engine.py").read_text(encoding="utf-8")
+
+    assert "_journalAutoRefreshTimer" in app_js
+    assert "_formatJournalPrice" in app_js
+    assert "_isJournalCryptoSymbol" in app_js
+    assert "evaluate_pending_orders" in engine_py
+    assert "@media (max-width: 640px)" in styles_css and ".journal-modal-header" in styles_css

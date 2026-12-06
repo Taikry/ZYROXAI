@@ -20,6 +20,7 @@ from taikry.config import (
     TP1_RISK_REWARD_RATIO,
     SLIPPAGE_PIPS,
     COMMISSION_PER_LOT,
+    CRYPTO_ROUNDTRIP_FEE_RATE,
     get_symbol_config,
     is_crypto_symbol,
     get_price_decimals,
@@ -312,7 +313,12 @@ class PaperTradingEngine:
 
                 if hit_sl or hit_tp1 or hit_tp2:
                     gross_pnl = pts * lot_mult * t.lot_size
-                    commission = t.trade_log.get("commission_usd", 7.0) if t.trade_log else 7.0
+                    if t.trade_log and t.trade_log.get("commission_usd") is not None:
+                        commission = float(t.trade_log.get("commission_usd") or 0.0)
+                    elif is_crypto_symbol(t.symbol):
+                        commission = round(float(t.lot_size or 0) * lot_mult * float(t.entry_price or 0) * CRYPTO_ROUNDTRIP_FEE_RATE, 2)
+                    else:
+                        commission = 7.0
                     net_pnl = round(gross_pnl - commission, 2)
                     risk_dollars = t.risk_amount if t.risk_amount > 0 else 500.0
                     r_mult = round(net_pnl / risk_dollars, 2)
@@ -526,8 +532,7 @@ class PaperTradingEngine:
                 otype = str(getattr(t, "order_type", None) or ("BUY_LIMIT" if t.direction == "BUY" else "SELL_LIMIT")).upper()
                 should_fill = (otype == "BUY_LIMIT" and price <= limit_px) or (otype == "SELL_LIMIT" and price >= limit_px)
                 if should_fill:
-                    cfg = get_symbol_config(t.symbol)
-                    decimals = cfg.get("decimals", 2)
+                    decimals = get_price_decimals(t.symbol, limit_px)
                     t.status = "OPEN"
                     t.entry_price = round(float(limit_px), decimals)
                     t.filled_at = now_utc
