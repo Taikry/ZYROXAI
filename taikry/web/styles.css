@@ -11893,6 +11893,10 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+.journal-header-actions .btn {
+  white-space: nowrap !important;
 }
 
 /* KPI Ribbon */
@@ -12213,9 +12217,7 @@ button, a, input, select, textarea, [tabindex]:not([tabindex="-1"]) {
     width: 100% !important;
     justify-content: flex-start !important;
     flex-wrap: wrap !important;
-  }
-  .journal-header-actions .btn {
-    white-space: nowrap !important;
+    flex-shrink: 1 !important;
   }
   .journal-header-actions .modal-close-btn {
     position: absolute !important;
