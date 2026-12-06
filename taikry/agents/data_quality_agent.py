@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from taikry.data.providers import market_data_engine
 from taikry.data.validator import check_data_freshness
-from taikry.config import get_symbol_config
+from taikry.config import get_symbol_config, get_price_decimals
 
 logger = logging.getLogger("zyrox.agents.data_quality")
 
@@ -78,7 +78,7 @@ class MarketDataQualityAgent:
             quote_source = str(quote.get("source") or "VERIFIED_BID_ASK")
             broker_connected = True
             calc_spread = max(0.0, ask - bid)
-            decimals = 3 if is_gold or "JPY" in sym else 6
+            decimals = 3 if (is_gold or "JPY" in sym) else max(5, get_price_decimals(sym, bid))
             calc_spread = round(calc_spread, decimals)
             if quote_source == "EXNESS_MT5":
                 evidence.append(
@@ -159,7 +159,8 @@ class MarketDataQualityAgent:
         div_pct = None
         if broker_connected and verified_p > 0 and bid is not None:
             exec_p = (bid + ask) / 2.0
-            div_points = round(abs(exec_p - verified_p), 2)
+            div_dec = max(2, get_price_decimals(sym, verified_p))
+            div_points = round(abs(exec_p - verified_p), div_dec)
             div_pct = round((div_points / verified_p) * 100, 3)
             evidence.append(f"Broker vs Reference divergence: {div_points} pts ({div_pct}%). Source: {verified_src}.")
 

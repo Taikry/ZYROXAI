@@ -21,6 +21,7 @@ import pandas as pd
 from taikry.v6.models import TradePlanLevels, ConceptDetectionResult, V6MarketRegime
 from taikry.config import (
     get_symbol_config,
+    get_price_decimals,
     TP1_RISK_REWARD_RATIO,
     TP2_RISK_REWARD_RATIO,
     TP3_RISK_REWARD_RATIO,
@@ -45,8 +46,9 @@ class TradeLevelsEngine:
         Derives complete institutional execution levels.
         """
         cfg = get_symbol_config(symbol)
-        digits = int(cfg.get("digits", 2))
-        point = float(cfg.get("point", 0.01))
+        curr_p = float(df["close"].iloc[-1]) if (df is not None and len(df) > 0) else None
+        digits = get_price_decimals(symbol, curr_p)
+        point = float(cfg.get("pip_value", cfg.get("point", 10 ** (-digits))))
 
         effective_dir = direction
         if effective_dir not in ("BUY", "SELL"):
@@ -66,7 +68,6 @@ class TradeLevelsEngine:
                 invalidation_reason="Market data depth insufficient for level calculation."
             )
 
-        curr_p = float(df["close"].iloc[-1])
         highs = df["high"].astype(float).values
         lows = df["low"].astype(float).values
 

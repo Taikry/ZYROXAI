@@ -20,7 +20,10 @@ from taikry.config import (
     TP1_RISK_REWARD_RATIO,
     SLIPPAGE_PIPS,
     COMMISSION_PER_LOT,
-    get_symbol_config
+    get_symbol_config,
+    is_crypto_symbol,
+    get_price_decimals,
+    compute_position_sizing,
 )
 from taikry.database.session import SessionLocal
 from taikry.database.models import PaperTrade
@@ -139,7 +142,7 @@ class PaperTradingEngine:
             }
 
         cfg = get_symbol_config(symbol)
-        decimals = cfg.get("decimals", 2)
+        decimals = get_price_decimals(symbol, entry_price)
         lot_size_multiplier = cfg.get("lot_size", 100)
         pip_val = cfg.get("pip_value", 0.1)
 
@@ -165,7 +168,10 @@ class PaperTradingEngine:
                 }
 
             # 2. Apply simulated slippage
-            slippage_amount = SLIPPAGE_PIPS * pip_val
+            if is_crypto_symbol(symbol) and entry_price > 0:
+                slippage_amount = min(SLIPPAGE_PIPS * pip_val, entry_price * 0.0002)
+            else:
+                slippage_amount = SLIPPAGE_PIPS * pip_val
             actual_entry = entry_price + slippage_amount if direction == "BUY" else entry_price - slippage_amount
             actual_entry = round(actual_entry, decimals)
             if (direction == "BUY" and not stop_loss < actual_entry < take_profit_1) or (direction == "SELL" and not stop_loss > actual_entry > take_profit_1):
@@ -186,18 +192,23 @@ class PaperTradingEngine:
             current_balance = account["current_balance"]
             max_risk_dollars = current_balance * (effective_risk_pct / 100.0)
 
-            # Calculate volume in lots
-            raw_lots = max_risk_dollars / (risk_pts * lot_size_multiplier)
-            if raw_lots < 0.01:
+            # 3. Position Sizing & Commission
+            sizing = compute_position_sizing(
+                symbol,
+                risk_amount_usd=max_risk_dollars,
+                risk_distance=risk_pts,
+                entry_price=actual_entry,
+                account_equity=current_balance,
+                max_fx_lots=10.0,
+            )
+            if sizing["below_minimum"]:
                 return {
                     "success": False,
                     "reason": "Minimum supported position size would exceed the configured risk limit."
                 }
-            calculated_lots = min(10.0, math.floor(raw_lots * 100) / 100.0)
-            actual_risk_dollars = risk_pts * lot_size_multiplier * calculated_lots
-
-            # 4. Commission
-            est_commission = round(COMMISSION_PER_LOT * calculated_lots, 2)
+            calculated_lots = sizing["lots"]
+            actual_risk_dollars = sizing["actual_risk_usd"]
+            est_commission = sizing["est_commission_usd"]
 
             trade = PaperTrade(
                 user_id=user_id,
@@ -379,7 +390,7 @@ class PaperTradingEngine:
             return {"success": False, "reason": f"Daily loss limit ({MAX_DAILY_LOSS_PERCENT}%) breached."}
 
         cfg = get_symbol_config(symbol)
-        decimals = cfg.get("decimals", 2)
+        decimals = get_price_decimals(symbol, limit_price)
         lot_size_multiplier = cfg.get("lot_size", 100)
 
         db = SessionLocal()
@@ -398,12 +409,20 @@ class PaperTradingEngine:
             account = self.get_account_summary(user_id=user_id)
             current_balance = account["current_balance"]
             risk_pts = abs(limit_price - stop_loss)
-            raw_lots = (current_balance * (effective_risk_pct / 100.0)) / (risk_pts * lot_size_multiplier)
-            if raw_lots < 0.01:
+            max_risk_dollars = current_balance * (effective_risk_pct / 100.0)
+            sizing = compute_position_sizing(
+                symbol,
+                risk_amount_usd=max_risk_dollars,
+                risk_distance=risk_pts,
+                entry_price=limit_price,
+                account_equity=current_balance,
+                max_fx_lots=10.0,
+            )
+            if sizing["below_minimum"]:
                 return {"success": False, "reason": "Minimum supported position size would exceed risk cap."}
-            calculated_lots = min(10.0, math.floor(raw_lots * 100) / 100.0)
-            actual_risk_dollars = risk_pts * lot_size_multiplier * calculated_lots
-            est_commission = round(COMMISSION_PER_LOT * calculated_lots, 2)
+            calculated_lots = sizing["lots"]
+            actual_risk_dollars = sizing["actual_risk_usd"]
+            est_commission = sizing["est_commission_usd"]
 
             now_utc = datetime.datetime.utcnow()
             expires_at = now_utc + datetime.timedelta(hours=max(1, min(168, int(expiry_hours or 24))))

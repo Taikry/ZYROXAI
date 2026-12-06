@@ -14,7 +14,10 @@ from taikry.config import (
     INITIAL_PAPER_BALANCE,
     RISK_PER_TRADE_PERCENT,
     MIN_RISK_REWARD_RATIO,
-    get_symbol_config
+    COMMISSION_PER_LOT,
+    get_symbol_config,
+    get_price_decimals,
+    compute_position_sizing,
 )
 from taikry.indicators.technical import compute_technical_indicators, extract_technical_summary
 from taikry.database.session import SessionLocal
@@ -160,7 +163,7 @@ class BacktestEngine:
         cfg = get_symbol_config(symbol)
         lot_multiplier = cfg.get("lot_size", 100)
         spread = cfg.get("spread_estimate", 0.25)
-        commission_per_lot = 7.0
+        commission_per_lot = COMMISSION_PER_LOT
 
         if candles_df is None or len(candles_df) < 50:
             return {
@@ -168,6 +171,8 @@ class BacktestEngine:
                 "status": "FAILED",
                 "error": "Insufficient historical candles (minimum 50 required)."
             }
+
+        decimals = get_price_decimals(symbol, float(candles_df.iloc[-1]["close"]))
 
         balance = initial_balance
         equity_curve = [balance]
@@ -217,7 +222,7 @@ class BacktestEngine:
                 if exit_price is not None:
                     pts = (exit_price - entry) if direction == "BUY" else (entry - exit_price)
                     gross = pts * lot_multiplier * lots
-                    comm = commission_per_lot * lots
+                    comm = float(active_trade.get("est_commission", commission_per_lot * lots))
                     net = round(gross - comm, 2)
                     r_mult = round(net / (risk_usd + 1e-9), 2)
 
@@ -258,7 +263,7 @@ class BacktestEngine:
                     curr_time=curr_time,
                     curr_close=float(curr_close),
                     spread=float(spread),
-                    decimals=int(cfg["decimals"]),
+                    decimals=decimals,
                 )
 
                 if plan:
@@ -270,8 +275,18 @@ class BacktestEngine:
                     sl_dist = plan["sl_dist"]
 
                     risk_pts = abs(exec_entry - sl_level)
-                    raw_lots = risk_amount / (risk_pts * lot_multiplier)
-                    trade_lots = round(max(0.01, min(5.0, raw_lots)), 2)
+                    sizing = compute_position_sizing(
+                        symbol,
+                        risk_amount_usd=risk_amount,
+                        risk_distance=risk_pts,
+                        entry_price=exec_entry,
+                        account_equity=balance,
+                        max_fx_lots=5.0,
+                    )
+                    if sizing["below_minimum"] or sizing["lots"] <= 0:
+                        continue
+                    trade_lots = sizing["lots"]
+                    actual_risk_usd = sizing["actual_risk_usd"] if sizing["actual_risk_usd"] > 0 else risk_amount
 
                     active_trade = {
                         "direction": signal,
@@ -280,7 +295,8 @@ class BacktestEngine:
                         "stop_loss": sl_level,
                         "take_profit": tp_level,
                         "lots": trade_lots,
-                        "risk_usd": risk_amount
+                        "risk_usd": actual_risk_usd,
+                        "est_commission": sizing["est_commission_usd"],
                     }
 
         # Calculate Statistics

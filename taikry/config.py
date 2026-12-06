@@ -200,6 +200,7 @@ MAX_DAILY_LOSS_PERCENT = _finite_env_float("MAX_DAILY_LOSS_PERCENT", 2.5, 0.1, 1
 MAX_SIMULTANEOUS_POSITIONS = int(os.getenv("MAX_SIMULTANEOUS_POSITIONS", "3"))
 SLIPPAGE_PIPS = float(os.getenv("SLIPPAGE_PIPS", "1.0"))
 COMMISSION_PER_LOT = float(os.getenv("COMMISSION_PER_LOT", "7.0")) # $7 per standard round-turn lot
+CRYPTO_ROUNDTRIP_FEE_RATE = float(os.getenv("CRYPTO_ROUNDTRIP_FEE_RATE", "0.0004"))  # 4 bps (0.02%/side blended crypto fee)
 
 # =====================================================================
 TP1_RISK_REWARD_RATIO = 1.0
@@ -536,7 +537,7 @@ WATCHLIST: List[Dict[str, Any]] = [
         "decimals": 4,
         "pip_value": 0.0001,
         "lot_size": 1,
-        "spread_estimate": 0.0005
+        "spread_estimate": 0.0002
     },
     {
         "symbol": "DOGEUSDT",
@@ -545,10 +546,10 @@ WATCHLIST: List[Dict[str, Any]] = [
         "name": "Dogecoin / Tether",
         "category": "Crypto",
         "priority": 3,
-        "decimals": 4,
-        "pip_value": 0.0001,
-        "lot_size": 100,
-        "spread_estimate": 0.0002
+        "decimals": 5,
+        "pip_value": 0.00001,
+        "lot_size": 1,
+        "spread_estimate": 0.00002
     },
     {
         "symbol": "ADAUSDT",
@@ -559,8 +560,8 @@ WATCHLIST: List[Dict[str, Any]] = [
         "priority": 3,
         "decimals": 4,
         "pip_value": 0.0001,
-        "lot_size": 10,
-        "spread_estimate": 0.0003
+        "lot_size": 1,
+        "spread_estimate": 0.00005
     },
     {
         "symbol": "AVAXUSDT",
@@ -572,7 +573,7 @@ WATCHLIST: List[Dict[str, Any]] = [
         "decimals": 2,
         "pip_value": 0.01,
         "lot_size": 1,
-        "spread_estimate": 0.02
+        "spread_estimate": 0.005
     },
     {
         "symbol": "LINKUSDT",
@@ -584,7 +585,7 @@ WATCHLIST: List[Dict[str, Any]] = [
         "decimals": 2,
         "pip_value": 0.01,
         "lot_size": 1,
-        "spread_estimate": 0.02
+        "spread_estimate": 0.005
     },
     {
         "symbol": "SUIUSDT",
@@ -595,8 +596,8 @@ WATCHLIST: List[Dict[str, Any]] = [
         "priority": 3,
         "decimals": 4,
         "pip_value": 0.0001,
-        "lot_size": 10,
-        "spread_estimate": 0.0005
+        "lot_size": 1,
+        "spread_estimate": 0.0002
     }
 ]
 
@@ -623,24 +624,246 @@ for _w in WATCHLIST:
 TIMEFRAMES = ["D1", "H4", "H1", "M30", "M15", "M5"]
 PRIMARY_ANALYSIS_TIMEFRAMES = ["D1", "H4", "H1", "M15", "M5"]
 
+KNOWN_CRYPTO_BASES = {
+    "BTC", "ETH", "BNB", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "SUI",
+    "TON", "PEPE", "SHIB", "TRX", "LTC", "BCH", "DOT", "MATIC", "POL", "UNI",
+    "ATOM", "NEAR", "APT", "ARB", "OP", "FIL", "INJ", "TIA", "WIF", "BONK",
+    "FLOKI", "AAVE", "MKR", "RENDER", "FET", "HBAR", "XLM", "ETC", "ICP", "ALGO",
+    "VET", "SAND", "MANA", "GALA", "RUNE", "SEI", "JUP", "PYTH", "ORDI", "STX",
+    "TAO", "PAXG",
+}
+
+_WATCHLIST_BY_SYMBOL = {item["symbol"]: item for item in WATCHLIST}
+
+
 def get_symbol_config(symbol: str) -> Dict[str, Any]:
-    norm = symbol.upper().replace("/", "").replace("-", "")
-    for item in WATCHLIST:
-        if item["symbol"] == norm:
-            return item
-    # Fallback default
+    """Return symbol metadata, normalizing Crypto *USD aliases and unlisted *USDT pairs."""
+    norm = str(symbol or "").upper().replace("/", "").replace("-", "").strip()
+    if norm in _WATCHLIST_BY_SYMBOL:
+        return _WATCHLIST_BY_SYMBOL[norm]
+
+    # Resolve Crypto *USD aliases (e.g. BTCUSD -> BTCUSDT config, SOLUSD -> SOLUSDT config)
+    if norm.endswith("USD") and not norm.endswith("USDT"):
+        base = norm[:-3]
+        usdt_sym = f"{base}USDT"
+        if usdt_sym in _WATCHLIST_BY_SYMBOL:
+            alias_cfg = dict(_WATCHLIST_BY_SYMBOL[usdt_sym])
+            alias_cfg["symbol"] = norm
+            return alias_cfg
+        if base in KNOWN_CRYPTO_BASES:
+            return {
+                "symbol": norm,
+                "ticker_yahoo": f"{base}-USD",
+                "binance_symbol": usdt_sym,
+                "tv_reference_symbol": f"BINANCE:{usdt_sym}",
+                "quote_type": "CRYPTO_SPOT",
+                "provider_display": "Binance",
+                "name": f"{base} / US Dollar",
+                "category": "Crypto",
+                "priority": 3,
+                "decimals": 6,
+                "pip_value": 0.000001,
+                "lot_size": 1,
+                "spread_estimate": 0.00005,
+            }
+
+    # Resolve unlisted Crypto stablecoin pairs (e.g. PEPEUSDT, SHIBUSDT, TONUSDT)
+    for quote_suffix in ("USDT", "USDC", "BUSD"):
+        if norm.endswith(quote_suffix) and len(norm) > len(quote_suffix):
+            base = norm[:-len(quote_suffix)]
+            binance_sym = f"{base}USDT"
+            if binance_sym in _WATCHLIST_BY_SYMBOL:
+                alias_cfg = dict(_WATCHLIST_BY_SYMBOL[binance_sym])
+                alias_cfg["symbol"] = norm
+                return alias_cfg
+            return {
+                "symbol": norm,
+                "ticker_yahoo": f"{base}-USD",
+                "binance_symbol": norm if quote_suffix == "USDT" else binance_sym,
+                "tv_reference_symbol": f"BINANCE:{norm}",
+                "quote_type": "CRYPTO_SPOT",
+                "provider_display": "Binance",
+                "name": f"{base} / {quote_suffix}",
+                "category": "Crypto",
+                "priority": 3,
+                "decimals": 6,
+                "pip_value": 0.000001,
+                "lot_size": 1,
+                "spread_estimate": 0.00005,
+            }
+
+    # Fallback default (Forex)
     return {
         "symbol": norm,
         "ticker_yahoo": f"{norm}=X",
-        "binance_symbol": norm if "USDT" in norm else None,
-        "tv_reference_symbol": f"BINANCE:{norm}" if "USDT" in norm else f"FX:{norm}",
-        "quote_type": "CRYPTO_SPOT" if "USDT" in norm else "SPOT_MID",
-        "provider_display": "Binance" if "USDT" in norm else "FX",
+        "binance_symbol": None,
+        "tv_reference_symbol": f"FX:{norm}",
+        "quote_type": "SPOT_MID",
+        "provider_display": "FX",
         "name": norm,
         "category": "Forex",
         "priority": 2,
-        "decimals": 4,
-        "pip_value": 0.0001,
+        "decimals": 3 if "JPY" in norm else 4,
+        "pip_value": 0.01 if "JPY" in norm else 0.0001,
         "lot_size": 100000,
-        "spread_estimate": 0.0002
+        "spread_estimate": 0.02 if "JPY" in norm else 0.0002,
+    }
+
+
+def is_crypto_symbol(symbol: str) -> bool:
+    """Return True if the normalized symbol resolves to the Crypto asset class."""
+    norm = str(symbol or "").upper().replace("/", "").replace("-", "").strip()
+    if not norm:
+        return False
+    cfg = get_symbol_config(norm)
+    if str(cfg.get("category", "")).lower() == "crypto":
+        return True
+    if norm.endswith(("USDT", "USDC", "BUSD")):
+        return True
+    return norm.endswith("USD") and norm[:-3] in KNOWN_CRYPTO_BASES
+
+
+def get_price_decimals(symbol: str, price: Optional[float] = None) -> int:
+    """Return symbol-appropriate display/level precision scaled cleanly for sub-dollar crypto."""
+    norm = str(symbol or "").upper().replace("/", "").replace("-", "").strip()
+    cfg = get_symbol_config(norm)
+    cfg_dec = int(cfg.get("decimals", 4))
+    if "JPY" in norm:
+        return 3
+    if price is not None:
+        try:
+            p = abs(float(price))
+        except (TypeError, ValueError):
+            p = 0.0
+        if math.isfinite(p) and p > 0:
+            if p < 0.001:
+                return 8
+            if p < 0.01:
+                return 6
+            if p < 0.1:
+                return max(5, cfg_dec)
+            if p < 10.0:
+                return max(4, cfg_dec)
+            return cfg_dec
+    return cfg_dec
+
+
+def compute_commission_per_unit(
+    symbol: str,
+    entry_price: float = 0.0,
+    commission_per_lot: float = COMMISSION_PER_LOT,
+    lot_size: Optional[float] = None,
+) -> float:
+    """Return round-trip commission expressed in price units (bps fee for Crypto, $/lot for FX/Gold)."""
+    if is_crypto_symbol(symbol):
+        try:
+            price = float(entry_price)
+        except (TypeError, ValueError):
+            price = 0.0
+        if not math.isfinite(price) or price <= 0:
+            return 0.0
+        return max(0.0, price * CRYPTO_ROUNDTRIP_FEE_RATE)
+
+    cfg = get_symbol_config(symbol)
+    try:
+        effective_lot = float(lot_size if lot_size is not None else cfg.get("lot_size", 100))
+    except (TypeError, ValueError):
+        effective_lot = 100.0
+    if not math.isfinite(effective_lot) or effective_lot <= 0:
+        effective_lot = 100.0
+    try:
+        comm_lot = float(commission_per_lot)
+    except (TypeError, ValueError):
+        comm_lot = COMMISSION_PER_LOT
+    return max(0.0, comm_lot / effective_lot)
+
+
+def compute_position_sizing(
+    symbol: str,
+    risk_amount_usd: float,
+    risk_distance: float,
+    entry_price: Optional[float] = None,
+    account_equity: Optional[float] = None,
+    max_fx_lots: float = 10.0,
+) -> Dict[str, Any]:
+    """Compute position size, actual risk USD, and commission for Crypto (coin units) or FX/Gold (lots)."""
+    cfg = get_symbol_config(symbol)
+    crypto_mode = is_crypto_symbol(symbol)
+    contract_size = float(cfg.get("lot_size") or (1.0 if crypto_mode else 100.0))
+
+    if not math.isfinite(risk_amount_usd) or not math.isfinite(risk_distance) or risk_distance <= 0 or contract_size <= 0:
+        return {
+            "lots": 0.0,
+            "below_minimum": True,
+            "actual_risk_usd": 0.0,
+            "est_commission_usd": 0.0,
+            "is_crypto": crypto_mode,
+            "contract_size": contract_size,
+        }
+
+    if crypto_mode:
+        try:
+            px = float(entry_price) if entry_price is not None else 0.0
+        except (TypeError, ValueError):
+            px = 0.0
+        raw_units = risk_amount_usd / (risk_distance * contract_size)
+        if account_equity is not None and math.isfinite(account_equity) and account_equity > 0 and math.isfinite(px) and px > 0:
+            max_notional_units = (5.0 * float(account_equity)) / (px * contract_size)
+            raw_units = min(raw_units, max_notional_units)
+
+        if px >= 100.0:
+            step = 0.0001
+        elif px >= 1.0:
+            step = 0.01
+        else:
+            step = 1.0
+
+        inv_step = round(1.0 / step)
+        qty = math.floor((raw_units * inv_step) + 1e-9) / float(inv_step)
+        if step >= 1.0:
+            qty = float(int(qty))
+        else:
+            qty = round(qty, 4 if step == 0.0001 else 2)
+
+        below_min = qty < step or qty <= 0
+        if below_min:
+            return {
+                "lots": 0.0,
+                "below_minimum": True,
+                "actual_risk_usd": 0.0,
+                "est_commission_usd": 0.0,
+                "is_crypto": True,
+                "contract_size": contract_size,
+            }
+        actual_risk_usd = qty * risk_distance * contract_size
+        est_comm = round(qty * contract_size * max(0.0, px) * CRYPTO_ROUNDTRIP_FEE_RATE, 2)
+        return {
+            "lots": qty,
+            "below_minimum": False,
+            "actual_risk_usd": actual_risk_usd,
+            "est_commission_usd": est_comm,
+            "is_crypto": True,
+            "contract_size": contract_size,
+        }
+
+    raw_lots = risk_amount_usd / (risk_distance * contract_size)
+    if raw_lots < 0.01:
+        return {
+            "lots": 0.0,
+            "below_minimum": True,
+            "actual_risk_usd": 0.0,
+            "est_commission_usd": 0.0,
+            "is_crypto": False,
+            "contract_size": contract_size,
+        }
+    lots = round(min(float(max_fx_lots), math.floor(raw_lots * 100) / 100.0), 2)
+    actual_risk_usd = lots * risk_distance * contract_size
+    est_comm = round(COMMISSION_PER_LOT * lots, 2)
+    return {
+        "lots": lots,
+        "below_minimum": False,
+        "actual_risk_usd": actual_risk_usd,
+        "est_commission_usd": est_comm,
+        "is_crypto": False,
+        "contract_size": contract_size,
     }

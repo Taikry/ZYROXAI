@@ -67,12 +67,18 @@ class V6MarketScanner:
         """Maps market filter category to supported symbols."""
         m_filt = market_filter.strip().upper()
 
+        def _item_category(w: Dict[str, Any]) -> str:
+            return str(w.get("category") or w.get("type") or "").strip().upper()
+
         if m_filt in ("XAUUSD", "GOLD", "METALS"):
-            return [w for w in WATCHLIST if w.get("symbol") in ("XAUUSD", "XAGUSD")]
+            return [
+                w for w in WATCHLIST
+                if w.get("symbol") in ("XAUUSD", "XAGUSD") or _item_category(w) == "COMMODITIES"
+            ]
         elif m_filt == "FOREX":
-            return [w for w in WATCHLIST if w.get("type") == "FOREX"]
+            return [w for w in WATCHLIST if _item_category(w) == "FOREX"]
         elif m_filt == "CRYPTO":
-            return [w for w in WATCHLIST if w.get("type") == "CRYPTO"]
+            return [w for w in WATCHLIST if _item_category(w) == "CRYPTO"]
         else:  # "ALL" or custom
             return WATCHLIST
 
@@ -104,7 +110,7 @@ class V6MarketScanner:
                 if score >= min_quality_score:
                     candidates.append(MarketScanItem(
                         symbol=setup.symbol,
-                        asset_class=item.get("type", "FOREX"),
+                        asset_class=str(item.get("category") or item.get("type") or "FOREX").upper(),
                         regime=setup.regime.value,
                         direction=setup.direction,
                         quality_score=score,

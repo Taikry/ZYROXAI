@@ -151,11 +151,17 @@ SMT_CORRELATED_PEERS: Dict[str, List[Dict[str, str]]] = {
 
 
 def get_smt_peer_specs(symbol: str) -> List[Dict[str, str]]:
+    from taikry.config import get_symbol_config, is_crypto_symbol
+
     clean = str(symbol or "XAUUSD").strip().upper().replace("/", "").replace("-", "")
     if clean in SMT_CORRELATED_PEERS:
         return list(SMT_CORRELATED_PEERS[clean])
-    if clean.endswith("USDT"):
-        return [{"symbol": "BTCUSDT", "mode": "POSITIVE"}] if clean != "BTCUSDT" else [{"symbol": "ETHUSDT", "mode": "POSITIVE"}]
+    if is_crypto_symbol(clean):
+        cfg = get_symbol_config(clean)
+        binance_sym = str(cfg.get("binance_symbol") or "").upper()
+        if binance_sym in SMT_CORRELATED_PEERS:
+            return list(SMT_CORRELATED_PEERS[binance_sym])
+        return [{"symbol": "ETHUSDT", "mode": "POSITIVE"}] if "BTC" in clean else [{"symbol": "BTCUSDT", "mode": "POSITIVE"}]
     if clean.endswith("USD") and len(clean) == 6:
         return [{"symbol": "EURUSD", "mode": "POSITIVE"}] if clean != "EURUSD" else [{"symbol": "GBPUSD", "mode": "POSITIVE"}]
     return []

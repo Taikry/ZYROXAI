@@ -211,10 +211,10 @@ class AIConsensusEngine:
 
         val = validate_dataframe(primary_df, min_bars=15)
 
+        from taikry.config import get_price_decimals
+
         verified_price, price_source, price_ts = market_data_engine.get_verified_price(symbol)
-        dec = 2 if (verified_price > 10 or "XAU" in symbol or "XAG" in symbol) else 4
-        if "JPY" in symbol:
-            dec = 3
+        dec = get_price_decimals(symbol, verified_price)
         verified_price = round(float(verified_price), dec)
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
@@ -583,16 +583,21 @@ class AIConsensusEngine:
         sell_weight = 0.0
         neutral_weight = 0.0
         total_vote_weight = 0.0
+        directional_weight_denom = 0.0
+        abstain_weight = 0.0
         for agent_id, report, confidence in participating_reports:
             weight = vote_weights[agent_id]
             total_vote_weight += weight
             bias = report["bias"].upper()
             if "BULLISH" in bias or "BUY" in bias or bias == "LONG":
                 buy_weight += weight * confidence / 100.0
+                directional_weight_denom += weight
             elif "BEARISH" in bias or "SELL" in bias or bias == "SHORT":
                 sell_weight += weight * confidence / 100.0
+                directional_weight_denom += weight
             else:
-                neutral_weight += weight * max(0.10, 1.0 - confidence / 100.0)
+                neutral_weight += weight * 0.25
+                abstain_weight += weight
 
         stronger_weight = max(buy_weight, sell_weight)
         weaker_weight = min(buy_weight, sell_weight)
@@ -600,7 +605,8 @@ class AIConsensusEngine:
         consensus_direction = "BUY" if buy_weight > sell_weight else ("SELL" if sell_weight > buy_weight else "NONE")
         directional_total = buy_weight + sell_weight + neutral_weight
         directional_share = stronger_weight / directional_total if directional_total > 0 else 0.0
-        measured_support = (stronger_weight / total_vote_weight * 100.0) if total_vote_weight > 0 else 0.0
+        effective_denom = directional_weight_denom + (0.25 * abstain_weight)
+        measured_support = (stronger_weight / effective_denom * 100.0) if (effective_denom > 0 and stronger_weight > 0) else 0.0
         ai_score = min(95, max(0, int(round(measured_support))))
 
         if buy_weight > sell_weight:
@@ -651,7 +657,7 @@ class AIConsensusEngine:
         candidate_review_reports = {}
         if setup_status == "APPROVE" and min_ai_score_threshold <= ai_score <= 98:
             from taikry.agents.registry import agent_registry
-            from taikry.config import COMMISSION_PER_LOT, get_symbol_config
+            from taikry.config import COMMISSION_PER_LOT, get_symbol_config, compute_commission_per_unit
             counter_ad = agent_registry.get_adapter("counter_analysis_agent")
             portfolio_ad = agent_registry.get_adapter("portfolio_analysis_agent")
             execution_ad = agent_registry.get_adapter("execution_simulation_agent")
@@ -685,7 +691,12 @@ class AIConsensusEngine:
                     )
                     symbol_cfg = get_symbol_config(symbol)
                     lot_size = float(symbol_cfg.get("lot_size") or 100000)
-                    commission_per_unit = COMMISSION_PER_LOT / lot_size if lot_size > 0 else 0.0
+                    commission_per_unit = compute_commission_per_unit(
+                        symbol,
+                        entry_price=float(candidate_entry or 0.0),
+                        commission_per_lot=COMMISSION_PER_LOT,
+                        lot_size=lot_size,
+                    )
                     candidate_review_reports["execution_simulation_agent"] = _review(
                         execution_ad,
                         symbol=symbol,

@@ -41,6 +41,8 @@ from taikry.config import (
     MIN_RISK_REWARD_RATIO,
     MAX_RISK_PER_TRADE_PERCENT,
     get_symbol_config,
+    get_price_decimals,
+    compute_position_sizing,
     get_risk_profile,
     RISK_PROFILES
 )
@@ -356,29 +358,36 @@ class RiskIntelligenceService:
         else:
             decision = RiskDecision.APPROVED
 
+        dec = get_price_decimals(symbol, entry_price)
         risk_amount_usd = round(account_equity * (applied_risk_pct / 100.0), 2)
-        raw_lots = risk_amount_usd / (risk_dist * contract_size) if (risk_dist > 0 and contract_size > 0) else 0.01
-        if raw_lots < 0.01:
+        sizing_calc = compute_position_sizing(
+            symbol,
+            risk_amount_usd=risk_amount_usd,
+            risk_distance=risk_dist,
+            entry_price=entry_price,
+            account_equity=account_equity,
+            max_fx_lots=10.0,
+        )
+        if sizing_calc["below_minimum"]:
             veto_reasons.append("Minimum supported position size would exceed the configured risk limit.")
             decision = RiskDecision.REJECTED
             recommended_lots = 0.0
         else:
-            recommended_lots = round(min(10.0, math.floor(raw_lots * 100) / 100.0), 2)
+            recommended_lots = sizing_calc["lots"]
 
         sizing = SizingCalculation(
             account_equity=account_equity,
             risk_percentage=applied_risk_pct,
             risk_amount_usd=risk_amount_usd,
-            stop_distance=round(risk_dist, 4),
+            stop_distance=round(risk_dist, max(4, dec)),
             lot_size=recommended_lots,
             is_reduced_risk=is_reduced,
             reduced_reason=reduced_reason
         )
 
         can_exec = decision in {RiskDecision.APPROVED, RiskDecision.APPROVED_WITH_REDUCED_RISK}
-        can_telegram = can_exec and "XAU" in symbol.upper() and (80 <= quality_res.total_score <= 95)
+        can_telegram = can_exec and (80 <= quality_res.total_score <= 95)
 
-        dec = 3 if "JPY" in str(symbol).upper() else (2 if entry_price > 10 else 4)
         tp2_resolved = take_profit_2
         tp3_resolved = take_profit_3
         if risk_dist > 0 and direction_norm in {"BUY", "SELL"}:

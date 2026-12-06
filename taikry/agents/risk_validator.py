@@ -24,6 +24,8 @@ from taikry.config import (
     TP2_RISK_REWARD_RATIO,
     TP3_RISK_REWARD_RATIO,
     get_symbol_config,
+    get_price_decimals,
+    compute_position_sizing,
     get_risk_profile,
     RISK_PROFILES
 )
@@ -292,7 +294,7 @@ class RiskValidatorAgent:
 
         # Do not manufacture a trade direction or price levels when all agents are neutral.
         entry = verified_price
-        dec = 3 if "JPY" in str(symbol).upper() else (2 if verified_price > 10 else 4)
+        dec = get_price_decimals(symbol, verified_price)
         rr_ratio = rr_tp1 = rr_tp2 = rr_tp3 = 0.0
         if proposed_dir not in ("LONG", "SHORT"):
             sl = tp1 = tp2 = tp3 = None
@@ -381,16 +383,19 @@ class RiskValidatorAgent:
         validation_checks["max_risk_dollars"] = max_risk_dollars
 
         if sl and risk > 0:
-            lot_size = cfg.get("lot_size", 100)
-            pip_value = cfg.get("pip_value", 0.1)
-            # Standard lot sizing: risk_dollars / (price_risk * lot_size)
-            raw_lots = max_risk_dollars / (risk * lot_size)
-            if raw_lots < 0.01:
+            sizing = compute_position_sizing(
+                symbol,
+                risk_amount_usd=max_risk_dollars,
+                risk_distance=risk,
+                entry_price=entry,
+                account_equity=simulated_equity,
+                max_fx_lots=10.0,
+            )
+            if sizing["below_minimum"]:
                 rejection_reasons.append("Minimum supported position size would exceed the configured risk limit.")
                 validation_checks["recommended_position_lots"] = 0.0
             else:
-                calculated_lots = min(10.0, math.floor(raw_lots * 100) / 100.0)
-                validation_checks["recommended_position_lots"] = calculated_lots
+                validation_checks["recommended_position_lots"] = sizing["lots"]
         else:
             validation_checks["recommended_position_lots"] = 0.0
 

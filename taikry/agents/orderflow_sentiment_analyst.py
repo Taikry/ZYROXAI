@@ -14,6 +14,7 @@ from typing import Dict, Any, List, Optional
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
+from taikry.config import get_price_decimals
 
 logger = logging.getLogger("zyrox.agents.orderflow_sentiment")
 
@@ -115,17 +116,18 @@ class OrderFlowSentimentAnalyst:
         recent_swing_high = float(np.max(high[-20:]))
         recent_swing_low = float(np.min(low[-20:]))
         current_p = verified_price if verified_price > 0 else float(close[-1])
+        dec = get_price_decimals(symbol, current_p)
 
         dist_to_high = abs(current_p - recent_swing_high)
         dist_to_low = abs(current_p - recent_swing_low)
 
         trapped_side = "NONE"
         if dist_to_high < (current_p * 0.0015):
-            evidence.append(f"Price approaching buy-side liquidity pool at {recent_swing_high:.2f} (Potential sweep zone).")
+            evidence.append(f"Price approaching buy-side liquidity pool at {recent_swing_high:.{dec}f} (Potential sweep zone).")
             if bias == "BEARISH":
                 trapped_side = "BUYERS"
         elif dist_to_low < (current_p * 0.0015):
-            evidence.append(f"Price approaching sell-side liquidity pool at {recent_swing_low:.2f} (Potential sweep zone).")
+            evidence.append(f"Price approaching sell-side liquidity pool at {recent_swing_low:.{dec}f} (Potential sweep zone).")
             if bias == "BULLISH":
                 trapped_side = "SELLERS"
 
@@ -136,11 +138,11 @@ class OrderFlowSentimentAnalyst:
 
         # Dual-Language Rationale
         if bias == "BULLISH":
-            rationale_en = f"Bullish order flow dominant. Cumulative delta {cumulative_delta:+.1f} confirms institutional accumulation with liquidity sweep below {recent_swing_low:.2f}."
-            rationale_kh = f"លំហូរ Order Flow មាននិន្នាការឡើងខ្លាំង។ កម្លាំង Volume Delta {cumulative_delta:+.1f} បង្ហាញពីការប្រមូលទិញរបស់ស្ថាប័នធំៗបន្ទាប់ពីសម្អាត Liquidity ក្រោម {recent_swing_low:.2f}។"
+            rationale_en = f"Bullish order flow dominant. Cumulative delta {cumulative_delta:+.1f} confirms institutional accumulation with liquidity sweep below {recent_swing_low:.{dec}f}."
+            rationale_kh = f"លំហូរ Order Flow មាននិន្នាការឡើងខ្លាំង។ កម្លាំង Volume Delta {cumulative_delta:+.1f} បង្ហាញពីការប្រមូលទិញរបស់ស្ថាប័នធំៗបន្ទាប់ពីសម្អាត Liquidity ក្រោម {recent_swing_low:.{dec}f}។"
         elif bias == "BEARISH":
-            rationale_en = f"Bearish order flow dominant. Cumulative delta {cumulative_delta:+.1f} indicates aggressive absorption and distribution near {recent_swing_high:.2f}."
-            rationale_kh = f"លំហូរ Order Flow មាននិន្នាការចុះខ្លាំង។ កម្លាំង Volume Delta {cumulative_delta:+.1f} បង្ហាញពីការស្រូបយក Liquidity និងលក់ចេញរបស់ស្ថាប័នធំៗក្បែរ {recent_swing_high:.2f}។"
+            rationale_en = f"Bearish order flow dominant. Cumulative delta {cumulative_delta:+.1f} indicates aggressive absorption and distribution near {recent_swing_high:.{dec}f}."
+            rationale_kh = f"លំហូរ Order Flow មាននិន្នាការចុះខ្លាំង។ កម្លាំង Volume Delta {cumulative_delta:+.1f} បង្ហាញពីការស្រូបយក Liquidity និងលក់ចេញរបស់ស្ថាប័នធំៗក្បែរ {recent_swing_high:.{dec}f}។"
         else:
             rationale_en = "Order flow delta is balanced without institutional absorption divergence."
             rationale_kh = "លំហូរ Order Flow មានលំនឹងធម្មតា ដោយពុំទាន់មានសញ្ញាស្រូបយក Liquidity ជាក់លាក់នៅឡើយ។"
@@ -153,10 +155,10 @@ class OrderFlowSentimentAnalyst:
             cvd_status=cvd_divergence,
             cvd_delta=round(cumulative_delta, 2),
             liquidity_clusters={
-                "buy_side_pool": round(recent_swing_high, 2),
-                "sell_side_pool": round(recent_swing_low, 2),
-                "distance_to_high_pts": round(dist_to_high, 2),
-                "distance_to_low_pts": round(dist_to_low, 2)
+                "buy_side_pool": round(recent_swing_high, dec),
+                "sell_side_pool": round(recent_swing_low, dec),
+                "distance_to_high_pts": round(dist_to_high, dec),
+                "distance_to_low_pts": round(dist_to_low, dec)
             },
             trapped_retail_side=trapped_side,
             sentiment_ratio=sentiment_ratio,

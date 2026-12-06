@@ -18,7 +18,7 @@ import logging
 from typing import Dict, Any, Optional, Tuple, NamedTuple
 from dataclasses import dataclass, field
 
-from taikry.config import COMMISSION_PER_LOT
+from taikry.config import COMMISSION_PER_LOT, compute_commission_per_unit
 from taikry.database.session import SessionLocal
 
 logger = logging.getLogger("taikry.trading.risk_reward_gate")
@@ -435,7 +435,12 @@ def validate_signal_risk_reward(
         if ask > bid:
             effective_spread = ask - bid
 
-    comm_per_unit = commission_per_lot / lot_size if (lot_size and lot_size > 0) else 0.07
+    comm_per_unit = compute_commission_per_unit(
+        symbol,
+        entry_price=e,
+        commission_per_lot=commission_per_lot,
+        lot_size=lot_size,
+    )
     cost_basis = "GROSS_ESTIMATED"
     is_net = False
     net_rr_tp1 = None

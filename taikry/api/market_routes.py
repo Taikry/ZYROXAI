@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from taikry.api.saas_routes import get_current_user, get_current_user_optional
-from taikry.config import INITIAL_PAPER_BALANCE, get_symbol_config
+from taikry.config import INITIAL_PAPER_BALANCE, get_symbol_config, is_crypto_symbol
 from taikry.data.providers import circuit_breaker, market_data_engine
 from taikry.data.validator import check_data_freshness, is_market_open, validate_dataframe
 from taikry.database.models import (
@@ -614,7 +614,7 @@ def _build_l2_orderbook_levels(
     import requests as _requests
 
     cfg = get_symbol_config(clean_sym) or {}
-    binance_sym = cfg.get("binance_symbol")
+    binance_sym = cfg.get("binance_symbol") if is_crypto_symbol(clean_sym) else None
     if not binance_sym and clean_sym.endswith("USDT") and cfg.get("category", "").lower() == "crypto":
         binance_sym = clean_sym
 
@@ -623,23 +623,28 @@ def _build_l2_orderbook_levels(
     depth_source = "SMC_LIQUIDITY_PROFILE"
 
     if binance_sym and circuit_breaker.can_try_binance():
-        try:
-            resp = _requests.get(
-                f"https://api.binance.com/api/v3/depth?symbol={binance_sym}&limit=40",
-                timeout=(0.8, 1.5),
-            )
-            if resp.status_code == 200:
-                payload = resp.json() or {}
-                raw_bids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("bids") or []) if float(q) > 0]
-                raw_asks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("asks") or []) if float(q) > 0]
-                if raw_bids and raw_asks:
-                    bids = raw_bids
-                    asks = raw_asks
-                    depth_source = "BINANCE_L2_DEPTH"
-                    circuit_breaker.record_success("binance")
-            elif resp.status_code >= 500 or resp.status_code == 429:
-                circuit_breaker.record_failure("binance")
-        except Exception:
+        from taikry.data.providers import BinanceDataProvider
+        fetched_ok = False
+        for base_url in BinanceDataProvider.BASE_URLS:
+            try:
+                resp = _requests.get(
+                    f"{base_url}/depth?symbol={binance_sym}&limit=40",
+                    timeout=(1.2, 2.0),
+                )
+                if resp.status_code == 200:
+                    payload = resp.json() or {}
+                    raw_bids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("bids") or []) if float(q) > 0]
+                    raw_asks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (payload.get("asks") or []) if float(q) > 0]
+                    if raw_bids and raw_asks:
+                        bids = raw_bids
+                        asks = raw_asks
+                        depth_source = "BINANCE_L2_DEPTH"
+                        circuit_breaker.record_success("binance")
+                        fetched_ok = True
+                        break
+            except Exception:
+                continue
+        if not fetched_ok:
             circuit_breaker.record_failure("binance")
 
     spot = closes[-1] if closes else 0.0

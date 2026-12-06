@@ -16,6 +16,7 @@ import numpy as np
 import logging
 from taikry.config import (
     get_symbol_config,
+    get_price_decimals,
     XAUUSD_PRICE_REFERENCE,
     OANDA_API_TOKEN,
     OANDA_ACCOUNT_ID,
@@ -78,15 +79,16 @@ def build_quote_record(
         is_executable = False
 
     mid = price if (price is not None and price > 0) else ((bid + ask) / 2.0 if (bid > 0 and ask > 0) else 0.0)
-    spread = round(ask - bid, 5) if (ask >= bid and bid > 0) else 0.0
+    price_dec = max(5, get_price_decimals(symbol, mid if mid > 0 else bid))
+    spread = round(ask - bid, price_dec) if (ask >= bid and bid > 0) else 0.0
 
     return {
         "symbol": str(symbol).upper(),
         "provider": provider,
-        "bid": round(bid, 5) if bid > 0 else 0.0,
-        "ask": round(ask, 5) if ask > 0 else 0.0,
-        "mid": round(mid, 5) if mid > 0 else 0.0,
-        "price": round(mid, 5) if mid > 0 else 0.0,
+        "bid": round(bid, price_dec) if bid > 0 else 0.0,
+        "ask": round(ask, price_dec) if ask > 0 else 0.0,
+        "mid": round(mid, price_dec) if mid > 0 else 0.0,
+        "price": round(mid, price_dec) if mid > 0 else 0.0,
         "spread": spread,
         "source_timestamp": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
         "received_timestamp": now_utc.isoformat(),
@@ -139,13 +141,13 @@ class FeedCircuitBreaker:
     are blocked by regional ISPs or experiencing network outages.
     """
     def __init__(self):
-        # Yahoo Finance is fully available; start healthy
+        # Start both Yahoo and Binance healthy; Binance uses data-api.binance.vision mirror failover
         self.yahoo_failing = False
-        self.binance_failing = True
+        self.binance_failing = False
         self.yahoo_failures = 0
-        self.binance_failures = 3
+        self.binance_failures = 0
         self.last_check_yahoo = 0.0
-        self.last_check_binance = time.time()
+        self.last_check_binance = 0.0
 
     def can_try_yahoo(self) -> bool:
         if not self.yahoo_failing:
@@ -155,7 +157,7 @@ class FeedCircuitBreaker:
     def can_try_binance(self) -> bool:
         if not self.binance_failing:
             return True
-        return (time.time() - self.last_check_binance) > 300.0
+        return (time.time() - self.last_check_binance) > 60.0
 
     def record_success(self, provider: str):
         if provider == "yahoo":
@@ -172,8 +174,10 @@ class FeedCircuitBreaker:
                 self.yahoo_failing = True
                 self.last_check_yahoo = time.time()
         elif provider == "binance":
-            self.binance_failing = True
-            self.last_check_binance = time.time()
+            self.binance_failures += 1
+            if self.binance_failures >= 3:
+                self.binance_failing = True
+                self.last_check_binance = time.time()
 
     def get_status(self) -> Dict[str, Any]:
         now = time.time()
@@ -188,7 +192,7 @@ class FeedCircuitBreaker:
                 "available_for_probe": self.can_try_binance(),
                 "failing": self.binance_failing,
                 "recent_failures": self.binance_failures,
-                "retry_in_seconds": max(0, int(300 - (now - self.last_check_binance))) if self.binance_failing else 0,
+                "retry_in_seconds": max(0, int(60 - (now - self.last_check_binance))) if self.binance_failing else 0,
             },
         }
 
@@ -439,13 +443,50 @@ class OandaDataProvider(BaseDataProvider):
 
 
 class BinanceDataProvider(BaseDataProvider):
-    """Binance Public REST API adapter for cryptocurrency assets."""
-    BASE_URL = "https://api.binance.com/api/v3"
+    """Binance Public REST API adapter for cryptocurrency assets with mirror failover."""
+    BASE_URLS = (
+        "https://data-api.binance.vision/api/v3",
+        "https://api.binance.com/api/v3",
+        "https://api1.binance.com/api/v3",
+    )
+    BASE_URL = BASE_URLS[0]
 
     def __init__(self):
         self._quote_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         self._quote_lock = threading.Lock()
         self._discovery_cache: Tuple[float, list[Dict[str, Any]]] = (0.0, [])
+        self._preferred_base_url: str = self.BASE_URLS[0]
+
+    def _ordered_base_urls(self) -> Tuple[str, ...]:
+        preferred = self._preferred_base_url
+        if preferred in self.BASE_URLS:
+            return (preferred,) + tuple(u for u in self.BASE_URLS if u != preferred)
+        return self.BASE_URLS
+
+    def _request_json(
+        self,
+        path: str,
+        params: Optional[Dict[str, Any]] = None,
+        timeout: Tuple[float, float] = (1.5, 2.5),
+    ) -> Optional[Any]:
+        """Try Binance market-data mirrors in priority order, failing over on timeout/451/5xx."""
+        clean_path = path if path.startswith("/") else f"/{path}"
+        for base_url in self._ordered_base_urls():
+            try:
+                response = requests.get(
+                    f"{base_url}{clean_path}",
+                    params=params,
+                    timeout=timeout,
+                )
+                if response.status_code == 200:
+                    self._preferred_base_url = base_url
+                    return response.json()
+                # Client errors for invalid symbols (e.g. 400) won't succeed on another mirror
+                if response.status_code == 400:
+                    return None
+            except Exception:
+                continue
+        return None
 
     def discover_spot_symbols(self, cache_seconds: int = 21600) -> list[Dict[str, Any]]:
         """List tradable USDT spot pairs from Binance, cached to avoid search-time calls."""
@@ -454,10 +495,10 @@ class BinanceDataProvider(BaseDataProvider):
         if cached_at > 0 and now - cached_at < cache_seconds:
             return [dict(item) for item in cached_items]
         try:
-            response = requests.get(f"{self.BASE_URL}/exchangeInfo", timeout=(2.0, 6.0))
-            if response.status_code != 200:
+            payload = self._request_json("/exchangeInfo", timeout=(2.0, 6.0))
+            if not isinstance(payload, dict):
                 return [dict(item) for item in cached_items]
-            records = response.json().get("symbols", [])
+            records = payload.get("symbols", [])
             normalized = []
             for item in records:
                 symbol = str(item.get("symbol") or "").upper()
@@ -494,15 +535,14 @@ class BinanceDataProvider(BaseDataProvider):
             if cached and now - cached[0] < 1.0:
                 return dict(cached[1])
         try:
-            response = requests.get(
-                f"{self.BASE_URL}/ticker/bookTicker",
+            result = self._request_json(
+                "/ticker/bookTicker",
                 params={"symbol": binance_sym},
-                timeout=(0.5, 0.8),
+                timeout=(1.2, 2.0),
             )
-            if response.status_code != 200:
+            if not isinstance(result, dict):
                 circuit_breaker.record_failure("binance")
                 return None
-            result = response.json()
             bid = float(result.get("bidPrice", 0.0))
             ask = float(result.get("askPrice", 0.0))
             if not math.isfinite(bid) or not math.isfinite(ask) or bid <= 0 or ask <= bid:
@@ -537,12 +577,14 @@ class BinanceDataProvider(BaseDataProvider):
             return pd.DataFrame()
 
         interval = BINANCE_INTERVAL_MAP.get(timeframe, "15m")
-        url = f"{self.BASE_URL}/klines?symbol={binance_sym}&interval={interval}&limit={limit}"
 
         try:
-            r = requests.get(url, timeout=(0.5, 0.8))
-            if r.status_code == 200:
-                raw = r.json()
+            raw = self._request_json(
+                "/klines",
+                params={"symbol": binance_sym, "interval": interval, "limit": limit},
+                timeout=(1.2, 2.5),
+            )
+            if isinstance(raw, list) and raw:
                 records = []
                 for k in raw:
                     ts = datetime.datetime.fromtimestamp(k[0] / 1000.0, tz=datetime.timezone.utc)
@@ -557,6 +599,7 @@ class BinanceDataProvider(BaseDataProvider):
                     })
                 circuit_breaker.record_success("binance")
                 return pd.DataFrame(records)
+            circuit_breaker.record_failure("binance")
         except Exception:
             circuit_breaker.record_failure("binance")
 
@@ -571,13 +614,17 @@ class BinanceDataProvider(BaseDataProvider):
         if not binance_sym:
             return 0.0, "none"
 
-        url = f"{self.BASE_URL}/ticker/price?symbol={binance_sym}"
         try:
-            r = requests.get(url, timeout=(0.5, 0.8))
-            if r.status_code == 200:
-                p = float(r.json()["price"])
+            data = self._request_json(
+                "/ticker/price",
+                params={"symbol": binance_sym},
+                timeout=(1.2, 2.0),
+            )
+            if isinstance(data, dict) and "price" in data:
+                p = float(data["price"])
                 circuit_breaker.record_success("binance")
                 return p, "binance"
+            circuit_breaker.record_failure("binance")
         except Exception:
             circuit_breaker.record_failure("binance")
 

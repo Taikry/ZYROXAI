@@ -28,6 +28,9 @@ from taikry.config import (
     MIN_RISK_REWARD_RATIO,
     RISK_PER_TRADE_PERCENT,
     get_symbol_config,
+    is_crypto_symbol,
+    get_price_decimals,
+    compute_position_sizing,
     XAUUSD_PRICE_REFERENCE,
     RISK_PROFILES,
     get_risk_profile
@@ -1773,7 +1776,7 @@ def calculate_position_lot_size(req: LotSizeCalculationRequest):
     if req.take_profit_1 is not None and ((direction == "BUY" and req.take_profit_1 <= req.entry_price) or (direction == "SELL" and req.take_profit_1 >= req.entry_price)):
         raise HTTPException(status_code=400, detail="Take-profit must be beyond entry in the selected direction.")
     is_gold = "XAU" in sym or "XAG" in sym
-    is_crypto = "USDT" in sym or "BTC" in sym or "ETH" in sym
+    is_crypto = is_crypto_symbol(sym)
     is_jpy = "JPY" in sym
 
     if is_gold:
@@ -1788,14 +1791,24 @@ def calculate_position_lot_size(req: LotSizeCalculationRequest):
         units_label = "Ounces"
         units_amount = lots * 100
     elif is_crypto:
-        # Base coin size
-        raw_coins = risk_cash / sl_dist
-        decimals = 4 if req.entry_price > 100 else 2
-        lots = round(raw_coins, decimals)
-        if lots <= 0:
+        # Base coin size (supports USDT, USDC, BUSD, and *USD crypto aliases)
+        sizing = compute_position_sizing(
+            sym,
+            risk_amount_usd=risk_cash,
+            risk_distance=sl_dist,
+            entry_price=req.entry_price,
+            account_equity=balance,
+        )
+        if sizing["below_minimum"]:
             return {"status": "POSITION_BELOW_PRECISION", "symbol": sym, "risk_amount_usd": round(risk_cash, 2)}
-        actual_risk_cash = lots * sl_dist
-        lot_str = f"{lots} {sym.replace('USDT', '')}"
+        lots = sizing["lots"]
+        actual_risk_cash = sizing["actual_risk_usd"]
+        base_coin = sym
+        for suffix in ("USDT", "USDC", "BUSD", "USD"):
+            if base_coin.endswith(suffix) and len(base_coin) > len(suffix):
+                base_coin = base_coin[:-len(suffix)]
+                break
+        lot_str = f"{lots} {base_coin}"
         units_label = "Coins"
         units_amount = lots
     else:
@@ -3776,10 +3789,17 @@ def evaluate_trade_risk(req: RiskEvaluateRequest):
     contract_size = float(cfg.get("lot_size", 100 if "XAU" in req.symbol.upper() else 100000))
     account_equity = float(req.account_equity or INITIAL_PAPER_BALANCE)
     risk_amount_usd = account_equity * (eff_risk_pct / 100.0)
-    raw_lots = risk_amount_usd / (risk_dist * contract_size) if risk_dist > 0 else 0.0
-    recommended_lots = min(10.0, math.floor(raw_lots * 100) / 100.0) if raw_lots >= 0.01 else 0.0
+    sizing_calc = compute_position_sizing(
+        req.symbol,
+        risk_amount_usd=risk_amount_usd,
+        risk_distance=risk_dist,
+        entry_price=req.entry_price,
+        account_equity=account_equity,
+        max_fx_lots=10.0,
+    )
+    recommended_lots = sizing_calc["lots"] if not sizing_calc["below_minimum"] else 0.0
 
-    dec = 3 if "JPY" in req.symbol.upper() else (2 if req.entry_price > 10 else 4)
+    dec = get_price_decimals(req.symbol, req.entry_price)
     sign = 1.0 if req.direction.upper() == "BUY" else -1.0
     tp1_ladder = round(req.entry_price + sign * risk_dist * 1.0, dec) if risk_dist > 0 else req.take_profit
     tp2_ladder = round(req.entry_price + sign * risk_dist * 2.0, dec) if risk_dist > 0 else None
@@ -3799,8 +3819,8 @@ def evaluate_trade_risk(req: RiskEvaluateRequest):
             "tp2": {"price": tp2_ladder, "rr": "1:2.00"},
             "tp3": {"price": tp3_ladder, "rr": "1:3.00"},
         },
-        "risk_distance": round(risk_dist, 4),
-        "reward_distance": round(reward_dist, 4),
+        "risk_distance": round(risk_dist, max(4, dec)),
+        "reward_distance": round(reward_dist, max(4, dec)),
         "calculated_rr": f"1:{rr_ratio}",
         "min_required_rr": eff_min_rr,
         "is_rr_compliant": rr_ratio >= eff_min_rr,
