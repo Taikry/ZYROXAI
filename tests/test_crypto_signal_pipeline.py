@@ -686,8 +686,90 @@ def test_frontend_js_syntax_check_after_precision_updates():
     from pathlib import Path
 
     node_bin = shutil.which("node")
+    root = Path(__file__).resolve().parents[1]
     if node_bin:
-        root = Path(__file__).resolve().parents[1]
         for rel in ("taikry/web/app.js", "taikry/web/chart.js"):
             proc = subprocess.run([node_bin, "--check", str(root / rel)], capture_output=True, text=True, check=False)
             assert proc.returncode == 0, f"{rel} syntax error:\n{proc.stderr}"
+
+    chart_js = (root / "taikry" / "web" / "chart.js").read_text(encoding="utf-8")
+    app_js = (root / "taikry" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "CRYPTOCOM_L2_DEPTH" in chart_js
+    assert "GATE_L2_DEPTH" in chart_js
+    assert "KRAKEN_L2_DEPTH" in chart_js
+    assert "resolvedSymbol" in app_js and "escapeHtml(resolvedSymbol)" in app_js
+
+
+def test_singapore_exchange_l2_orderbook_fallbacks(monkeypatch):
+    from taikry.api.market_routes import _build_l2_orderbook_levels
+    import requests as _requests
+
+    class _MockResp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    df_doge = _make_ohlcv(start_price=0.04800, periods=30, trend_step=0.00001)
+    monkeypatch.setattr(providers.circuit_breaker, "can_try_binance", lambda: True)
+
+    # 1. Crypto.com L2 depth fallback when Binance fails
+    def _fake_cryptocom(url, *args, **kwargs):
+        if "api.crypto.com" in url:
+            return _MockResp(
+                200,
+                {
+                    "code": 0,
+                    "result": {
+                        "data": [
+                            {
+                                "bids": [["0.04796", "1525", "1"]],
+                                "asks": [["0.04797", "1525", "1"]],
+                            }
+                        ]
+                    },
+                },
+            )
+        raise ConnectionError("simulated binance geo-block")
+
+    monkeypatch.setattr(_requests, "get", _fake_cryptocom)
+    ob_cdc = _build_l2_orderbook_levels(
+        "DOGEUSDT",
+        df_doge["open"].tolist(),
+        df_doge["high"].tolist(),
+        df_doge["low"].tolist(),
+        df_doge["close"].tolist(),
+        df_doge["volume"].tolist(),
+        5,
+    )
+    assert ob_cdc["depth_source"] == "CRYPTOCOM_L2_DEPTH"
+    assert ob_cdc["best_bid"] == pytest.approx(0.04796)
+    assert ob_cdc["best_ask"] == pytest.approx(0.04797)
+
+    # 2. Gate.io L2 depth fallback when both Binance and Crypto.com fail
+    def _fake_gate(url, *args, **kwargs):
+        if "api.gateio.ws" in url:
+            return _MockResp(
+                200,
+                {
+                    "bids": [["0.04792", "5000"]],
+                    "asks": [["0.04794", "4200"]],
+                },
+            )
+        raise ConnectionError("simulated upstream timeout")
+
+    monkeypatch.setattr(_requests, "get", _fake_gate)
+    ob_gate = _build_l2_orderbook_levels(
+        "DOGEUSDT",
+        df_doge["open"].tolist(),
+        df_doge["high"].tolist(),
+        df_doge["low"].tolist(),
+        df_doge["close"].tolist(),
+        df_doge["volume"].tolist(),
+        5,
+    )
+    assert ob_gate["depth_source"] == "GATE_L2_DEPTH"
+    assert ob_gate["best_bid"] == pytest.approx(0.04792)
+    assert ob_gate["best_ask"] == pytest.approx(0.04794)

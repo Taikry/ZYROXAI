@@ -647,31 +647,75 @@ def _build_l2_orderbook_levels(
         if not fetched_ok:
             circuit_breaker.record_failure("binance")
 
-    # Fallback to Kraken Public L2 Depth when Binance endpoints are unavailable/geo-blocked for Crypto
+    # Fallback across Singapore-accessible public L2 exchanges (Crypto.com -> Gate.io -> Kraken)
     if (not bids or not asks) and is_crypto_symbol(clean_sym) and binance_sym:
         base_asset = binance_sym[:-4] if binance_sym.endswith("USDT") else binance_sym
-        kraken_pairs = [binance_sym, f"{base_asset}USD"]
-        for kpair in kraken_pairs:
+
+        # 1. Crypto.com Exchange (Singapore HQ public L2 book)
+        for inst_name in (f"{base_asset}_USDT", f"{base_asset}_USD"):
             try:
-                kresp = _requests.get(
-                    f"https://api.kraken.com/0/public/Depth?pair={kpair}&count=25",
-                    timeout=(1.5, 2.5),
+                cresp = _requests.get(
+                    f"https://api.crypto.com/exchange/v1/public/get-book?instrument_name={inst_name}&depth=25",
+                    timeout=(1.8, 2.5),
                     headers={"User-Agent": "ZYROX-AI/2.0"},
                 )
-                if kresp.status_code == 200:
-                    kpayload = kresp.json() or {}
-                    kresult = kpayload.get("result") or {}
-                    if not kpayload.get("error") and isinstance(kresult, dict) and kresult:
-                        book = next(iter(kresult.values()), {})
-                        kbids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("bids") or []) if float(q) > 0]
-                        kasks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("asks") or []) if float(q) > 0]
-                        if kbids and kasks:
-                            bids = kbids
-                            asks = kasks
-                            depth_source = "KRAKEN_L2_DEPTH"
+                if cresp.status_code == 200:
+                    cpayload = cresp.json() or {}
+                    cdata = ((cpayload.get("result") or {}).get("data") or [])
+                    if isinstance(cdata, list) and cdata:
+                        book0 = cdata[0] or {}
+                        cbids = [[round(float(lvl[0]), decimals), round(float(lvl[1]), 6)] for lvl in (book0.get("bids") or []) if len(lvl) >= 2 and float(lvl[1]) > 0]
+                        casks = [[round(float(lvl[0]), decimals), round(float(lvl[1]), 6)] for lvl in (book0.get("asks") or []) if len(lvl) >= 2 and float(lvl[1]) > 0]
+                        if cbids and casks:
+                            bids = cbids
+                            asks = casks
+                            depth_source = "CRYPTOCOM_L2_DEPTH"
                             break
             except Exception:
                 continue
+
+        # 2. Gate.io public L2 spot orderbook
+        if not bids or not asks:
+            try:
+                gresp = _requests.get(
+                    f"https://api.gateio.ws/api/v4/spot/order_book?currency_pair={base_asset}_USDT&limit=25",
+                    timeout=(1.8, 2.5),
+                    headers={"User-Agent": "ZYROX-AI/2.0"},
+                )
+                if gresp.status_code == 200:
+                    gpayload = gresp.json() or {}
+                    gbids = [[round(float(lvl[0]), decimals), round(float(lvl[1]), 6)] for lvl in (gpayload.get("bids") or []) if len(lvl) >= 2 and float(lvl[1]) > 0]
+                    gasks = [[round(float(lvl[0]), decimals), round(float(lvl[1]), 6)] for lvl in (gpayload.get("asks") or []) if len(lvl) >= 2 and float(lvl[1]) > 0]
+                    if gbids and gasks:
+                        bids = gbids
+                        asks = gasks
+                        depth_source = "GATE_L2_DEPTH"
+            except Exception:
+                pass
+
+        # 3. Kraken public L2 depth
+        if not bids or not asks:
+            for kpair in (binance_sym, f"{base_asset}USD"):
+                try:
+                    kresp = _requests.get(
+                        f"https://api.kraken.com/0/public/Depth?pair={kpair}&count=25",
+                        timeout=(2.5, 3.5),
+                        headers={"User-Agent": "ZYROX-AI/2.0"},
+                    )
+                    if kresp.status_code == 200:
+                        kpayload = kresp.json() or {}
+                        kresult = kpayload.get("result") or {}
+                        if not kpayload.get("error") and isinstance(kresult, dict) and kresult:
+                            book = next(iter(kresult.values()), {})
+                            kbids = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("bids") or []) if float(q) > 0]
+                            kasks = [[round(float(p), decimals), round(float(q), 6)] for p, q in (book.get("asks") or []) if float(q) > 0]
+                            if kbids and kasks:
+                                bids = kbids
+                                asks = kasks
+                                depth_source = "KRAKEN_L2_DEPTH"
+                                break
+                except Exception:
+                    continue
 
     spot = closes[-1] if closes else 0.0
     p_min = min(lows) if lows else max(spot * 0.99, 0.0)

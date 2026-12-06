@@ -7017,6 +7017,10 @@ async function submitChatMessage() {
     }
     const trade = data.trade_execution || {};
     const analysis = data.smart_analysis || {};
+    const resolvedSymbol = String(
+      data.symbol || (data.market_context && data.market_context.symbol) || currentSymbol || "XAUUSD"
+    ).toUpperCase();
+    const resolvedTf = String(data.timeframe || currentTimeframe || "15m");
 
     const isConversational = Boolean(
       data.is_conversational ||
@@ -7040,8 +7044,8 @@ async function submitChatMessage() {
     saveChatConversationHistory();
 
     const defaultChips = [
-      { label_kh: `វិភាគ ${currentSymbol || "XAUUSD"}`, label_en: `Analyze ${currentSymbol || "XAUUSD"}`, prompt: `Analyze ${currentSymbol || "XAUUSD"} market structure` },
-      { label_kh: "ស្រាវជ្រាវព័ត៌មាន (Pre-News)", label_en: "Pre-News Deep Research", prompt: `Pre-news deep research report for ${currentSymbol || "XAUUSD"}` },
+      { label_kh: `វិភាគ ${resolvedSymbol}`, label_en: `Analyze ${resolvedSymbol}`, prompt: `Analyze ${resolvedSymbol} market structure` },
+      { label_kh: "ស្រាវជ្រាវព័ត៌មាន (Pre-News)", label_en: "Pre-News Deep Research", prompt: `Pre-news deep research report for ${resolvedSymbol}` },
       { label_kh: "រចនាសម្ព័ន្ធ SMC / ICT", label_en: "SMC / ICT Structure", prompt: "Institutional ICT / SMC zones, FVG, liquidity sweeps and order blocks" },
       { label_kh: "ផ្ញើរូបក្រាហ្វិក (Upload Chart)", label_en: "Upload Chart Photo", action: "upload_photo" },
     ];
@@ -7150,12 +7154,12 @@ async function submitChatMessage() {
       </div>`;
 
     const copyText = `TAIKRY AI ANALYSIS OUTPUT — PAPER ONLY
-Asset: ${currentSymbol} (${currentTimeframe || "15m"})
+Asset: ${resolvedSymbol} (${resolvedTf})
 Action: ${action}
-Entry: ${formatChatPrice(entry, currentSymbol)}
-Stop Loss: ${formatChatPrice(sl, currentSymbol)}
-Take Profit 1: ${formatChatPrice(tp1, currentSymbol)}
-Take Profit 2: ${formatChatPrice(tp2, currentSymbol)}
+Entry: ${formatChatPrice(entry, resolvedSymbol)}
+Stop Loss: ${formatChatPrice(sl, resolvedSymbol)}
+Take Profit 1: ${formatChatPrice(tp1, resolvedSymbol)}
+Take Profit 2: ${formatChatPrice(tp2, resolvedSymbol)}
 Risk/Reward: ${rr}
 Confidence: ${confidence}
 Model: ${providerTag}
@@ -7232,19 +7236,19 @@ Model: ${providerTag}
         <div class="chat-setup-grid">
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Entry Price</div>
-            <div class="chat-setup-val val-gold">${escapeHtml(formatChatPrice(entry, currentSymbol))}</div>
+            <div class="chat-setup-val val-gold">${escapeHtml(formatChatPrice(entry, resolvedSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Stop Loss (SL)</div>
-            <div class="chat-setup-val val-red">${escapeHtml(formatChatPrice(sl, currentSymbol))}</div>
+            <div class="chat-setup-val val-red">${escapeHtml(formatChatPrice(sl, resolvedSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Take Profit 1 (TP1)</div>
-            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp1, currentSymbol))}</div>
+            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp1, resolvedSymbol))}</div>
           </div>
           <div class="chat-setup-item">
             <div class="chat-setup-lbl">Take Profit 2 (TP2)</div>
-            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp2, currentSymbol))}</div>
+            <div class="chat-setup-val val-green">${escapeHtml(formatChatPrice(tp2, resolvedSymbol))}</div>
           </div>
           <div class="chat-setup-item chat-setup-grid-full">
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -7274,7 +7278,7 @@ Model: ${providerTag}
         <div class="chat-setup-header">
           <div class="chat-setup-badge-group">
             <span class="chat-action-badge ${actionBadgeClass}">${actionIcon}</span>
-            <span style="font-weight:700; color:#fff; font-size:12px;">${currentSymbol} · ${currentTimeframe || "15m"}</span>
+            <span style="font-weight:700; color:#fff; font-size:12px;">${escapeHtml(resolvedSymbol)} · ${escapeHtml(resolvedTf)}</span>
           </div>
           <span class="chat-provider-pill">${escapeHtml(providerTag)}</span>
         </div>

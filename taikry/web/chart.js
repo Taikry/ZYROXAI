@@ -2889,7 +2889,13 @@
 
         if (hud && data.success && data.orderbook) {
           const ob = data.orderbook;
-          const srcShort = data.depth_source === "BINANCE_L2_DEPTH" ? "BINANCE L2" : "SMC DEPTH";
+          const depthLabels = {
+            BINANCE_L2_DEPTH: "BINANCE L2",
+            CRYPTOCOM_L2_DEPTH: "CRYPTO.COM L2",
+            GATE_L2_DEPTH: "GATE L2",
+            KRAKEN_L2_DEPTH: "KRAKEN L2",
+          };
+          const srcShort = depthLabels[data.depth_source] || "SMC DEPTH";
           const imbSign = ob.imbalance_pct >= 0 ? "+" : "";
           const limCount = Array.isArray(data.pending_limit_orders) ? data.pending_limit_orders.length : 0;
           const limText = limCount > 0 ? ` · ${limCount} Limit` : "";
